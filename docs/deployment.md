@@ -103,7 +103,8 @@ chmod 600 .env
 | `REDIS_MEM_LIMIT`, `REDIS_MAXMEMORY` | 컨테이너 한도와 Redis 데이터 상한 |
 | `JWT_SERVICE_KEY`, `JWT_ADMIN_KEY` | 일반·운영자 인증용 독립된 서명 키 |
 | `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URI` | 카카오 앱의 키 및 BE 콜백. Client Secret 활성화 앱은 해당 값 필수. 코트 검색(카카오 로컬)도 같은 REST API 키를 사용하며, 카카오 개발자 콘솔에서 카카오맵 사용을 활성화해야 함 |
-| `KAKAO_LOCAL_REST_API_KEY`, `KAKAO_LOCAL_REQUESTS_PER_MINUTE` | 선택. 코트 검색에 별도 키를 쓸 때 지정하고, 회원별 분당 검색 한도(기본 30)를 조정 |
+| `KAKAO_LOCAL_REST_API_KEY` | 선택. 코트 검색에 별도 키를 쓸 때 지정. 비워 두면 `KAKAO_REST_API_KEY`를 사용 |
+| `COURT_SEARCH_REQUESTS_PER_MINUTE` | 선택. 회원별 분당 코트 검색 한도(기본 30) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Google OAuth 클라이언트 ID, 비밀 키 및 BE 콜백 주소를 모두 입력 |
 | `FRONTEND_CALLBACK_URL`, `ADMIN_FRONTEND_CALLBACK_URL` | 배포된 일반·운영자 FE의 로그인 완료 주소 |
 | `SERVICE_ORIGINS`, `ADMIN_ORIGINS` | 배포된 FE의 정확한 Origin. 여러 개면 쉼표로 구분 |
