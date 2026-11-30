@@ -34,10 +34,12 @@ rallit:
   kakao:
     local:
       rest-api-key: ${KAKAO_LOCAL_REST_API_KEY:${KAKAO_REST_API_KEY:}}
-      base-url: ${KAKAO_LOCAL_BASE_URL:https://dapi.kakao.com}
-      connect-timeout: ${KAKAO_LOCAL_CONNECT_TIMEOUT:2s}
-      read-timeout: ${KAKAO_LOCAL_READ_TIMEOUT:3s}
-      requests-per-minute: ${KAKAO_LOCAL_REQUESTS_PER_MINUTE:30}
+      base-url: https://dapi.kakao.com
+      connect-timeout: 2s
+      read-timeout: 3s
+  court:
+    search:
+      requests-per-minute: ${COURT_SEARCH_REQUESTS_PER_MINUTE:30}
   auth:
     service-origins: ${SERVICE_ORIGINS:https://rallit.co.kr,https://dev.rallit.co.kr}
     admin-origins: ${ADMIN_ORIGINS:https://admin.rallit.co.kr}

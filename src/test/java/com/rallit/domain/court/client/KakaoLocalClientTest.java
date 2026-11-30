@@ -3,6 +3,7 @@ package com.rallit.domain.court.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.rallit.global.config.KakaoLocalConfiguration;
 import com.rallit.global.config.KakaoLocalProperties;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -170,9 +171,9 @@ class KakaoLocalClientTest {
   }
 
   private static KakaoLocalClient client(String key) {
-    return new KakaoLocalClient(new KakaoLocalProperties(key,
-        URI.create("http://127.0.0.1:" + server.getAddress().getPort()), Duration.ofSeconds(1),
-        Duration.ofMillis(500), 30));
+    var properties = new KakaoLocalProperties(key, URI.create("http://127.0.0.1:" + server.getAddress().getPort()),
+        Duration.ofSeconds(1), Duration.ofMillis(500));
+    return new KakaoLocalClient(new KakaoLocalConfiguration().kakaoLocalRestClient(properties), properties);
   }
 
   private static Map<String, String> query(HttpExchange exchange) {

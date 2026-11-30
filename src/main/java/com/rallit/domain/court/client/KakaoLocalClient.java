@@ -5,21 +5,17 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.rallit.global.config.KakaoLocalProperties;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.net.http.HttpClient;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 @Component
-@EnableConfigurationProperties(KakaoLocalProperties.class)
 public class KakaoLocalClient {
   private static final String KEYWORD_PATH = "/v2/local/search/keyword.json";
   private static final String REGION_PATH = "/v2/local/geo/coord2regioncode.json";
@@ -29,16 +25,9 @@ public class KakaoLocalClient {
   private final RestClient client;
   private final boolean configured;
 
-  public KakaoLocalClient(KakaoLocalProperties properties) {
-    var http = HttpClient.newBuilder().connectTimeout(properties.connectTimeout()).build();
-    var requests = new JdkClientHttpRequestFactory(http);
-    requests.setReadTimeout(properties.readTimeout());
+  public KakaoLocalClient(@Qualifier("kakaoLocalRestClient") RestClient client, KakaoLocalProperties properties) {
+    this.client = client;
     this.configured = StringUtils.hasText(properties.restApiKey());
-    this.client = RestClient.builder()
-        .baseUrl(properties.baseUrl().toString())
-        .requestFactory(requests)
-        .defaultHeader(HttpHeaders.AUTHORIZATION, "KakaoAK " + properties.restApiKey())
-        .build();
   }
 
   public PlacePage searchKeyword(KeywordSearch search) {

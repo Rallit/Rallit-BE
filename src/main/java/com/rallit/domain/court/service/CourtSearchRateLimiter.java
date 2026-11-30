@@ -6,17 +6,16 @@ import java.util.List;
 
 import com.rallit.domain.court.exception.CourtErrorStatus;
 import com.rallit.global.apiPayload.exception.GeneralException;
-import com.rallit.global.config.KakaoLocalProperties;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
+import org.springframework.util.Assert;
 
 @Slf4j
 @Component
-@RequiredArgsConstructor
 class CourtSearchRateLimiter {
 
 	private static final Duration WINDOW = Duration.ofMinutes(1);
@@ -27,8 +26,16 @@ class CourtSearchRateLimiter {
 			""", Long.class);
 
 	private final StringRedisTemplate redis;
-	private final KakaoLocalProperties properties;
 	private final Clock clock;
+	private final int requestsPerMinute;
+
+	CourtSearchRateLimiter(StringRedisTemplate redis, Clock clock,
+			@Value("${rallit.court.search.requests-per-minute}") int requestsPerMinute) {
+		Assert.isTrue(requestsPerMinute > 0, "rallit.court.search.requests-per-minute must be positive");
+		this.redis = redis;
+		this.clock = clock;
+		this.requestsPerMinute = requestsPerMinute;
+	}
 
 	void acquire(Long userId) {
 		String key = "court:search:" + userId + ":" + clock.millis() / WINDOW.toMillis();
@@ -39,7 +46,7 @@ class CourtSearchRateLimiter {
 			log.warn("Court search rate limit is unavailable", failure);
 			return;
 		}
-		if (count != null && count > properties.requestsPerMinute()) {
+		if (count != null && count > requestsPerMinute) {
 			throw new GeneralException(CourtErrorStatus.COURT_SEARCH_RATE_LIMITED);
 		}
 	}
