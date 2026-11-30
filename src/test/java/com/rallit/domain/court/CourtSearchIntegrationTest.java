@@ -13,6 +13,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +25,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.rallit.domain.auth.model.LoginTarget;
 import com.rallit.domain.auth.service.TokenSessionService;
@@ -36,6 +40,7 @@ import com.rallit.support.EntityFixtures;
 import com.rallit.support.IntegrationTestSupport;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,13 +53,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.ObjectMapper;
 
-@SpringBootTest(properties = {"RALLIT_ENV_FILE=.env.test-disabled", "rallit.kakao.local.requests-per-minute=5"})
+@SpringBootTest(properties = {"RALLIT_ENV_FILE=.env.test-disabled", "rallit.court.search.requests-per-minute=5"})
 @AutoConfigureMockMvc
 class CourtSearchIntegrationTest extends IntegrationTestSupport {
 
 	private static final Place JANGCHUNG = new Place("8152837", "장충테니스장", "서울 중구 동호로 241",
 			"서울 중구 장충동2가 산 14-49", new BigDecimal("37.558651"), new BigDecimal("127.004377"), 30,
 			"스포츠,레저 > 테니스장");
+	private static final Instant NOW = Instant.parse("2026-11-17T05:00:59Z");
 
 	@Autowired private MockMvc mvc;
 	@Autowired private ObjectMapper json;
@@ -63,8 +69,17 @@ class CourtSearchIntegrationTest extends IntegrationTestSupport {
 	@Autowired private EntityManager entityManager;
 	@Autowired private JdbcTemplate jdbc;
 	@MockitoBean private KakaoLocalClient kakao;
+	@MockitoBean private Clock clock;
 
 	private final List<Long> userIds = new ArrayList<>();
+	private final AtomicReference<Instant> now = new AtomicReference<>();
+
+	@BeforeEach
+	void fixClock() {
+		now.set(NOW);
+		when(clock.instant()).thenAnswer(call -> now.get());
+		when(clock.millis()).thenAnswer(call -> now.get().toEpochMilli());
+	}
 
 	@AfterEach
 	void tearDown() {
@@ -155,7 +170,7 @@ class CourtSearchIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void limitsKakaoCallsPerMember() throws Exception {
+	void limitsKakaoCallsPerMemberWithinTheSameMinute() throws Exception {
 		when(kakao.searchKeyword(any())).thenReturn(new PlacePage(List.of(), 0, true));
 		String member = member();
 		for (int i = 0; i < 5; i++) {
@@ -164,7 +179,10 @@ class CourtSearchIntegrationTest extends IntegrationTestSupport {
 		search(member, Map.of("keyword", "장충")).andExpect(status().isTooManyRequests())
 				.andExpect(jsonPath("$.code").value("COURT_SEARCH_RATE_LIMITED"));
 		search(member(), Map.of("keyword", "장충")).andExpect(status().isOk());
-		verify(kakao, times(6)).searchKeyword(any());
+
+		now.set(NOW.plus(Duration.ofSeconds(1)));
+		search(member, Map.of("keyword", "장충")).andExpect(status().isOk());
+		verify(kakao, times(7)).searchKeyword(any());
 	}
 
 	@Test
