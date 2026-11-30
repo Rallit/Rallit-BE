@@ -68,10 +68,16 @@ public class MatchCreationService {
 	private MatchCreateResponse open(Long userId, MatchCreateRequest request, MatchCreationRules.Schedule schedule,
 			String evidenceKey) {
 		var reservation = request.reservation();
+		// Concurrent inserts into ex_court_slot_overlap can deadlock, so slots of the same court are created one at a time.
+		var court = courts.findByIdForUpdate(reservation.courtId())
+				.orElseThrow(() -> new GeneralException(CourtErrorStatus.COURT_NOT_FOUND));
+		if (!now().isBefore(schedule.recruitmentDeadline())) {
+			throw new GeneralException(MatchErrorStatus.MATCH_START_TOO_SOON);
+		}
 		var recruitment = request.recruitment();
 		var host = users.getReferenceById(userId);
 		var slot = courtSlots.save(CourtSlot.builder()
-				.court(courts.getReferenceById(reservation.courtId()))
+				.court(court)
 				.registrant(host)
 				.courtNumber(reservation.courtNumber().strip())
 				.startsAt(schedule.startsAt())

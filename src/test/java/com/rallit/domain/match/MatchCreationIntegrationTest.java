@@ -19,6 +19,8 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -27,8 +29,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import javax.imageio.ImageIO;
 
@@ -83,7 +87,7 @@ class MatchCreationIntegrationTest extends IntegrationTestSupport {
 	@Autowired private CourtRepository courts;
 	@Autowired private EntityManager entityManager;
 	@Autowired private JdbcTemplate jdbc;
-	@Autowired private Clock clock;
+	@MockitoBean private Clock clock;
 	@Autowired private S3PresignedProperties presignedProperties;
 	@MockitoBean private S3Client client;
 	@MockitoBean private PresignedImageStorage presigned;
@@ -92,10 +96,13 @@ class MatchCreationIntegrationTest extends IntegrationTestSupport {
 
 	private final List<Long> userIds = new ArrayList<>();
 	private final List<Long> courtIds = new ArrayList<>();
+	private final AtomicReference<Instant> now = new AtomicReference<>();
 	private LocalDate date;
 
 	@BeforeEach
 	void setUp() throws IOException {
+		now.set(Instant.now());
+		when(clock.instant()).thenAnswer(call -> now.get());
 		date = LocalDate.ofInstant(clock.instant(), TimeConfig.SERVICE_ZONE).plusDays(3);
 		when(presigned.signUpload(anyString(), any(MediaType.class), eq((long) MAX_BYTES)))
 				.thenAnswer(call -> new PresignedImageStorage.SignedUpload(UPLOAD_URL, Map.of("key", call.getArgument(0)),
@@ -300,29 +307,64 @@ class MatchCreationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void rejectsTheMatchWhenTheRecruitmentDeadlinePassesWhileTheEvidenceIsProcessed() throws Exception {
+		var deadline = date.atTime(13, 0).atZone(TimeConfig.SERVICE_ZONE).toInstant();
+		now.set(deadline.minus(Duration.ofSeconds(1)));
+		Member host = member(Gender.MALE);
+		long courtId = court();
+		var uploadImage = png(40, 40);
+		var upload = issueEvidence(host, uploadImage);
+		when(presigned.readUpload(upload.stagingKey(), MAX_BYTES)).thenAnswer(call -> {
+			now.set(deadline);
+			return Optional.of(new PresignedImageStorage.StagedImage(uploadImage, "image/png"));
+		});
+
+		create(host, body(courtId, "14:00", "16:00", upload, recruitment -> { }))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("MATCH_START_TOO_SOON"));
+
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM court_slot WHERE court_id = ?", Long.class, courtId)).isZero();
+		var stored = ArgumentCaptor.forClass(PutObjectRequest.class);
+		verify(client).putObject(stored.capture(), any(RequestBody.class));
+		verify(client).deleteObject(DeleteObjectRequest.builder().bucket("image-test").key(stored.getValue().key())
+				.build());
+		assertThat(jdbc.queryForObject("SELECT completed_at IS NULL FROM image_upload WHERE id = ?", Boolean.class,
+				upload.id())).isTrue();
+	}
+
+	@Test
 	void acceptsOnlyOneOfConcurrentRequestsForTheSameReservation() throws Exception {
 		long courtId = court();
 		var hosts = List.of(member(Gender.MALE), member(Gender.MALE));
+		int rounds = 10;
 		var executor = Executors.newFixedThreadPool(2);
 		try {
-			var calls = new ArrayList<Callable<Integer>>();
-			for (Member host : hosts) {
-				calls.add(() -> create(host, body(courtId, "14:00", "16:00", null, recruitment -> { }))
-						.andReturn().getResponse().getStatus());
+			for (int hour = 6; hour < 6 + rounds; hour++) {
+				var start = "%02d:00".formatted(hour);
+				var end = "%02d:00".formatted(hour + 1);
+				var barrier = new CyclicBarrier(hosts.size());
+				var calls = new ArrayList<Callable<Integer>>();
+				for (Member host : hosts) {
+					calls.add(() -> {
+						barrier.await();
+						return create(host, body(courtId, start, end, null, recruitment -> { }))
+								.andReturn().getResponse().getStatus();
+					});
+				}
+				var statuses = new ArrayList<Integer>();
+				for (var result : executor.invokeAll(calls, 30, TimeUnit.SECONDS)) {
+					statuses.add(result.get());
+				}
+				assertThat(statuses).as("reservation %s-%s", start, end).containsExactlyInAnyOrder(201, 409);
 			}
-			var statuses = new ArrayList<Integer>();
-			for (var result : executor.invokeAll(calls, 30, TimeUnit.SECONDS)) {
-				statuses.add(result.get());
-			}
-			assertThat(statuses).containsExactlyInAnyOrder(201, 409);
 		} finally {
 			executor.shutdownNow();
 		}
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM court_slot WHERE court_id = ?", Long.class, courtId))
-				.isEqualTo(1L);
+				.isEqualTo((long) rounds);
 		assertThat(jdbc.queryForObject("""
 				SELECT count(*) FROM match m JOIN court_slot s ON s.id = m.court_slot_id WHERE s.court_id = ?
-				""", Long.class, courtId)).isEqualTo(1L);
+				""", Long.class, courtId)).isEqualTo((long) rounds);
 	}
 
 	@Test
