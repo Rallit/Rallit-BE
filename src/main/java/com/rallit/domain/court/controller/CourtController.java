@@ -2,12 +2,13 @@ package com.rallit.domain.court.controller;
 
 import java.math.BigDecimal;
 
-import com.rallit.domain.court.controller.swagger.CourtSearchSwagger;
+import com.rallit.domain.court.controller.swagger.CourtSwagger;
 import com.rallit.domain.court.dto.CourtPlaceResponse;
 import com.rallit.domain.court.dto.CourtRegisterRequest;
 import com.rallit.domain.court.dto.CourtResponse;
 import com.rallit.domain.court.enums.CourtSearchSort;
 import com.rallit.domain.court.exception.CourtErrorStatus;
+import com.rallit.domain.court.service.CourtRegistrationService;
 import com.rallit.domain.court.service.CourtSearchService;
 import com.rallit.global.apiPayload.ApiResponse;
 import com.rallit.global.apiPayload.PageResponse;
@@ -29,9 +30,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping(value = "/api/v1/courts", produces = MediaType.APPLICATION_JSON_VALUE)
-public class CourtSearchController implements CourtSearchSwagger {
+public class CourtController implements CourtSwagger {
 
-	private final CourtSearchService courts;
+	private final CourtSearchService searches;
+	private final CourtRegistrationService registrations;
 
 	@Override
 	@GetMapping("/search")
@@ -46,7 +48,7 @@ public class CourtSearchController implements CourtSearchSwagger {
 			@RequestParam(defaultValue = "15") int size) {
 		requireOnboarding(principal);
 		return ResponseEntity.ok(ApiResponse.onSuccess(
-				courts.search(principal.userId(), keyword, latitude, longitude, radius, sort, page, size)));
+				searches.search(principal.userId(), keyword, latitude, longitude, radius, sort, page, size)));
 	}
 
 	@Override
@@ -55,7 +57,7 @@ public class CourtSearchController implements CourtSearchSwagger {
 			@AuthenticationPrincipal UserDetails principal,
 			@RequestBody CourtRegisterRequest request) {
 		requireOnboarding(principal);
-		var registration = courts.register(principal.userId(), request);
+		var registration = registrations.register(principal.userId(), request);
 		if (!registration.created()) {
 			return ResponseEntity.ok(ApiResponse.onSuccess(registration.court()));
 		}

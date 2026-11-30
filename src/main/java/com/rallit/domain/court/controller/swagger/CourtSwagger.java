@@ -45,7 +45,7 @@ import org.springframework.http.ResponseEntity;
 				content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 						schema = @Schema(implementation = ApiResponse.class)))
 })
-public interface CourtSearchSwagger {
+public interface CourtSwagger {
 
 	@Operation(summary = "코트 장소 검색",
 			description = """
