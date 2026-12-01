@@ -13,7 +13,7 @@ import com.rallit.domain.court.repository.CourtSlotRepository;
 import com.rallit.domain.image.dto.ImageLinkResponse;
 import com.rallit.domain.image.enums.ImageUploadPurpose;
 import com.rallit.domain.image.service.ImageLinkService;
-import com.rallit.domain.match.repository.MatchRepository;
+import com.rallit.domain.match.service.MatchCancellationService;
 import com.rallit.global.apiPayload.PageResponse;
 import com.rallit.global.apiPayload.exception.GeneralException;
 import lombok.RequiredArgsConstructor;
@@ -26,14 +26,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class EvidenceReviewService {
 
 	private final CourtSlotRepository slots;
-	private final MatchRepository matches;
+	private final MatchCancellationService cancellations;
 	private final ImageLinkService links;
 	private final Clock clock;
 
 	@Transactional(readOnly = true)
 	public PageResponse<EvidenceReviewItemResponse> list(EvidenceReviewStatus status, int page, int size) {
 		return PageResponse.from(slots.findAllByEvidenceReviewStatus(status, PageRequest.of(page, size))
-				.map(slot -> EvidenceReviewItemResponse.from(slot)));
+				.map(target -> EvidenceReviewItemResponse.from(target.getSlot(), target.getMatchId())));
 	}
 
 	public ImageLinkResponse evidenceImage(Long courtSlotId) {
@@ -58,8 +58,7 @@ public class EvidenceReviewService {
 		var slot = lock(courtSlotId);
 		var now = now();
 		slot.rejectEvidence(reason.strip(), now);
-		matches.findByCourtSlotIdForUpdate(courtSlotId)
-				.ifPresent(match -> match.cancel(slot.getRejectionReason(), now));
+		cancellations.cancelByRejectedEvidence(courtSlotId, slot.getRejectionReason(), now);
 		return EvidenceReviewResponse.from(slot);
 	}
 

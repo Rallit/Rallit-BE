@@ -19,11 +19,20 @@ public interface CourtSlotRepository extends JpaRepository<CourtSlot, Long> {
 	Optional<CourtSlot> findByIdForUpdate(@Param("id") Long id);
 
 	@Query(value = """
-			select s from CourtSlot s
+			select s as slot, m.id as matchId from CourtSlot s
 			join fetch s.court
 			join fetch s.registrant
+			left join Match m on m.courtSlot = s
 			where s.evidenceReviewStatus = :status
 			order by s.createdAt, s.id
 			""", countQuery = "select count(s) from CourtSlot s where s.evidenceReviewStatus = :status")
-	Page<CourtSlot> findAllByEvidenceReviewStatus(@Param("status") EvidenceReviewStatus status, Pageable pageable);
+	Page<EvidenceReviewTarget> findAllByEvidenceReviewStatus(@Param("status") EvidenceReviewStatus status,
+			Pageable pageable);
+
+	interface EvidenceReviewTarget {
+
+		CourtSlot getSlot();
+
+		Long getMatchId();
+	}
 }
