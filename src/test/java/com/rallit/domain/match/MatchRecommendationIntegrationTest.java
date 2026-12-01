@@ -436,10 +436,6 @@ class MatchRecommendationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.status").value("REJECTED"));
 
-		mvc.perform(post("/api/v1/matches/{matchId}/applications", matchId).header("Authorization", auth)
-						.contentType(MediaType.APPLICATION_JSON).content("{\"refundPolicyAgreed\":true}"))
-				.andExpect(status().isConflict())
-				.andExpect(jsonPath("$.code").value("APPLICATION_REJECTED"));
 		mvc.perform(get("/api/v1/matches/{matchId}", matchId).header("Authorization", auth))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.canApply").value(false))

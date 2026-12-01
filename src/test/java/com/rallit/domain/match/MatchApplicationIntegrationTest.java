@@ -599,6 +599,35 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void blocksReapplicationAfterHostRejection() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = recruitingMatch(host);
+		User applicant = activeUser(Gender.FEMALE);
+		long applicationId = id(apply(applicant, match.getId(), AGREED));
+		mvc.perform(post("/api/v1/host/matches/{matchId}/applications/{id}/reject", match.getId(), applicationId)
+						.header("Authorization", bearer(host)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.status").value("REJECTED"));
+
+		apply(applicant, match.getId(), AGREED)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("APPLICATION_REJECTED"));
+		assertThat(applicationCount(match.getId())).isEqualTo(1);
+	}
+
+	@Test
+	void allowsReapplicationAfterExpiration() throws Exception {
+		Match match = recruitingMatch(activeUser(Gender.MALE));
+		User applicant = activeUser(Gender.FEMALE);
+		long applicationId = id(apply(applicant, match.getId(), AGREED));
+		jdbcTemplate.update("UPDATE match_application SET status = 'EXPIRED' WHERE id = ?", applicationId);
+
+		long reappliedId = id(apply(applicant, match.getId(), AGREED));
+		assertThat(reappliedId).isNotEqualTo(applicationId);
+		assertThat(applicationCount(match.getId())).isEqualTo(2);
+	}
+
+	@Test
 	void cancelReasonIsOptionalAndMustBeKnownOption() throws Exception {
 		Match match = recruitingMatch(activeUser(Gender.MALE));
 		User applicant = activeUser(Gender.FEMALE);
