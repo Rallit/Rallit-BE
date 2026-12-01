@@ -57,7 +57,8 @@ public interface AdminEvidenceReviewSwagger {
 
 	@Operation(summary = "예약 증빙 반려",
 			description = "검수 대기 중인 증빙을 반려하고 사유를 저장합니다. 매치는 반려 사유와 함께 취소(CANCELED)되고, "
-					+ "예약 시간대가 풀려 같은 시간으로 다시 매치를 개설할 수 있습니다.")
+					+ "예약 시간대가 풀려 같은 시간으로 다시 매치를 개설할 수 있습니다. "
+					+ "모집 중이 아닌 매치의 증빙은 반려할 수 없으며 MATCH_NOT_RECRUITING(409)을 반환합니다.")
 	@EvidenceReviewResponses
 	ResponseEntity<ApiResponse<EvidenceReviewResponse>> reject(@Positive Long courtSlotId,
 			@Valid EvidenceRejectRequest request);

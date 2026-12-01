@@ -9,9 +9,11 @@ import com.rallit.domain.court.entity.CourtSlot;
 import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.match.exception.InvalidMatchNtrpException;
+import com.rallit.domain.match.exception.MatchErrorStatus;
 import com.rallit.domain.user.entity.Ntrp;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.AgeGroup;
+import com.rallit.global.apiPayload.exception.GeneralException;
 import com.rallit.global.entity.BaseEntity;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -129,6 +131,9 @@ public class Match extends BaseEntity {
 	}
 
 	public void cancel(String reason, Instant canceledAt) {
+		if (status != MatchStatus.RECRUITING) {
+			throw new GeneralException(MatchErrorStatus.MATCH_NOT_RECRUITING);
+		}
 		this.status = MatchStatus.CANCELED;
 		this.cancelReason = reason;
 		this.canceledAt = canceledAt;
