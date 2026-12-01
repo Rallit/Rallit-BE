@@ -1,6 +1,7 @@
 package com.rallit.domain.match;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -65,7 +66,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
@@ -164,14 +164,18 @@ class MatchCreationIntegrationTest extends IntegrationTestSupport {
 		mvc.perform(get("/api/v1/matches").header("Authorization", applicant.bearer()).param("date", date.toString())
 						.param("applicableOnly", "true"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.result.items[?(@.matchId == " + matchId + ")]").isNotEmpty());
+				.andExpect(jsonPath("$.result.items[?(@.matchId == " + matchId + ")].evidenceVerified").value(false));
 		mvc.perform(get("/api/v1/matches/{matchId}", matchId).header("Authorization", applicant.bearer()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.canApply").value(true))
-				.andExpect(jsonPath("$.result.capacity").value(4));
+				.andExpect(jsonPath("$.result.capacity").value(4))
+				.andExpect(jsonPath("$.result.evidenceVerified").value(false));
 		apply(applicant, matchId).andExpect(status().isCreated());
 		hostApplications(host, matchId)
 				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.match.evidence.submitted").value(false))
+				.andExpect(jsonPath("$.result.match.evidence.reviewStatus").value("NOT_SUBMITTED"))
+				.andExpect(jsonPath("$.result.match.evidence.verified").value(false))
 				.andExpect(jsonPath("$.result.pendingApplications.length()").value(1));
 	}
 
@@ -213,8 +217,13 @@ class MatchCreationIntegrationTest extends IntegrationTestSupport {
 		Member viewer = member(Gender.FEMALE);
 		var detail = mvc.perform(get("/api/v1/matches/{matchId}", matchId).header("Authorization", viewer.bearer()))
 				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.evidenceVerified").value(false))
 				.andReturn().getResponse().getContentAsString();
 		assertThat(detail).doesNotContain(key, EVIDENCE_PREFIX);
+		hostApplications(host, matchId)
+				.andExpect(jsonPath("$.result.match.evidence.submitted").value(true))
+				.andExpect(jsonPath("$.result.match.evidence.reviewStatus").value("PENDING"))
+				.andExpect(jsonPath("$.result.match.evidence.reviewedAt", nullValue()));
 	}
 
 	@Test
@@ -546,10 +555,6 @@ class MatchCreationIntegrationTest extends IntegrationTestSupport {
 		return jdbc.queryForObject("""
 				SELECT s.evidence_file_key FROM match m JOIN court_slot s ON s.id = m.court_slot_id WHERE m.id = ?
 				""", String.class, matchId);
-	}
-
-	private long slotId(long matchId) {
-		return jdbc.queryForObject("SELECT court_slot_id FROM match WHERE id = ?", Long.class, matchId);
 	}
 
 	private long court() {
