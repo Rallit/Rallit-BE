@@ -24,13 +24,16 @@ public record OnboardingProfile(
   public static final YearMonth EARLIEST_TENNIS_START = YearMonth.of(1900, 1);
 
   public OnboardingProfile {
+    preferredMatchTypes = preferredMatchTypes == null ? Set.of() : preferredMatchTypes;
+    activityAreas = activityAreas == null ? Set.of() : activityAreas;
+    preferredTimeSlots = preferredTimeSlots == null ? Set.of() : preferredTimeSlots;
     if (nickname == null || !nickname.matches(NICKNAME_PATTERN)
         || gender == null || ageGroup == null || tennisStartedOn == null
         || !Ntrp.isSupported(ntrp)
-        || invalidSelection(preferredMatchTypes) || invalidSelection(preferredTimeSlots)) {
+        || containsNull(preferredMatchTypes) || containsNull(preferredTimeSlots)) {
       throw new OnboardingProfileValidationException(Reason.INVALID_REQUIRED_VALUES);
     }
-    if (invalidSelection(activityAreas) || activityAreas.size() > 3) {
+    if (containsNull(activityAreas) || activityAreas.size() > 3) {
       throw new OnboardingProfileValidationException(Reason.INVALID_ACTIVITY_AREA);
     }
     if (sameGenderOnly && preferredMatchTypes.contains(PreferredMatchType.MIXED_DOUBLES)) {
@@ -47,7 +50,7 @@ public record OnboardingProfile(
     }
   }
 
-  private static boolean invalidSelection(Set<?> values) {
-    return values == null || values.isEmpty() || values.stream().anyMatch(Objects::isNull);
+  private static boolean containsNull(Set<?> values) {
+    return values.stream().anyMatch(Objects::isNull);
   }
 }

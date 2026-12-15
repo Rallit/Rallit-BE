@@ -18,11 +18,17 @@ public record OnboardingRequest(
     @NotNull @Schema(type = "string", example = "2025-10") YearMonth tennisStartedOn,
     @NotNull @Pattern(regexp = "(?:[1-3]\\.[05]|4\\.0\\+)")
         @Schema(allowableValues = {"1.0", "1.5", "2.0", "2.5", "3.0", "3.5", "4.0+"}) String ntrp,
-    @NotNull Boolean sameGenderOnly,
-    @NotEmpty Set<@NotNull PreferredMatchType> preferredMatchTypes,
-    @NotNull @Size(min = 1, max = 3)
-        Set<@NotNull @Pattern(regexp = "[0-9]{5}") String> activityAreaCodes,
-    @NotEmpty Set<@NotNull PreferredTimeSlot> preferredTimeSlots) {
+    Boolean sameGenderOnly,
+    Set<@NotNull PreferredMatchType> preferredMatchTypes,
+    @Size(max = 3) Set<@NotNull @Pattern(regexp = "[0-9]{5}") String> activityAreaCodes,
+    Set<@NotNull PreferredTimeSlot> preferredTimeSlots) {
+
+  public OnboardingRequest {
+    sameGenderOnly = sameGenderOnly != null && sameGenderOnly;
+    preferredMatchTypes = preferredMatchTypes == null ? Set.of() : preferredMatchTypes;
+    activityAreaCodes = activityAreaCodes == null ? Set.of() : activityAreaCodes;
+    preferredTimeSlots = preferredTimeSlots == null ? Set.of() : preferredTimeSlots;
+  }
 
   public OnboardingProfile toProfile(Set<Area> areas) {
     return new OnboardingProfile(nickname, gender, ageGroup, tennisStartedOn,

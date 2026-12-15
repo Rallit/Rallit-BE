@@ -24,7 +24,9 @@ class OnboardingProfileTest {
     assertThatThrownBy(() -> profile(null, areas, PreferredMatchType.SINGLES))
         .isInstanceOfSatisfying(OnboardingProfileValidationException.class,
             failure -> assertThat(failure.reason()).isEqualTo(Reason.INVALID_REQUIRED_VALUES));
-    assertThatThrownBy(() -> profile("테니스친구", Set.of(), PreferredMatchType.SINGLES))
+    Set<Area> tooManyAreas = Set.of(mock(Area.class), mock(Area.class), mock(Area.class),
+        mock(Area.class));
+    assertThatThrownBy(() -> profile("테니스친구", tooManyAreas, PreferredMatchType.SINGLES))
         .isInstanceOfSatisfying(OnboardingProfileValidationException.class,
             failure -> assertThat(failure.reason()).isEqualTo(Reason.INVALID_ACTIVITY_AREA));
     assertThatThrownBy(() -> profile("테니스친구", areas, PreferredMatchType.MIXED_DOUBLES))
@@ -33,6 +35,19 @@ class OnboardingProfileTest {
     assertThatThrownBy(() -> profile("테니스친구", areas, PreferredMatchType.SINGLES, null))
         .isInstanceOfSatisfying(OnboardingProfileValidationException.class,
             failure -> assertThat(failure.reason()).isEqualTo(Reason.INVALID_REQUIRED_VALUES));
+  }
+
+  @Test
+  void treatsMissingMatchPreferencesAsEmptySelections() {
+    OnboardingProfile profile = new OnboardingProfile("테니스친구", Gender.FEMALE,
+        AgeGroup.TWENTIES, YearMonth.of(2024, 11), BigDecimal.valueOf(3), false,
+        null, null, null);
+    assertThat(profile.preferredMatchTypes()).isEmpty();
+    assertThat(profile.activityAreas()).isEmpty();
+    assertThat(profile.preferredTimeSlots()).isEmpty();
+    assertThatNoException().isThrownBy(() -> new OnboardingProfile("테니스친구", Gender.FEMALE,
+        AgeGroup.TWENTIES, YearMonth.of(2024, 11), BigDecimal.valueOf(3), true,
+        Set.of(), Set.of(), Set.of()));
   }
 
   @Test

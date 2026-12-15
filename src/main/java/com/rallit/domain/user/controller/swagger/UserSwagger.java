@@ -32,25 +32,37 @@ public interface UserSwagger {
       summary = "온보딩 완료",
       description = """
           - 내 기본 닉네임을 사용할 수 있습니다. 중복 여부는 영문 대소문자를 구분하지 않습니다.
+          - `sameGenderOnly`, `preferredMatchTypes`, `activityAreaCodes`, `preferredTimeSlots`는 선택값입니다. 생략하거나 `null`이면 `false`와 빈 목록으로 저장합니다.
+          - `activityAreaCodes`는 최대 3개까지 보낼 수 있습니다.
           - `sameGenderOnly`가 `true`이면 `MIXED_DOUBLES`를 함께 선택할 수 없습니다.
           - `tennisStartedOn`은 `yyyy-MM` 형식이며 1900-01부터 현재 연월(서울 기준)까지 보낼 수 있습니다.
           """,
       requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
           required = true,
           content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-              examples = @ExampleObject(name = "가입 완료 예시", value = """
-                  {
-                    "nickname": "날쌘발리127",
-                    "gender": "FEMALE",
-                    "ageGroup": "TWENTIES",
-                    "tennisStartedOn": "2024-11",
-                    "ntrp": "4.0+",
-                    "sameGenderOnly": false,
-                    "preferredMatchTypes": ["DOUBLES", "RALLY"],
-                    "activityAreaCodes": ["11440"],
-                    "preferredTimeSlots": ["WEEKEND_MORNING"]
-                  }
-                  """))),
+              examples = {
+                  @ExampleObject(name = "선호 조건 없이 보내는 예시", value = """
+                      {
+                        "nickname": "날쌘발리127",
+                        "gender": "FEMALE",
+                        "ageGroup": "TWENTIES",
+                        "tennisStartedOn": "2024-11",
+                        "ntrp": "4.0+"
+                      }
+                      """),
+                  @ExampleObject(name = "가입 완료 예시", value = """
+                      {
+                        "nickname": "날쌘발리127",
+                        "gender": "FEMALE",
+                        "ageGroup": "TWENTIES",
+                        "tennisStartedOn": "2024-11",
+                        "ntrp": "4.0+",
+                        "sameGenderOnly": false,
+                        "preferredMatchTypes": ["DOUBLES", "RALLY"],
+                        "activityAreaCodes": ["11440"],
+                        "preferredTimeSlots": ["WEEKEND_MORNING"]
+                      }
+                      """)})),
       responses = {
           @io.swagger.v3.oas.annotations.responses.ApiResponse(
               responseCode = "200", description = "가입 완료 또는 동일 내용 재제출",

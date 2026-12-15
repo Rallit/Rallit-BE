@@ -58,6 +58,16 @@ class OnboardingIntegrationTest extends IntegrationTestSupport {
       }
       """;
 
+  private static final String MINIMUM_PAYLOAD = """
+      {
+        "nickname": "%s",
+        "gender": "FEMALE",
+        "ageGroup": "TWENTIES",
+        "tennisStartedOn": "2024-11",
+        "ntrp": "4.0+"
+      }
+      """;
+
   @Autowired MockMvc mvc;
   @Autowired UserRegistrationService users;
   @Autowired TokenSessionService sessions;
@@ -98,11 +108,34 @@ class OnboardingIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
+  void completesOnboardingWithoutMatchPreferences() throws Exception {
+    var member = login();
+    var body = MINIMUM_PAYLOAD.formatted(member.nickname());
+    submit(member, body)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result.onboardingCompleted").value(true))
+        .andExpect(jsonPath("$.result.profile.sameGenderOnly").value(false))
+        .andExpect(jsonPath("$.result.profile.preferredMatchTypes").isEmpty())
+        .andExpect(jsonPath("$.result.profile.activityAreaCodes").isEmpty())
+        .andExpect(jsonPath("$.result.profile.preferredTimeSlots").isEmpty());
+    submit(member, body.replace("\"ntrp\": \"4.0+\"", """
+        "ntrp": "4.0+",
+        "sameGenderOnly": null,
+        "preferredMatchTypes": [],
+        "activityAreaCodes": [],
+        "preferredTimeSlots": null"""))
+        .andExpect(status().isOk());
+    submit(member, PAYLOAD.formatted(member.nickname()))
+        .andExpect(status().isConflict());
+  }
+
+  @Test
   void rejectsInvalidInputsWithoutCompletingOnboarding() throws Exception {
     var member = login();
     var body = PAYLOAD.formatted(member.nickname());
-    submit(member, body.replace("\"sameGenderOnly\": false,", ""))
+    submit(member, body.replace("\"gender\": \"FEMALE\",", ""))
         .andExpect(status().isBadRequest());
+    submit(member, body.replace("\"RALLY\"", "null")).andExpect(status().isBadRequest());
     submit(member, body.replace("4.0+", "4.0")).andExpect(status().isBadRequest());
     submit(member, body.replace("2024-11", "2024-13")).andExpect(status().isBadRequest());
     submit(member, body.replace("2024-11", "2024-1")).andExpect(status().isBadRequest());
