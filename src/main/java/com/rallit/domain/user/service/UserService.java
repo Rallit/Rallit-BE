@@ -1,5 +1,6 @@
 package com.rallit.domain.user.service;
 
+import com.rallit.domain.region.entity.Area;
 import com.rallit.domain.region.repository.AreaRepository;
 import com.rallit.domain.user.dto.NicknameAvailabilityResponse;
 import com.rallit.domain.user.dto.OnboardingRequest;
@@ -18,6 +19,7 @@ import com.rallit.global.apiPayload.exception.GeneralException;
 import com.rallit.global.config.TimeConfig;
 import java.time.Clock;
 import java.time.YearMonth;
+import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -61,7 +63,8 @@ public class UserService {
   }
 
   private OnboardingProfile resolveOnboardingProfile(OnboardingRequest request) {
-    var selectedAreas = areas.findAllByCodeIn(request.activityAreaCodes());
+    var selectedAreas = request.activityAreaCodes().isEmpty()
+        ? List.<Area>of() : areas.findAllByCodeIn(request.activityAreaCodes());
     if (selectedAreas.size() != request.activityAreaCodes().size()) {
       throw new GeneralException(UserErrorStatus.INVALID_ACTIVITY_AREA);
     }
