@@ -27,7 +27,7 @@ public record MatchSearchRequest(
 				example = "24:00")
 		@NotNull @Pattern(regexp = CLOCK_TIME + "|24:00") String startTimeTo,
 		@ArraySchema(arraySchema = @Schema(
-				description = "선택한 경기 방식 중 하나 이상과 일치해야 합니다. DOUBLES는 남복·여복을 포함합니다.",
+				description = "선택한 경기 방식 중 하나 이상과 일치해야 합니다.",
 				requiredMode = Schema.RequiredMode.REQUIRED), minItems = 1)
 		@NotEmpty List<@NotNull PreferredMatchType> matchTypes,
 		@Schema(description = "희망 NTRP 최솟값. maxNtrp와 함께 전달합니다. 모집 범위와 경계를 포함해 겹치면 반환하며, "

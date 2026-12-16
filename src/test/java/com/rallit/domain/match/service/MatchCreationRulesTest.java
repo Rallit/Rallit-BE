@@ -77,18 +77,18 @@ class MatchCreationRulesTest {
 				recruitment(Set.of(MatchType.MIXED_DOUBLES), true, 0, 3), Gender.FEMALE),
 				MatchErrorStatus.MATCH_SAME_GENDER_CONFLICT);
 		assertThatCode(() -> MatchCreationRules.validateRecruitment(
-				recruitment(Set.of(MatchType.WOMENS_DOUBLES), true, 0, 3), Gender.FEMALE))
+				recruitment(Set.of(MatchType.DOUBLES), true, 0, 3), Gender.FEMALE))
 				.doesNotThrowAnyException();
 	}
 
 	@Test
-	void requiresAGenderCompositionThatMatchesTheMatchType() {
-		assertFails(() -> MatchCreationRules.validateRecruitment(
-				recruitment(Set.of(MatchType.MENS_DOUBLES), false, 0, 3), Gender.FEMALE),
-				MatchErrorStatus.MATCH_TYPE_GENDER_CONFLICT);
-		assertFails(() -> MatchCreationRules.validateRecruitment(
-				recruitment(Set.of(MatchType.WOMENS_DOUBLES), false, 1, 2), Gender.FEMALE),
-				MatchErrorStatus.MATCH_TYPE_GENDER_CONFLICT);
+	void requiresBothGendersOnlyForMixedDoubles() {
+		assertThatCode(() -> MatchCreationRules.validateRecruitment(
+				recruitment(Set.of(MatchType.DOUBLES), false, 1, 2), Gender.FEMALE))
+				.doesNotThrowAnyException();
+		assertThatCode(() -> MatchCreationRules.validateRecruitment(
+				recruitment(Set.of(MatchType.DOUBLES), false, 3, 0), Gender.MALE))
+				.doesNotThrowAnyException();
 		assertFails(() -> MatchCreationRules.validateRecruitment(
 				recruitment(Set.of(MatchType.MIXED_DOUBLES), false, 3, 0), Gender.MALE),
 				MatchErrorStatus.MATCH_TYPE_GENDER_CONFLICT);

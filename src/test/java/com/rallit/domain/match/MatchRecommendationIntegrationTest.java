@@ -259,7 +259,7 @@ class MatchRecommendationIntegrationTest extends IntegrationTestSupport {
 		var viewer = viewer();
 		var original = court(MAPO, "37.560", "126.900");
 		var outside = court(SEODAEMUN, "37.5824", "126.92985");
-		long lower = match(host, original, date, "12:00", "2.5", "3.5", MatchType.WOMENS_DOUBLES, false);
+		long lower = match(host, original, date, "12:00", "2.5", "3.5", MatchType.DOUBLES, false);
 		long higher = match(host, original, date, "14:00", "3.5", "4.0", MatchType.SINGLES, false);
 		match(host, original, date, "10:00", "3.5", "4.0", MatchType.SINGLES, false);
 		match(host, original, date, "16:00", "3.5", "4.0", MatchType.MIXED_DOUBLES, false);

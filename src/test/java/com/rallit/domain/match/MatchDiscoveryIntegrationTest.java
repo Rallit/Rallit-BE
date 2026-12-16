@@ -142,11 +142,11 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("MATCH_PAGE_OUT_OF_RANGE"));
 		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString())
-						.param("matchTypes", "WOMENS_DOUBLES").param("page", "0"))
+						.param("matchTypes", "DOUBLES").param("page", "0"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.items", hasSize(0)));
 		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString())
-						.param("matchTypes", "WOMENS_DOUBLES").param("page", "1"))
+						.param("matchTypes", "DOUBLES").param("page", "1"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("MATCH_PAGE_OUT_OF_RANGE"));
 	}

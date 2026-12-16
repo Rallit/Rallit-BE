@@ -48,7 +48,8 @@ public record MatchCreateRequest(
 			@ArraySchema(arraySchema = @Schema(description = "경기 방식. 1개 이상", requiredMode = Schema.RequiredMode.REQUIRED),
 					minItems = 1)
 			@NotEmpty Set<@NotNull MatchType> matchTypes,
-			@Schema(description = "true이면 호스트와 같은 성별만 모집합니다.", requiredMode = Schema.RequiredMode.REQUIRED)
+			@Schema(description = "true이면 호스트와 같은 성별만 모집합니다. 남복·여복은 DOUBLES와 true로 표현하며, "
+					+ "MIXED_DOUBLES와 함께 선택할 수 없습니다.", requiredMode = Schema.RequiredMode.REQUIRED)
 			@NotNull Boolean sameGenderOnly,
 			@Schema(description = "호스트를 제외한 남성 모집 인원", example = "1", maximum = "5")
 			@NotNull @PositiveOrZero @Max(5) Integer maleRecruitCount,

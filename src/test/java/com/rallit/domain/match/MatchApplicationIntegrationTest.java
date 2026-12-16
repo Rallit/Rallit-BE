@@ -311,7 +311,7 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void validatesGenderRecruitmentButNotNtrpOrAgePreference() throws Exception {
-		Match womensDoubles = match(activeUser(Gender.FEMALE), Set.of(MatchType.WOMENS_DOUBLES), 0, 3,
+		Match womensDoubles = match(activeUser(Gender.FEMALE), Set.of(MatchType.DOUBLES), 0, 3,
 				clock.instant().plus(1, ChronoUnit.DAYS));
 		recruit(womensDoubles);
 		User female = saveUser(onboarded(Gender.FEMALE, new BigDecimal("4.0"), AgeGroup.FIFTIES));
@@ -346,7 +346,7 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 		LocalDate today = LocalDate.ofInstant(clock.instant(), SEOUL);
 		Match yesterday = recruitingMatch(host);
 		Match earlyToday = recruitingMatch(host);
-		Match tomorrow = match(host, Set.of(MatchType.MENS_DOUBLES, MatchType.RALLY), 1, 2,
+		Match tomorrow = match(host, Set.of(MatchType.DOUBLES, MatchType.RALLY), 1, 2,
 				clock.instant().plus(1, ChronoUnit.DAYS), seoul(today.plusDays(1).atTime(10, 0)));
 		recruit(tomorrow);
 		Match canceledTomorrow = recruitingMatch(host, seoul(today.plusDays(1).atTime(14, 0)));
@@ -382,7 +382,7 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.items[1].applicationId").value(tomorrowId))
 				.andExpect(jsonPath("$.result.items[1].applicationStatus").value("PAYMENT_PENDING"))
 				.andExpect(jsonPath("$.result.items[1].matchTypes[0]").value("RALLY"))
-				.andExpect(jsonPath("$.result.items[1].matchTypes[1]").value("MENS_DOUBLES"))
+				.andExpect(jsonPath("$.result.items[1].matchTypes[1]").value("DOUBLES"))
 				.andExpect(jsonPath("$.result.items[1].currentParticipantCount").value(3))
 				.andExpect(jsonPath("$.result.items[1].capacity").value(4))
 				.andExpect(jsonPath("$.result.items[2].applicationId").value(nextWeekId))
