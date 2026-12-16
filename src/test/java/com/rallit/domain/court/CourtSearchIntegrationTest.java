@@ -59,7 +59,7 @@ class CourtSearchIntegrationTest extends IntegrationTestSupport {
 
 	private static final Place JANGCHUNG = new Place("8152837", "장충테니스장", "서울 중구 동호로 241",
 			"서울 중구 장충동2가 산 14-49", new BigDecimal("37.558651"), new BigDecimal("127.004377"), 30,
-			"스포츠,레저 > 테니스장");
+			"스포츠,레저 > 테니스 > 테니스장");
 	private static final Instant NOW = Instant.parse("2026-11-17T05:00:59Z");
 
 	@Autowired private MockMvc mvc;
@@ -102,7 +102,32 @@ class CourtSearchIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.hasNext").value(false))
 				.andExpect(jsonPath("$.result.totalElements").value(1));
 
-		assertThat(lastSearch()).isEqualTo(new KeywordSearch("장충", null, null, null, false, 1, 15));
+		assertThat(lastSearch()).isEqualTo(new KeywordSearch("장충 테니스", null, null, null, false, 1, 15));
+	}
+
+	@Test
+	void returnsOnlyPlacesCategorizedAsTennis() throws Exception {
+		var academy = new Place("1", "랠리랩", "서울 성동구", null, new BigDecimal("37.55"), new BigDecimal("127.03"), null,
+				"스포츠,레저 > 테니스");
+		var shop = new Place("2", "테니스스퀘어", "서울 송파구", null, new BigDecimal("37.51"), new BigDecimal("127.10"), null,
+				"스포츠,레저 > 스포츠용품");
+		var futsal = new Place("3", "어린이대공원 테니스장풋살경기장", "서울 광진구", null, new BigDecimal("37.54"),
+				new BigDecimal("127.08"), null, "스포츠,레저 > 축구 > 풋살장");
+		var uncategorized = new Place("4", "테니스", "서울 중구", null, new BigDecimal("37.56"), new BigDecimal("127.00"), null,
+				null);
+		when(kakao.searchKeyword(any())).thenReturn(new PlacePage(List.of(shop, JANGCHUNG, futsal, academy, uncategorized),
+				30, false));
+
+		search(member(), Map.of("keyword", "테니스"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.items.length()").value(2))
+				.andExpect(jsonPath("$.result.items[0].kakaoPlaceId").value("8152837"))
+				.andExpect(jsonPath("$.result.items[1].kakaoPlaceId").value("1"))
+				.andExpect(jsonPath("$.result.size").value(15))
+				.andExpect(jsonPath("$.result.hasNext").value(true))
+				.andExpect(jsonPath("$.result.totalElements").value(30));
+
+		assertThat(lastSearch()).isEqualTo(new KeywordSearch("테니스", null, null, null, false, 1, 15));
 	}
 
 	@Test

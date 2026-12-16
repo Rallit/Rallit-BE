@@ -13,7 +13,7 @@ public record CourtPlaceResponse(
 		@Schema(example = "127.004377") BigDecimal longitude,
 		@Schema(description = "요청 좌표로부터의 거리(m). 좌표 없이 검색하면 null", types = {"integer", "null"})
 		Integer distanceMeters,
-		@Schema(description = "카카오 장소 분류", example = "스포츠,레저 > 테니스장", types = {"string", "null"})
+		@Schema(description = "카카오 장소 분류", example = "스포츠,레저 > 테니스 > 테니스장", types = {"string", "null"})
 		String categoryName) {
 
 	public static CourtPlaceResponse from(KakaoLocalClient.Place place) {
