@@ -1,6 +1,7 @@
 package com.rallit.domain.court.service;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 import com.rallit.domain.court.client.KakaoLocalClient;
 import com.rallit.domain.court.dto.CourtPlaceResponse;
@@ -19,6 +20,8 @@ public class CourtSearchService {
 	public static final int DEFAULT_RADIUS_METERS = 5_000;
 	public static final int MAX_PAGE = 44;
 	static final String NEARBY_KEYWORD = "테니스장";
+	private static final String TENNIS = "테니스";
+	private static final String CATEGORY_SEPARATOR = " > ";
 
 	private final KakaoLocalClient kakao;
 	private final CourtSearchRateLimiter rateLimiter;
@@ -35,14 +38,25 @@ public class CourtSearchService {
 		if (!StringUtils.hasText(keyword) && !located) {
 			throw new GeneralException(CourtErrorStatus.COURT_SEARCH_KEYWORD_REQUIRED);
 		}
-		String query = StringUtils.hasText(keyword) ? keyword.strip() : NEARBY_KEYWORD;
+		String query = StringUtils.hasText(keyword) ? tennisQuery(keyword.strip()) : NEARBY_KEYWORD;
 		boolean byDistance = sort == null ? located : sort == CourtSearchSort.DISTANCE;
 		Integer radius = located ? (radiusMeters == null ? DEFAULT_RADIUS_METERS : radiusMeters) : null;
 		rateLimiter.acquire(userId);
 		var result = request(new KakaoLocalClient.KeywordSearch(query, latitude, longitude, radius, byDistance,
 				page + 1, size));
-		return new PageResponse<>(result.places().stream().map(CourtPlaceResponse::from).toList(), page, size,
-				page < MAX_PAGE && !result.end(), result.pageableCount());
+		return new PageResponse<>(result.places().stream()
+				.filter(CourtSearchService::isTennisPlace)
+				.map(CourtPlaceResponse::from)
+				.toList(), page, size, page < MAX_PAGE && !result.end(), result.pageableCount());
+	}
+
+	private static String tennisQuery(String keyword) {
+		return keyword.contains(TENNIS) ? keyword : keyword + " " + TENNIS;
+	}
+
+	private static boolean isTennisPlace(KakaoLocalClient.Place place) {
+		return place.categoryName() != null
+				&& List.of(place.categoryName().split(CATEGORY_SEPARATOR)).contains(TENNIS);
 	}
 
 	private KakaoLocalClient.PlacePage request(KakaoLocalClient.KeywordSearch search) {
