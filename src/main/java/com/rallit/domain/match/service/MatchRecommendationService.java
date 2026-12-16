@@ -141,11 +141,8 @@ public class MatchRecommendationService {
 				switch (preference) {
 					case SINGLES -> types.add(MatchType.SINGLES);
 					case RALLY -> types.add(MatchType.RALLY);
+					case DOUBLES -> types.add(MatchType.DOUBLES);
 					case MIXED_DOUBLES -> types.add(MatchType.MIXED_DOUBLES);
-					case DOUBLES -> {
-						types.add(MatchType.MENS_DOUBLES);
-						types.add(MatchType.WOMENS_DOUBLES);
-					}
 				}
 			}
 		}

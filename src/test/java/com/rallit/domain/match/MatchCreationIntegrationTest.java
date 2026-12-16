@@ -188,7 +188,7 @@ class MatchCreationIntegrationTest extends IntegrationTestSupport {
 		stage(upload, uploadImage);
 
 		long matchId = matchId(create(host, body(courtId, "22:00", "24:00", upload, recruitment -> {
-			recruitment.put("matchTypes", List.of("WOMENS_DOUBLES"));
+			recruitment.put("matchTypes", List.of("DOUBLES"));
 			recruitment.put("sameGenderOnly", true);
 			recruitment.put("maleRecruitCount", 0);
 			recruitment.put("femaleRecruitCount", 3);
@@ -266,7 +266,7 @@ class MatchCreationIntegrationTest extends IntegrationTestSupport {
 		create(host, body(courtId, "14:00", "16:00", null, recruitment -> recruitment.put("sameGenderOnly", true)))
 				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("MATCH_SAME_GENDER_CONFLICT"));
 		create(host, body(courtId, "14:00", "16:00", null,
-				recruitment -> recruitment.put("matchTypes", List.of("WOMENS_DOUBLES"))))
+				recruitment -> recruitment.put("femaleRecruitCount", 0)))
 				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("MATCH_TYPE_GENDER_CONFLICT"));
 		create(host, body(courtId, "14:00", "16:00", null, recruitment -> recruitment.put("maxNtrp", 4.5)))
 				.andExpect(status().isBadRequest())

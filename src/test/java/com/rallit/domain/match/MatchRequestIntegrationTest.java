@@ -145,7 +145,7 @@ class MatchRequestIntegrationTest extends IntegrationTestSupport {
 	@Test
 	void readsExistingJsonbConditionsAndUsesThemToSearchAgain() throws Exception {
 		var date = LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(1);
-		long matchId = recruitMatch(date, "11440", "37.560", "126.900", MatchType.WOMENS_DOUBLES);
+		long matchId = recruitMatch(date, "11440", "37.560", "126.900", MatchType.DOUBLES);
 		var owner = member();
 		var now = clock.instant();
 		var savedJson = """

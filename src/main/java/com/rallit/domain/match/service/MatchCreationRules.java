@@ -55,9 +55,7 @@ final class MatchCreationRules {
 		if (recruitment.sameGenderOnly() && (oppositeGenderCount > 0 || types.contains(MatchType.MIXED_DOUBLES))) {
 			throw new GeneralException(MatchErrorStatus.MATCH_SAME_GENDER_CONFLICT);
 		}
-		if ((types.contains(MatchType.MENS_DOUBLES) && (hostGender != Gender.MALE || female > 0))
-				|| (types.contains(MatchType.WOMENS_DOUBLES) && (hostGender != Gender.FEMALE || male > 0))
-				|| (types.contains(MatchType.MIXED_DOUBLES) && oppositeGenderCount == 0)) {
+		if (types.contains(MatchType.MIXED_DOUBLES) && oppositeGenderCount == 0) {
 			throw new GeneralException(MatchErrorStatus.MATCH_TYPE_GENDER_CONFLICT);
 		}
 		Match.validateNtrpRange(recruitment.minNtrp(), recruitment.maxNtrp());

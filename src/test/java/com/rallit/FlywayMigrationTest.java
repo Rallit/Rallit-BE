@@ -181,4 +181,54 @@ class FlywayMigrationTest extends IntegrationTestSupport {
 					String.class)).isNull();
 		}
 	}
+
+	@Test
+	void mergesGenderSpecificDoublesIntoSameGenderDoubles() {
+		try (var postgres = new PostgreSQLContainer(PG.getDockerImageName())) {
+			postgres.start();
+			var dataSource = new DriverManagerDataSource(
+					postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+			Flyway.configure().dataSource(dataSource).target("23").load().migrate();
+			var jdbc = new JdbcTemplate(dataSource);
+			jdbc.update("""
+					WITH host AS (
+						INSERT INTO users (role, status, nickname, gender, same_gender_only, created_at, updated_at)
+						VALUES ('USER', 'ACTIVE', 'LegacyHost', 'MALE', false, now(), now())
+						RETURNING id
+					), venue AS (
+						INSERT INTO court (name, address, latitude, longitude, has_parking, has_shower, created_at, updated_at)
+						VALUES ('레거시 코트', '서울 마포구', 37.56, 126.90, false, false, now(), now())
+						RETURNING id
+					), slots AS (
+						INSERT INTO court_slot (court_id, registrant_user_id, court_number, starts_at, ends_at,
+							evidence_review_status, created_at, updated_at)
+						SELECT venue.id, host.id, n::text, now() + interval '1 day', now() + interval '26 hours',
+							'NOT_SUBMITTED', now(), now()
+						FROM venue CROSS JOIN host CROSS JOIN generate_series(1, 3) n
+						RETURNING id, registrant_user_id, court_number
+					), matches AS (
+						INSERT INTO match (court_slot_id, host_user_id, status, male_recruit_count, female_recruit_count,
+							participation_fee, recruitment_deadline, same_gender_only, created_at, updated_at)
+						SELECT slots.id, slots.registrant_user_id, 'RECRUITING', 3, 0, 0, now() + interval '1 day', false,
+							now(), now()
+						FROM slots
+						RETURNING id, court_slot_id
+					)
+					INSERT INTO match_match_type (match_id, match_type)
+					SELECT matches.id, legacy.match_type
+					FROM matches JOIN slots s ON s.id = matches.court_slot_id
+					JOIN (VALUES ('1', 'MENS_DOUBLES'), ('1', 'RALLY'), ('2', 'WOMENS_DOUBLES'), ('3', 'SINGLES'))
+						legacy(number, match_type) ON legacy.number = s.court_number
+					""");
+
+			Flyway.configure().dataSource(dataSource).load().migrate();
+
+			assertThat(jdbc.queryForList("""
+					SELECT s.court_number || ':' || t.match_type || ':' || m.same_gender_only
+					FROM match m JOIN court_slot s ON s.id = m.court_slot_id
+					JOIN match_match_type t ON t.match_id = m.id
+					""", String.class)).containsExactlyInAnyOrder("1:DOUBLES:true", "1:RALLY:true",
+					"2:DOUBLES:true", "3:SINGLES:false");
+		}
+	}
 }
