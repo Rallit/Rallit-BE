@@ -1,0 +1,2 @@
+ALTER TABLE users
+    ADD COLUMN proposal_enabled BOOLEAN NOT NULL DEFAULT FALSE;
