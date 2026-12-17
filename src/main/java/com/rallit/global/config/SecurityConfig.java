@@ -235,6 +235,9 @@ public class SecurityConfig {
                 .authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/users/me/onboarding")
                 .authenticated()
+                .requestMatchers(HttpMethod.PUT, "/api/v1/users/me/preferences",
+                    "/api/v1/users/me/proposal-setting")
+                .authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/users/nickname-availability")
                 .authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/users/{userId}/profile-image/url")

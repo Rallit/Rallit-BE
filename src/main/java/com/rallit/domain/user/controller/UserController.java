@@ -1,8 +1,10 @@
 package com.rallit.domain.user.controller;
 
 import com.rallit.domain.user.controller.swagger.UserSwagger;
+import com.rallit.domain.user.dto.MatchPreferencesRequest;
 import com.rallit.domain.user.dto.NicknameAvailabilityResponse;
 import com.rallit.domain.user.dto.OnboardingRequest;
+import com.rallit.domain.user.dto.ProposalSettingRequest;
 import com.rallit.domain.user.dto.UserResponse;
 import com.rallit.domain.user.service.UserService;
 import com.rallit.global.apiPayload.ApiResponse;
@@ -30,6 +32,24 @@ public class UserController implements UserSwagger {
   public ResponseEntity<ApiResponse<UserResponse>> completeOnboarding(
       @AuthenticationPrincipal UserDetails principal, @RequestBody OnboardingRequest request) {
     return ResponseEntity.ok(ApiResponse.onSuccess(users.completeOnboarding(principal.userId(), request)));
+  }
+
+  @Override
+  @PutMapping("/me/preferences")
+  public ResponseEntity<ApiResponse<UserResponse>> updateMatchPreferences(
+      @AuthenticationPrincipal UserDetails principal,
+      @RequestBody MatchPreferencesRequest request) {
+    return ResponseEntity.ok(
+        ApiResponse.onSuccess(users.updateMatchPreferences(principal.userId(), request)));
+  }
+
+  @Override
+  @PutMapping("/me/proposal-setting")
+  public ResponseEntity<ApiResponse<UserResponse>> changeProposalSetting(
+      @AuthenticationPrincipal UserDetails principal,
+      @RequestBody ProposalSettingRequest request) {
+    return ResponseEntity.ok(
+        ApiResponse.onSuccess(users.changeProposalSetting(principal.userId(), request)));
   }
 
   @Override
