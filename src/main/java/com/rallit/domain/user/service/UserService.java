@@ -72,6 +72,9 @@ public class UserService {
     Set<Area> selectedAreas = resolveActivityAreas(request.activityAreaCodes());
     MatchPreferences preferences = validated(() -> request.toPreferences(selectedAreas));
     user.updateMatchPreferences(preferences);
+    if (request.proposalEnabled() != null) {
+      user.changeProposalEnabled(request.proposalEnabled());
+    }
     return response(user);
   }
 

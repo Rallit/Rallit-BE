@@ -110,10 +110,11 @@ public interface UserSwagger {
       summary = "선호 경기 조건 저장",
       description = """
           - 온보딩을 완료한 회원이 프로필에서 선호 경기 조건을 저장합니다. 보낸 값으로 전체를 교체합니다.
-          - 네 항목 모두 선택값입니다. 생략하거나 `null`이면 `false`와 빈 목록으로 저장하므로, 유지할 값도 함께 보내야 합니다.
+          - `sameGenderOnly`, `preferredMatchTypes`, `activityAreaCodes`, `preferredTimeSlots`는 선택값입니다. 생략하거나 `null`이면 `false`와 빈 목록으로 저장하므로, 유지할 값도 함께 보내야 합니다.
+          - `proposalEnabled`를 함께 보내면 경기 제안 받기 설정도 같이 저장합니다. 생략하거나 `null`이면 저장된 값을 유지합니다.
           - `activityAreaCodes`는 최대 3개까지 보낼 수 있습니다.
           - `sameGenderOnly`가 `true`이면 `MIXED_DOUBLES`를 함께 선택할 수 없습니다.
-          - 저장된 값은 `result.profile`에서 확인합니다.
+          - 저장된 값은 `result.profile`과 `result.proposalEnabled`에서 확인합니다.
           """,
       requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
           required = true,
@@ -123,7 +124,8 @@ public interface UserSwagger {
                     "sameGenderOnly": false,
                     "preferredMatchTypes": ["DOUBLES", "RALLY"],
                     "activityAreaCodes": ["11440"],
-                    "preferredTimeSlots": ["WEEKEND_MORNING"]
+                    "preferredTimeSlots": ["WEEKEND_MORNING"],
+                    "proposalEnabled": true
                   }
                   """))),
       responses = {
@@ -147,6 +149,7 @@ public interface UserSwagger {
       summary = "경기 제안 받기 설정",
       description = """
           - 다른 회원의 경기 제안을 받을지 켜거나 끕니다. 가입 직후 기본값은 `false`입니다.
+          - 선호 경기 조건과 함께 저장할 때는 선호 경기 조건 저장 API의 `proposalEnabled`를 사용할 수 있습니다.
           - 저장된 값은 `result.proposalEnabled`에서 확인합니다.
           """,
       requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(

@@ -177,6 +177,62 @@ class ProfileSettingsIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
+  void savesProposalSettingTogetherWithPreferences() throws Exception {
+    var member = onboardedMember();
+    String withProposal = PREFERENCES_PAYLOAD.replace(
+        "\"sameGenderOnly\": false,", "\"sameGenderOnly\": false, \"proposalEnabled\": true,");
+
+    send(member, PREFERENCES, withProposal)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result.proposalEnabled").value(true))
+        .andExpect(jsonPath("$.result.profile.preferredMatchTypes.length()").value(2));
+    assertThat(storedProposalEnabled(member)).isTrue();
+    assertThat(storedSelectionCounts(member)).containsExactly(2L, 2L, 1L);
+
+    send(member, PREFERENCES, withProposal.replace("true", "false"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result.proposalEnabled").value(false));
+    assertThat(storedProposalEnabled(member)).isFalse();
+  }
+
+  @Test
+  void keepsProposalSettingWhenPreferencesOmitIt() throws Exception {
+    var member = onboardedMember();
+    send(member, PREFERENCES, PREFERENCES_PAYLOAD)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result.proposalEnabled").value(false));
+    send(member, PROPOSAL_SETTING, "{\"proposalEnabled\": true}").andExpect(status().isOk());
+
+    send(member, PREFERENCES, PREFERENCES_PAYLOAD)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result.proposalEnabled").value(true));
+    send(member, PREFERENCES, PREFERENCES_PAYLOAD.replace(
+        "\"sameGenderOnly\": false,", "\"sameGenderOnly\": false, \"proposalEnabled\": null,"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result.proposalEnabled").value(true));
+    assertThat(storedProposalEnabled(member)).isTrue();
+  }
+
+  @Test
+  void savesNeitherPreferencesNorProposalSettingWhenPreferencesAreInvalid() throws Exception {
+    var member = onboardedMember();
+
+    send(member, PREFERENCES, """
+        {
+          "sameGenderOnly": true,
+          "preferredMatchTypes": ["MIXED_DOUBLES"],
+          "proposalEnabled": true
+        }
+        """).andExpect(status().isBadRequest());
+    send(member, PREFERENCES, PREFERENCES_PAYLOAD.replace(
+        "\"sameGenderOnly\": false,", "\"sameGenderOnly\": false, \"proposalEnabled\": 1,"))
+        .andExpect(status().isBadRequest());
+
+    assertThat(storedProposalEnabled(member)).isFalse();
+    assertThat(storedSelectionCounts(member)).containsExactly(0L, 0L, 0L);
+  }
+
+  @Test
   void allowsProfileSettingsOnlyAfterOnboarding() throws Exception {
     var pending = login();
     mvc.perform(get(ME).header("Authorization", pending.bearer()))
