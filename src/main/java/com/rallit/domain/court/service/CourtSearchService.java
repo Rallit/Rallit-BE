@@ -10,9 +10,11 @@ import com.rallit.domain.court.exception.CourtErrorStatus;
 import com.rallit.global.apiPayload.PageResponse;
 import com.rallit.global.apiPayload.exception.GeneralException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CourtSearchService {
@@ -20,6 +22,7 @@ public class CourtSearchService {
 	public static final int DEFAULT_RADIUS_METERS = 5_000;
 	public static final int MAX_PAGE = 44;
 	static final String NEARBY_KEYWORD = "테니스장";
+	private static final int CANDIDATE_COUNT = 5;
 	private static final String TENNIS = "테니스";
 	private static final String CATEGORY_SEPARATOR = " > ";
 
@@ -48,6 +51,19 @@ public class CourtSearchService {
 				.filter(CourtSearchService::isTennisPlace)
 				.map(CourtPlaceResponse::from)
 				.toList(), page, size, page < MAX_PAGE && !result.end(), result.pageableCount());
+	}
+
+	public List<CourtPlaceResponse> candidates(String courtName) {
+		try {
+			return kakao.searchKeyword(new KakaoLocalClient.KeywordSearch(tennisQuery(courtName.strip()), null, null, null,
+					false, 1, CANDIDATE_COUNT)).places().stream()
+					.filter(CourtSearchService::isTennisPlace)
+					.map(CourtPlaceResponse::from)
+					.toList();
+		} catch (KakaoLocalClient.UnavailableException failure) {
+			log.warn("Court candidates are unavailable", failure);
+			return List.of();
+		}
 	}
 
 	private static String tennisQuery(String keyword) {

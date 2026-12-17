@@ -69,8 +69,8 @@ public class ImageUploadService {
 
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
   public void complete(Long ownerId, Long targetId, ImageUploadPurpose purpose, UUID uploadId) {
-    if (purpose == ImageUploadPurpose.RESERVATION_EVIDENCE) {
-      throw new IllegalArgumentException("Reservation evidence is attached when its match is opened");
+    if (purpose == ImageUploadPurpose.RESERVATION_EVIDENCE || purpose == ImageUploadPurpose.RESERVATION_SCAN) {
+      throw new IllegalArgumentException("Reservation images are not stored by completing their uploads");
     }
     var upload = checkTicket(uploads.findById(uploadId), ownerId, targetId, purpose);
     if (upload.isCompleted()) return;
@@ -117,6 +117,31 @@ public class ImageUploadService {
     return result;
   }
 
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  public ImageNormalizer.NormalizedImage consume(Long ownerId, ImageUploadPurpose purpose, UUID uploadId) {
+    var upload = checkTicket(uploads.findById(uploadId), ownerId, ownerId, purpose);
+    if (upload.isCompleted()) throw new GeneralException(ImageUploadErrorStatus.IMAGE_UPLOAD_ALREADY_USED);
+    PresignedImageStorage.StagedImage staged;
+    try {
+      staged = presigned.readUpload(stagingKey(uploadId), ImageNormalizer.MAX_BYTES)
+          .orElseThrow(() -> new GeneralException(ImageUploadErrorStatus.IMAGE_UPLOAD_NOT_READY));
+    } catch (PresignedImageStorage.UploadTooLargeException oversized) {
+      throw new GeneralException(ErrorStatus._UPLOAD_TOO_LARGE, oversized);
+    } catch (IOException failure) {
+      throw new GeneralException(ErrorStatus._SERVICE_UNAVAILABLE, failure);
+    }
+    try {
+      new TransactionTemplate(transactions).executeWithoutResult(status -> {
+        var ticket = checkTicket(uploads.findByIdForUpdate(uploadId), ownerId, ownerId, purpose);
+        if (ticket.isCompleted()) throw new GeneralException(ImageUploadErrorStatus.IMAGE_UPLOAD_ALREADY_USED);
+        ticket.complete(clock.instant());
+      });
+      return normalize(upload, staged);
+    } finally {
+      deleteStagingObject(stagingKey(uploadId));
+    }
+  }
+
   private Optional<String> writeStagedImage(ImageUpload upload) {
     try {
       var staged = presigned.readUpload(stagingKey(upload.getId()), ImageNormalizer.MAX_BYTES);
@@ -156,8 +181,8 @@ public class ImageUploadService {
               .orElseThrow(() -> new GeneralException(ErrorStatus._UNAUTHORIZED)).replaceProfileImage(finalKey);
           case COURT -> courts.findByIdForUpdate(targetId)
               .orElseThrow(() -> new GeneralException(CourtErrorStatus.COURT_NOT_FOUND)).replaceThumbnail(finalKey);
-          case RESERVATION_EVIDENCE ->
-              throw new IllegalArgumentException("Reservation evidence is attached when its match is opened");
+          case RESERVATION_EVIDENCE, RESERVATION_SCAN ->
+              throw new IllegalArgumentException("Reservation images are not stored by completing their uploads");
         };
         update.replaced(previous);
         ticket.complete(clock.instant());

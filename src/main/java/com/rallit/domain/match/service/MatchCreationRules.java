@@ -19,7 +19,7 @@ final class MatchCreationRules {
 	private static final String MIDNIGHT = "24:00";
 	private static final int MIN_CAPACITY = 2;
 	private static final int MAX_CAPACITY = 6;
-	private static final int RESERVABLE_DAYS_AHEAD = 14;
+	static final int RESERVABLE_DAYS_AHEAD = 14;
 
 	private MatchCreationRules() {
 	}

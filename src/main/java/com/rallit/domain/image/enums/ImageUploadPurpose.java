@@ -8,7 +8,8 @@ import lombok.RequiredArgsConstructor;
 public enum ImageUploadPurpose {
   PROFILE("profile-images/", 320, 320, true),
   COURT("court-thumbnails/", 1440, 810, true),
-  RESERVATION_EVIDENCE("reservation-evidence/", 2048, 2048, false);
+  RESERVATION_EVIDENCE("reservation-evidence/", 2048, 2048, false),
+  RESERVATION_SCAN("reservation-scans/", 4096, 12_000, false);
 
   private final String prefix;
   private final int outputWidth;

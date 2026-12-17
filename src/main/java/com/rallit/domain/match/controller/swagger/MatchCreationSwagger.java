@@ -16,12 +16,14 @@ import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
-@Tag(name = "매치 개설", description = "코트 예약 정보와 모집 조건으로 매치를 개설하고 예약 증빙 사진을 업로드합니다.")
+@Tag(name = "매치 개설", description = "예약 내역 캡처로 코트·날짜·시간을 자동 입력하고, 코트 예약 정보와 모집 조건으로 매치를 개설합니다.")
 @SecurityRequirement(name = "bearerAuth")
 public interface MatchCreationSwagger {
 
 	@Operation(summary = "예약 증빙 업로드 발급",
 			description = """
+					MVP에서는 예약 인증을 제공하지 않으므로 사용하지 않습니다. 예약 내역 자동 입력은 예약 내역 스캔 API를 사용해 주세요.
+
 					코트 예약 증빙 사진(최대 1장)을 S3에 올릴 URL과 서명 폼을 반환합니다. 증빙은 선택 사항입니다.
 
 					발급 후 업로드 URL 만료 전에 S3 업로드와 매치 개설 요청을 마쳐야 하므로, 매치 개설 버튼을 누를 때 발급·업로드한 뒤

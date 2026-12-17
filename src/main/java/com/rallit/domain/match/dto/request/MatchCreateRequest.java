@@ -39,7 +39,7 @@ public record MatchCreateRequest(
 			@NotNull @Pattern(regexp = CLOCK_TIME) String startTime,
 			@Schema(description = "이용 종료 시각(HH:mm). 24:00은 다음 날 자정입니다.", example = "16:00")
 			@NotNull @Pattern(regexp = CLOCK_TIME + "|24:00") String endTime,
-			@Schema(description = "예약 증빙 업로드 ID(최대 1장). 증빙 없이 개설하면 생략합니다.",
+			@Schema(description = "예약 증빙 업로드 ID(최대 1장). MVP에서는 사용하지 않으므로 생략합니다.",
 					types = {"string", "null"}, format = "uuid")
 			UUID evidenceUploadId) {
 	}

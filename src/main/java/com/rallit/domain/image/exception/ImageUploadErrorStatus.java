@@ -12,7 +12,9 @@ public enum ImageUploadErrorStatus implements BaseErrorCode {
   IMAGE_UPLOAD_INVALID_FILE(HttpStatus.BAD_REQUEST, "파일 이름, 형식과 크기를 확인해 주세요."),
   INVALID_IMAGE_FORMAT(HttpStatus.BAD_REQUEST, "JPG, JPEG 또는 PNG 사진을 선택해 주세요.", "COMMON400"),
   IMAGE_DIMENSIONS_TOO_LARGE(HttpStatus.BAD_REQUEST,
-      "사진은 가로·세로 각각 4,096픽셀, 총 1,250만 픽셀까지 올릴 수 있습니다.", "COMMON400");
+      "사진은 가로·세로 각각 4,096픽셀, 총 1,250만 픽셀까지 올릴 수 있습니다.", "COMMON400"),
+  RESERVATION_SCAN_DIMENSIONS_TOO_LARGE(HttpStatus.BAD_REQUEST,
+      "예약 내역 캡처는 가로 4,096픽셀, 세로 12,000픽셀, 총 1,250만 픽셀까지 올릴 수 있습니다.", "COMMON400");
 
   private final HttpStatus status;
   private final String message;

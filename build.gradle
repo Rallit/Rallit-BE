@@ -38,6 +38,7 @@ dependencies {
 	implementation 'com.drewnoakes:metadata-extractor:2.22.0'
 	implementation platform('software.amazon.awssdk:bom:2.59.1')
 	implementation 'software.amazon.awssdk:s3'
+	implementation 'com.anthropic:anthropic-java:3.22.0'
 	compileOnly 'org.projectlombok:lombok'
 	annotationProcessor 'org.projectlombok:lombok'
 	runtimeOnly 'org.flywaydb:flyway-database-postgresql'
