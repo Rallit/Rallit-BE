@@ -1,6 +1,7 @@
 package com.rallit.domain.user.entity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import com.rallit.domain.region.entity.Area;
@@ -37,5 +38,42 @@ class UserTest {
   @Test
   void hasNoExperienceYearsWithoutTennisStartMonth() {
     assertThat(User.signUp().experienceYears(YearMonth.of(2026, 10))).isNull();
+  }
+
+  @Test
+  void replacesMatchPreferencesAndProposalSettingAfterOnboarding() {
+    User user = User.signUp();
+    Area area = mock(Area.class);
+    user.completeOnboarding(new OnboardingProfile("테니스친구", Gender.FEMALE, AgeGroup.TWENTIES,
+        YearMonth.of(2024, 11), BigDecimal.valueOf(3), false, null, null, null));
+    assertThat(user.isProposalEnabled()).isFalse();
+
+    user.updateMatchPreferences(new MatchPreferences(true, Set.of(PreferredMatchType.DOUBLES),
+        Set.of(area), Set.of(PreferredTimeSlot.WEEKDAY_AFTERNOON)));
+    user.changeProposalEnabled(true);
+
+    assertThat(user.isSameGenderOnly()).isTrue();
+    assertThat(user.getPreferredMatchTypes()).containsExactly(PreferredMatchType.DOUBLES);
+    assertThat(user.getActivityAreas()).containsExactly(area);
+    assertThat(user.getPreferredTimeSlots()).containsExactly(PreferredTimeSlot.WEEKDAY_AFTERNOON);
+    assertThat(user.isProposalEnabled()).isTrue();
+
+    user.updateMatchPreferences(new MatchPreferences(false, null, null, null));
+
+    assertThat(user.isSameGenderOnly()).isFalse();
+    assertThat(user.getPreferredMatchTypes()).isEmpty();
+    assertThat(user.getActivityAreas()).isEmpty();
+    assertThat(user.getPreferredTimeSlots()).isEmpty();
+  }
+
+  @Test
+  void keepsProfileSettingsClosedUntilOnboardingCompletes() {
+    User user = User.signUp();
+
+    assertThatThrownBy(() -> user.updateMatchPreferences(
+        new MatchPreferences(false, null, null, null)))
+        .isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> user.changeProposalEnabled(true))
+        .isInstanceOf(IllegalStateException.class);
   }
 }
