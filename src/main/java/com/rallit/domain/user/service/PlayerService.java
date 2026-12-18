@@ -1,0 +1,68 @@
+package com.rallit.domain.user.service;
+
+import com.rallit.domain.region.repository.AreaRepository;
+import com.rallit.domain.user.dto.PlayerResponse;
+import com.rallit.domain.user.entity.Ntrp;
+import com.rallit.domain.user.entity.User;
+import com.rallit.domain.user.enums.PreferredTimeSlot;
+import com.rallit.domain.user.enums.UserStatus;
+import com.rallit.domain.user.exception.UserErrorStatus;
+import com.rallit.domain.user.repository.UserRepository;
+import com.rallit.global.apiPayload.PageResponse;
+import com.rallit.global.apiPayload.exception.GeneralException;
+import com.rallit.global.config.TimeConfig;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.YearMonth;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class PlayerService {
+  private static final BigDecimal LOWEST_NTRP = BigDecimal.ONE;
+  private static final BigDecimal HIGHEST_NTRP = BigDecimal.valueOf(4);
+
+  private final UserRepository users;
+  private final AreaRepository areas;
+  private final Clock clock;
+
+  public PageResponse<PlayerResponse> list(
+      Long viewerId, BigDecimal minNtrp, BigDecimal maxNtrp, List<String> areaCodes,
+      List<PreferredTimeSlot> timeSlots, int page, int size) {
+    requireNtrpRange(minNtrp, maxNtrp);
+    Set<String> codes = areaCodes == null ? Set.of() : Set.copyOf(areaCodes);
+    if (!codes.isEmpty() && areas.findAllByCodeIn(codes).size() != codes.size()) {
+      throw new GeneralException(UserErrorStatus.INVALID_ACTIVITY_AREA);
+    }
+    boolean anyTimeSlot = timeSlots == null || timeSlots.isEmpty();
+    Page<User> players = users.findProposalCandidates(
+        UserStatus.ACTIVE, viewerId,
+        minNtrp == null && maxNtrp == null,
+        minNtrp == null ? LOWEST_NTRP : minNtrp,
+        maxNtrp == null ? HIGHEST_NTRP : maxNtrp,
+        codes.isEmpty(), codes,
+        anyTimeSlot,
+        anyTimeSlot ? EnumSet.allOf(PreferredTimeSlot.class) : EnumSet.copyOf(timeSlots),
+        PageRequest.of(page, size));
+    // Loads the page's areas and time slots in one query instead of two per player.
+    users.findAllWithAreasAndTimeSlotsByIdIn(players.map(User::getId).getContent());
+    YearMonth currentMonth = YearMonth.from(clock.instant().atZone(TimeConfig.SERVICE_ZONE));
+    return PageResponse.from(players.map(player -> PlayerResponse.from(player, currentMonth)));
+  }
+
+  private void requireNtrpRange(BigDecimal minNtrp, BigDecimal maxNtrp) {
+    boolean supported = (minNtrp == null || Ntrp.isSupported(minNtrp))
+        && (maxNtrp == null || Ntrp.isSupported(maxNtrp));
+    if (!supported || (minNtrp != null && maxNtrp != null && minNtrp.compareTo(maxNtrp) > 0)) {
+      throw new GeneralException(UserErrorStatus.INVALID_PLAYER_NTRP);
+    }
+  }
+}

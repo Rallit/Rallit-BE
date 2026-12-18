@@ -1,0 +1,65 @@
+package com.rallit.domain.user.controller.swagger;
+
+import com.rallit.domain.user.dto.PlayerResponse;
+import com.rallit.domain.user.enums.PreferredTimeSlot;
+import com.rallit.global.apiPayload.ApiResponse;
+import com.rallit.global.apiPayload.PageResponse;
+import com.rallit.global.security.authentication.UserDetails;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.util.List;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+
+@Tag(name = "플레이어")
+@SecurityRequirement(name = "bearerAuth")
+public interface PlayerSwagger {
+
+  @Operation(
+      summary = "플레이어 찾기 목록",
+      description = """
+          - 경기 제안 받기를 켠 회원을 최근 가입 순으로 조회합니다. 나 자신, 탈퇴한 회원, 제안 받기를 끈 회원은 나오지 않습니다.
+          - 필터는 모두 선택값이며 함께 보내면 모든 조건을 만족하는 회원만 반환합니다.
+          - `minNtrp`, `maxNtrp`는 1.0~4.0을 0.5 단위로 보냅니다. 하나만 보낼 수 있고 경계를 포함합니다. `4.0+`는 숫자 4.0으로 보냅니다.
+          - `areaCodes`는 회원의 활동 지역 중 하나 이상이, `timeSlots`는 선호 시간대 중 하나 이상이 일치하면 포함합니다.
+          - 목록의 범위를 벗어난 `page`는 빈 `items`를 반환합니다.
+          """)
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "200", description = "조회 성공", useReturnTypeSchema = true)
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "400", description = "NTRP 범위, 자치구 코드, 시간대, 페이지 값 오류",
+      content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+          schema = @Schema(implementation = ApiResponse.class)))
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "403", description = "온보딩을 완료하지 않은 회원",
+      content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+          schema = @Schema(implementation = ApiResponse.class),
+          examples = @ExampleObject(value = UserSwagger.ONBOARDING_REQUIRED_EXAMPLE)))
+  ResponseEntity<ApiResponse<PageResponse<PlayerResponse>>> list(
+      @Parameter(hidden = true) UserDetails principal,
+      @Parameter(description = "NTRP 최솟값(경계 포함)",
+          schema = @Schema(type = "number", example = "2.5"))
+      BigDecimal minNtrp,
+      @Parameter(description = "NTRP 최댓값(경계 포함). 4.0+는 4.0",
+          schema = @Schema(type = "number", example = "3.5"))
+      BigDecimal maxNtrp,
+      @Parameter(description = "자치구 코드. `areaCodes=11440&areaCodes=11410` 또는 "
+          + "`areaCodes=11440,11410`으로 전달할 수 있습니다.")
+      @Size(max = 25) List<@NotNull String> areaCodes,
+      @Parameter(description = "선호 시간대. 여러 개를 보낼 수 있습니다.")
+      List<@NotNull PreferredTimeSlot> timeSlots,
+      @Parameter(description = "0부터 시작하는 페이지")
+      @Min(0) @Max(10000) int page,
+      @Parameter(description = "페이지당 요청할 최대 항목 수")
+      @Min(1) @Max(50) int size);
+}
