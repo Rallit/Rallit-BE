@@ -79,7 +79,8 @@ final class MatchDiscoveryExamples {
 			        { "type": "PARKING", "note": "지하 3층 주차장" },
 			        { "type": "SHOWER", "note": "남녀 샤워실 각 1개" }
 			      ],
-			      "thumbnailUrl": "/api/v1/courts/1/thumbnail"
+			      "thumbnailUrl": "/api/v1/courts/1/thumbnail",
+			      "kakaoPlaceId": "8152837"
 			    },
 			    "host": {
 			      "userId": 7,
