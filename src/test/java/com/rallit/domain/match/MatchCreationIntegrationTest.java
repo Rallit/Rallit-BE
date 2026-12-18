@@ -252,6 +252,8 @@ class MatchCreationIntegrationTest extends IntegrationTestSupport {
 
 		create(host, body(courtId, "16:00", "14:00", null, recruitment -> { }))
 				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("MATCH_INVALID_SCHEDULE"));
+		create(host, body(courtId, "14:30", "16:00", null, recruitment -> { }))
+				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("MATCH_TIME_NOT_ON_THE_HOUR"));
 		var past = body(courtId, "14:00", "16:00", null, recruitment -> { });
 		reservation(past).put("date", LocalDate.ofInstant(clock.instant(), TimeConfig.SERVICE_ZONE).minusDays(1).toString());
 		create(host, past).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("MATCH_START_TOO_SOON"));

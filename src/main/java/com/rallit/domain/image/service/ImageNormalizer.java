@@ -71,7 +71,7 @@ public class ImageNormalizer {
       try {
         reader.setInput(input, true, true);
         String format = validatedFormat(reader.getFormatName(), filename);
-        var source = validatedSize(reader);
+        var source = validatedSize(reader, purpose);
         int orientation = readOrientation(original, format);
         var target = new ImageSize(purpose.getOutputWidth(), purpose.getOutputHeight());
         var oriented = source.oriented(orientation);
@@ -88,7 +88,7 @@ public class ImageNormalizer {
     }
   }
 
-  private ImageSize validatedSize(ImageReader reader) throws IOException {
+  private ImageSize validatedSize(ImageReader reader, ImageUploadPurpose purpose) throws IOException {
     reader.addIIOReadWarningListener((source, warning) -> {
       throw new GeneralException(ImageUploadErrorStatus.INVALID_IMAGE_FORMAT);
     });
@@ -98,8 +98,11 @@ public class ImageNormalizer {
       throw new GeneralException(ImageUploadErrorStatus.INVALID_IMAGE_FORMAT);
     }
     // A reader may allocate memory for the original image even when subsampling.
-    if (width > MAX_DIMENSION || height > MAX_DIMENSION || (long) width * height > MAX_PIXELS) {
-      throw new GeneralException(ImageUploadErrorStatus.IMAGE_DIMENSIONS_TOO_LARGE);
+    int maxHeight = Math.max(MAX_DIMENSION, purpose.getOutputHeight());
+    if (width > MAX_DIMENSION || height > maxHeight || (long) width * height > MAX_PIXELS) {
+      throw new GeneralException(purpose == ImageUploadPurpose.RESERVATION_SCAN
+          ? ImageUploadErrorStatus.RESERVATION_SCAN_DIMENSIONS_TOO_LARGE
+          : ImageUploadErrorStatus.IMAGE_DIMENSIONS_TOO_LARGE);
     }
     return new ImageSize(width, height);
   }
@@ -182,7 +185,8 @@ public class ImageNormalizer {
 
   private NormalizedImage encode(BufferedImage image, String inputFormat, ImageUploadPurpose purpose) throws IOException {
     var output = new ByteArrayOutputStream();
-    if (inputFormat.equals("png") && (purpose == ImageUploadPurpose.PROFILE || hasTransparentPixels(image))) {
+    if (inputFormat.equals("png") && (purpose == ImageUploadPurpose.PROFILE
+        || purpose == ImageUploadPurpose.RESERVATION_SCAN || hasTransparentPixels(image))) {
       if (!ImageIO.write(image, "png", output)) {
         throw new IOException("No PNG image writer");
       }
