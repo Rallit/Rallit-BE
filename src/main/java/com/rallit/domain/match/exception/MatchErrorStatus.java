@@ -26,6 +26,7 @@ public enum MatchErrorStatus implements BaseErrorCode {
 	MATCH_RECRUITMENT_CLOSED(HttpStatus.CONFLICT, "모집 기한이 지난 매치입니다."),
 	MATCH_CREATE_ONBOARDING_REQUIRED(MATCH_ONBOARDING_REQUIRED, "온보딩을 완료해야 매치를 개설할 수 있습니다."),
 	MATCH_INVALID_SCHEDULE(HttpStatus.BAD_REQUEST, "예약 종료 시각은 시작 시각보다 늦어야 합니다."),
+	MATCH_TIME_NOT_ON_THE_HOUR(HttpStatus.BAD_REQUEST, "이용 시간은 정시 단위로 선택해 주세요."),
 	MATCH_RESERVATION_DATE_OUT_OF_RANGE(HttpStatus.BAD_REQUEST, "예약 날짜는 오늘부터 14일 뒤까지 선택해 주세요."),
 	MATCH_START_TOO_SOON(HttpStatus.BAD_REQUEST, "경기 시작 1시간 전까지 참가자를 모집할 수 있는 예약만 등록할 수 있습니다."),
 	MATCH_INVALID_RECRUIT_COUNT(HttpStatus.BAD_REQUEST, "호스트를 포함한 전체 인원은 2명 이상 6명 이하로 모집해 주세요."),

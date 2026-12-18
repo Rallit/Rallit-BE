@@ -35,8 +35,8 @@ import org.springframework.util.StringUtils;
 public class ReservationScanService {
 
 	private static final String RATE_LIMIT_NAME = "reservation-scan";
-	private static final Pattern START_TIME = Pattern.compile("(?:[01][0-9]|2[0-3]):[0-5][0-9]");
-	private static final Pattern END_TIME = Pattern.compile("(?:[01][0-9]|2[0-3]):[0-5][0-9]|24:00");
+	private static final Pattern START_TIME = Pattern.compile("(?:[01][0-9]|2[0-3]):00");
+	private static final Pattern END_TIME = Pattern.compile("(?:[01][0-9]|2[0-3]):00|24:00");
 	private static final int COURT_NAME_MAX_LENGTH = 100;
 	private static final int COURT_NUMBER_MAX_LENGTH = 20;
 	private static final BigDecimal MILLION = BigDecimal.valueOf(1_000_000);

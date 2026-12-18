@@ -159,6 +159,14 @@ class ReservationScanIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.endTime").value("24:00"))
 				.andExpect(jsonPath("$.result.courtCandidates").isEmpty());
 
+		extracted(new Reservation(true, false, false, null, "3", TODAY.plusDays(1).toString(), "10:30", "12:00"));
+		String another = member();
+		scan(another, uploaded(another))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.status").value("RECOGNIZED"))
+				.andExpect(jsonPath("$.result.startTime").doesNotExist())
+				.andExpect(jsonPath("$.result.endTime").value("12:00"));
+
 		extracted(new Reservation(true, false, false, null, null, "2026-02-30", "25:00", "7:00"));
 		scan(member, uploaded(member))
 				.andExpect(jsonPath("$.result.status").value("FAILED"));
