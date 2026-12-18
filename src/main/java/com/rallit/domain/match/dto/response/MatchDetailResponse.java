@@ -44,7 +44,8 @@ public record MatchDetailResponse(Long matchId, MatchStatus matchStatus, List<Ma
 				match.getPreferredAgeGroups().stream().sorted().toList(),
 				new CourtInfo(court.getId(), court.getName(), court.getAddress(), slot.getCourtNumber(),
 						court.getLatitude(), court.getLongitude(), court.isHasParking(), court.isHasShower(),
-						court.getFacilityNotes(), CourtFacilityResponse.from(court), card.courtThumbnailUrl()),
+						court.getFacilityNotes(), CourtFacilityResponse.from(court), card.courtThumbnailUrl(),
+						court.getKakaoPlaceId()),
 				new HostInfo(host.getId(), host.getNickname(), host.experienceYears(currentMonth),
 						host.getProfileImageKey() == null ? null : ProfileImageResponse.urlFor(host.getId())),
 				card.evidenceVerified());
@@ -56,7 +57,10 @@ public record MatchDetailResponse(Long matchId, MatchStatus matchStatus, List<Ma
 			@Schema(description = "이용 가능한 시설과 항목별 안내. 해당 시설이 없으면 빈 배열")
 			List<CourtFacilityResponse> facilities,
 			@Schema(description = CourtThumbnailResponse.URL_DESCRIPTION + " 등록된 사진이 없으면 null입니다.",
-					types = {"string", "null"}) String thumbnailUrl) {
+					types = {"string", "null"}) String thumbnailUrl,
+			@Schema(description = "카카오 장소 ID. 카카오 지도에서 코트 위치를 표시할 때 사용합니다. "
+					+ "카카오 장소와 연결되지 않은 코트는 null입니다.", example = "8152837",
+					types = {"string", "null"}) String kakaoPlaceId) {
 	}
 
 	public record HostInfo(Long userId, String nickname,
