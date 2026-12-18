@@ -2,6 +2,7 @@ package com.rallit.domain.user.controller;
 
 import com.rallit.domain.user.controller.swagger.PlayerSwagger;
 import com.rallit.domain.user.dto.PlayerResponse;
+import com.rallit.domain.user.dto.PublicProfileResponse;
 import com.rallit.domain.user.enums.PreferredTimeSlot;
 import com.rallit.domain.user.exception.UserErrorStatus;
 import com.rallit.domain.user.service.PlayerService;
@@ -15,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -38,6 +40,14 @@ public class PlayerController implements PlayerSwagger {
     requireOnboarding(principal);
     return ResponseEntity.ok(ApiResponse.onSuccess(
         players.list(principal.userId(), minNtrp, maxNtrp, areaCodes, timeSlots, page, size)));
+  }
+
+  @Override
+  @GetMapping("/{userId}/profile")
+  public ResponseEntity<ApiResponse<PublicProfileResponse>> profile(
+      @AuthenticationPrincipal UserDetails principal, @PathVariable Long userId) {
+    requireOnboarding(principal);
+    return ResponseEntity.ok(ApiResponse.onSuccess(players.profile(userId)));
   }
 
   private void requireOnboarding(UserDetails principal) {

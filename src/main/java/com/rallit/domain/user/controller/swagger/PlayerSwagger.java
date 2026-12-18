@@ -1,6 +1,7 @@
 package com.rallit.domain.user.controller.swagger;
 
 import com.rallit.domain.user.dto.PlayerResponse;
+import com.rallit.domain.user.dto.PublicProfileResponse;
 import com.rallit.domain.user.enums.PreferredTimeSlot;
 import com.rallit.global.apiPayload.ApiResponse;
 import com.rallit.global.apiPayload.PageResponse;
@@ -62,4 +63,34 @@ public interface PlayerSwagger {
       @Min(0) @Max(10000) int page,
       @Parameter(description = "페이지당 요청할 최대 항목 수")
       @Min(1) @Max(50) int size);
+
+  @Operation(
+      summary = "다른 회원의 공개 프로필 조회",
+      description = """
+          - 온보딩을 완료한 회원의 기본 정보와 선호 경기 조건을 조회합니다. 내 프로필도 같은 형식으로 조회할 수 있습니다.
+          - 제안 받기를 끈 회원도 조회할 수 있으며 `result.proposalEnabled`로 구분합니다.
+          - 이메일, 테니스 시작 연월, 동성만 매칭 설정은 응답에 넣지 않습니다.
+          - 탈퇴했거나 온보딩을 마치지 않았거나 없는 회원은 404입니다.
+          """)
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "200", description = "조회 성공", useReturnTypeSchema = true)
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "403", description = "온보딩을 완료하지 않은 회원",
+      content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+          schema = @Schema(implementation = ApiResponse.class),
+          examples = @ExampleObject(value = UserSwagger.ONBOARDING_REQUIRED_EXAMPLE)))
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "404", description = "조회할 수 없는 회원",
+      content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+          schema = @Schema(implementation = ApiResponse.class),
+          examples = @ExampleObject(value = """
+              {
+                "isSuccess": false,
+                "code": "USER_NOT_FOUND",
+                "message": "회원을 찾을 수 없습니다."
+              }
+              """)))
+  ResponseEntity<ApiResponse<PublicProfileResponse>> profile(
+      @Parameter(hidden = true) UserDetails principal,
+      @Parameter(description = "조회할 회원 ID", example = "1") Long userId);
 }

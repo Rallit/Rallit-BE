@@ -189,6 +189,74 @@ class PlayerSearchIntegrationTest extends IntegrationTestSupport {
     mvc.perform(get(PLAYERS)).andExpect(status().isUnauthorized());
   }
 
+  @Test
+  void showsPublicProfileWithoutPrivateFields() throws Exception {
+    var viewer = player("3.0", false, "[]", "[]");
+    var target = player("4.0+", true, "[\"" + MAPO + "\", \"" + SEODAEMUN + "\"]",
+        "[\"WEEKEND_MORNING\"]");
+    jdbc.update("update users set profile_image_key = 'profiles/sample.jpg' where id = ?",
+        target.id());
+
+    profile(viewer, target.id())
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").value("COMMON200"))
+        .andExpect(jsonPath("$.result.userId").value(target.id()))
+        .andExpect(jsonPath("$.result.nickname").value(target.nickname()))
+        .andExpect(jsonPath("$.result.profileImageUrl")
+            .value("/api/v1/users/" + target.id() + "/profile-image"))
+        .andExpect(jsonPath("$.result.gender").value("FEMALE"))
+        .andExpect(jsonPath("$.result.ageGroup").value("TWENTIES"))
+        .andExpect(jsonPath("$.result.experienceYears").isNumber())
+        .andExpect(jsonPath("$.result.ntrp").value("4.0+"))
+        .andExpect(jsonPath("$.result.preferredMatchTypes[0]").value("DOUBLES"))
+        .andExpect(jsonPath("$.result.activityAreas[0].code").value(SEODAEMUN))
+        .andExpect(jsonPath("$.result.activityAreas[0].name").value("서대문구"))
+        .andExpect(jsonPath("$.result.activityAreas[1].name").value("마포구"))
+        .andExpect(jsonPath("$.result.preferredTimeSlots[0]").value("WEEKEND_MORNING"))
+        .andExpect(jsonPath("$.result.proposalEnabled").value(true))
+        .andExpect(jsonPath("$.result.email").doesNotExist())
+        .andExpect(jsonPath("$.result.tennisStartedOn").doesNotExist())
+        .andExpect(jsonPath("$.result.sameGenderOnly").doesNotExist())
+        .andExpect(jsonPath("$.result.role").doesNotExist());
+
+    profile(target, viewer.id())
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result.proposalEnabled").value(false))
+        .andExpect(jsonPath("$.result.profileImageUrl").doesNotExist())
+        .andExpect(jsonPath("$.result.activityAreas").isEmpty());
+    profile(viewer, viewer.id())
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result.userId").value(viewer.id()));
+  }
+
+  @Test
+  void hidesProfilesOfMembersWhoAreNotActive() throws Exception {
+    var viewer = player("3.0", true, "[]", "[]");
+    var withdrawn = player("3.0", true, "[]", "[]");
+    jdbc.update("update users set status = 'WITHDRAWN' where id = ?", withdrawn.id());
+    var pending = login();
+
+    for (long id : new long[] {withdrawn.id(), pending.id(), Long.MAX_VALUE}) {
+      profile(viewer, id)
+          .andExpect(status().isNotFound())
+          .andExpect(jsonPath("$.code").value("USER_NOT_FOUND"))
+          .andExpect(jsonPath("$.message").value("회원을 찾을 수 없습니다."));
+    }
+    mvc.perform(get("/api/v1/users/abc/profile").header("Authorization", viewer.bearer()))
+        .andExpect(status().isBadRequest());
+
+    profile(pending, viewer.id())
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("COMMON403"));
+    mvc.perform(get("/api/v1/users/" + viewer.id() + "/profile"))
+        .andExpect(status().isUnauthorized());
+  }
+
+  private ResultActions profile(Member member, long userId) throws Exception {
+    return mvc.perform(get("/api/v1/users/" + userId + "/profile")
+        .header("Authorization", member.bearer()));
+  }
+
   private ResultActions search(Member member, String query) throws Exception {
     return mvc.perform(get(PLAYERS + query).header("Authorization", member.bearer()));
   }

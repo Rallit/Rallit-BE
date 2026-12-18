@@ -2,6 +2,7 @@ package com.rallit.domain.user.service;
 
 import com.rallit.domain.region.repository.AreaRepository;
 import com.rallit.domain.user.dto.PlayerResponse;
+import com.rallit.domain.user.dto.PublicProfileResponse;
 import com.rallit.domain.user.entity.Ntrp;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.PreferredTimeSlot;
@@ -54,8 +55,18 @@ public class PlayerService {
         PageRequest.of(page, size));
     // Loads the page's areas and time slots in one query instead of two per player.
     users.findAllWithAreasAndTimeSlotsByIdIn(players.map(User::getId).getContent());
-    YearMonth currentMonth = YearMonth.from(clock.instant().atZone(TimeConfig.SERVICE_ZONE));
+    YearMonth currentMonth = currentMonth();
     return PageResponse.from(players.map(player -> PlayerResponse.from(player, currentMonth)));
+  }
+
+  public PublicProfileResponse profile(Long userId) {
+    User user = users.findById(userId).filter(User::isOnboardingCompleted)
+        .orElseThrow(() -> new GeneralException(UserErrorStatus.USER_NOT_FOUND));
+    return PublicProfileResponse.from(user, currentMonth());
+  }
+
+  private YearMonth currentMonth() {
+    return YearMonth.from(clock.instant().atZone(TimeConfig.SERVICE_ZONE));
   }
 
   private void requireNtrpRange(BigDecimal minNtrp, BigDecimal maxNtrp) {
