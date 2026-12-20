@@ -85,11 +85,6 @@ erDiagram
         varchar address
         numeric latitude
         numeric longitude
-        boolean has_parking
-        boolean has_shower
-        text facility_notes
-        text parking_note
-        text shower_note
         varchar thumbnail_image_key
     }
     COURT_SLOT {
@@ -205,7 +200,7 @@ erDiagram
 
 - **회원:** 카카오·구글 로그인을 지원하기 위해 `User`와 `SocialAccount`를 분리했습니다. 회원은 소셜 로그인 직후 `ONBOARDING` 상태로 생성되고, 온보딩을 마치면 `ACTIVE`가 됩니다. 테니스 경력은 시작 연월(`tennis_started_on`, 매월 1일로 저장)로 관리합니다.
 - **지역:** 법정동코드 기준 시·도(`cities`)와 자치구(`areas`)를 관리합니다. 사용자 활동 지역은 자치구 다중 선택(`user_activity_areas`)으로 저장하고, 코트는 소속 자치구(`area_id`)를 가집니다. 자치구 중심 좌표는 매치 검색·추천의 거리 계산에 사용합니다.
-- **코트:** 코트 공통 이용 안내(`facility_notes`)와 별도로 주차·샤워 시설별 이용 안내(`parking_note`, `shower_note`)를 관리합니다. 카카오 장소 검색으로 등록한 코트는 카카오 장소 ID(`kakao_place_id`)로 재사용합니다.
+- **코트:** 카카오 장소 검색으로 등록한 코트는 카카오 장소 ID(`kakao_place_id`)로 재사용합니다.
 - **코트 예약:** 매치 개설 시 코트 예약(`court_slot`)과 매치를 함께 저장하고 매치는 즉시 `RECRUITING`으로 모집합니다. 예약 증빙 사진은 선택 사항이며 `evidence_review_status`(`NOT_SUBMITTED`, `PENDING`, `APPROVED`, `REJECTED`)는 운영자 검수 결과만 나타내고 모집 여부에는 영향을 주지 않습니다.
 - **매치:** 호스트는 참가 인원에 포함되며, 별도의 참가 신청이나 결제는 하지 않습니다. 전체 정원은 `1 + 남성 모집 인원 + 여성 모집 인원`입니다. 매치 유형은 복수 선택(`match_match_type`)할 수 있습니다.
 - **참가 신청:** 신청 → 호스트 수락 → PG 결제 → 참가 확정 순서로 진행합니다. 성별 잔여석은 신청 시점의 성별 스냅샷(`applicant_gender`)으로 계산합니다.
