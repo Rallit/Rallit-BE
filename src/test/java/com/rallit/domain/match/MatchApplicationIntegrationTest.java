@@ -427,8 +427,7 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 		User host = activeUser(Gender.MALE);
 		User applicant = activeUser(Gender.FEMALE);
 		long rejectedId = id(apply(applicant, recruitingMatch(host).getId(), AGREED));
-		jdbcTemplate.update("UPDATE match_application SET status = 'REJECTED', reject_reason = 'SKILL_GAP' WHERE id = ?",
-				rejectedId);
+		jdbcTemplate.update("UPDATE match_application SET status = 'REJECTED' WHERE id = ?", rejectedId);
 		long expiredId = id(apply(applicant, recruitingMatch(host).getId(), AGREED));
 		jdbcTemplate.update("UPDATE match_application SET status = 'EXPIRED' WHERE id = ?", expiredId);
 		long canceledId = id(apply(applicant, recruitingMatch(host).getId(), AGREED));
@@ -551,12 +550,11 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void rejectedDetailHidesRejectReason() throws Exception {
+	void rejectedDetailOmitsRejectionAndParticipants() throws Exception {
 		Match match = recruitingMatch(activeUser(Gender.MALE));
 		User applicant = activeUser(Gender.FEMALE);
 		long applicationId = id(apply(applicant, match.getId(), AGREED));
-		jdbcTemplate.update("UPDATE match_application SET status = 'REJECTED', reject_reason = 'SKILL_GAP' WHERE id = ?",
-				applicationId);
+		jdbcTemplate.update("UPDATE match_application SET status = 'REJECTED' WHERE id = ?", applicationId);
 
 		detail(applicant, applicationId)
 				.andExpect(status().isOk())

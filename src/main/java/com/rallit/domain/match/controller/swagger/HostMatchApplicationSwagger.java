@@ -1,6 +1,5 @@
 package com.rallit.domain.match.controller.swagger;
 
-import com.rallit.domain.match.dto.request.MatchApplicationRejectRequest;
 import com.rallit.domain.match.dto.response.HostMatchApplicationListResponse;
 import com.rallit.domain.match.dto.response.MatchApplicationAcceptResponse;
 import com.rallit.domain.match.dto.response.MatchApplicationRejectResponse;
@@ -94,7 +93,7 @@ public interface HostMatchApplicationSwagger {
 
 	@Operation(summary = "새 신청 거절",
 			description = """
-					새 신청을 거절합니다. 거절 사유는 선택이며 본문 없이 호출해도 됩니다. 거절된 회원은 같은 매치에 다시 신청할 수 없습니다.
+					새 신청을 거절합니다. 요청 본문 없이 호출합니다. 거절된 회원은 같은 매치에 다시 신청할 수 없습니다.
 
 					성공하면 조회 API를 다시 호출해 화면을 갱신하세요.
 					""")
@@ -102,11 +101,6 @@ public interface HostMatchApplicationSwagger {
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "거절 성공",
 					useReturnTypeSchema = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							examples = @ExampleObject(name = "거절", value = HostMatchApplicationExamples.REJECT))),
-			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
-					description = "거절 사유가 정해진 값이 아닙니다.",
-					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-							schema = @Schema(implementation = ApiResponse.class),
-							examples = @ExampleObject(name = "잘못된 사유", value = HostMatchApplicationExamples.BAD_REQUEST))),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
 					description = "매치가 없거나 이 매치의 신청이 아닙니다.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -124,6 +118,5 @@ public interface HostMatchApplicationSwagger {
 			@Parameter(hidden = true) UserDetails principal,
 			@Parameter(description = "호스트가 개설한 매치 ID", example = "42") Long matchId,
 			@Parameter(description = "pendingApplications의 applicationId", example = "103")
-			Long applicationId,
-			MatchApplicationRejectRequest request);
+			Long applicationId);
 }

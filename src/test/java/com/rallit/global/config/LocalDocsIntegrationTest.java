@@ -182,7 +182,8 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
             + ".examples['호스트 아님'].value.code").value("NOT_MATCH_HOST"))
         .andExpect(jsonPath(accept + ".responses['409'].content['application/json']"
             + ".examples['성별 잔여석 없음'].value.code").value("SEAT_UNAVAILABLE"))
-        .andExpect(jsonPath(reject + ".requestBody.required").doesNotExist())
+        .andExpect(jsonPath(reject + ".requestBody").doesNotExist())
+        .andExpect(jsonPath(reject + ".responses['400']").doesNotExist())
         .andExpect(jsonPath("$.paths['/api/v1/matches/{matchId}/applications'].get").doesNotExist());
   }
 

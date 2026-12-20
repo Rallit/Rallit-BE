@@ -20,7 +20,6 @@ import com.rallit.domain.match.dto.response.MyMatchApplicationListItemResponse;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.enums.MatchApplicationCancelReason;
-import com.rallit.domain.match.enums.MatchApplicationRejectReason;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.exception.MatchApplicationErrorStatus;
@@ -150,11 +149,10 @@ public class MatchApplicationService {
 	}
 
 	@Transactional
-	public MatchApplicationRejectResponse reject(Long userId, Long matchId, Long applicationId,
-			MatchApplicationRejectReason reason) {
+	public MatchApplicationRejectResponse reject(Long userId, Long matchId, Long applicationId) {
 		validateHost(findHostId(matchId), userId);
 		MatchApplication application = findPendingApplicationForUpdate(matchId, applicationId);
-		application.reject(reason);
+		application.reject();
 		return MatchApplicationRejectResponse.from(application);
 	}
 
