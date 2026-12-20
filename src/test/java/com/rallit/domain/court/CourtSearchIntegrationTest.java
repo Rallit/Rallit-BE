@@ -2,7 +2,9 @@ package com.rallit.domain.court;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -46,9 +48,12 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.ObjectMapper;
@@ -70,6 +75,7 @@ class CourtSearchIntegrationTest extends IntegrationTestSupport {
 	@Autowired private JdbcTemplate jdbc;
 	@MockitoBean private KakaoLocalClient kakao;
 	@MockitoBean private Clock clock;
+	@MockitoSpyBean private StringRedisTemplate redis;
 
 	private final List<Long> userIds = new ArrayList<>();
 	private final AtomicReference<Instant> now = new AtomicReference<>();
@@ -208,6 +214,16 @@ class CourtSearchIntegrationTest extends IntegrationTestSupport {
 		now.set(NOW.plus(Duration.ofSeconds(1)));
 		search(member, Map.of("keyword", "장충")).andExpect(status().isOk());
 		verify(kakao, times(7)).searchKeyword(any());
+	}
+
+	@Test
+	void keepsSearchingWhenTheRateLimitCannotBeChecked() throws Exception {
+		when(kakao.searchKeyword(any())).thenReturn(new PlacePage(List.of(), 0, true));
+		doThrow(new RedisConnectionFailureException("Simulated Redis outage")).when(redis)
+				.execute(any(), anyList(), any(Object[].class));
+
+		search(member(), Map.of("keyword", "장충")).andExpect(status().isOk());
+		verify(kakao).searchKeyword(any());
 	}
 
 	@Test

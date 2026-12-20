@@ -35,11 +35,11 @@ public record MatchCreateRequest(
 			@Schema(description = "예약 날짜(서울 기준). 오늘부터 14일 뒤까지 선택할 수 있습니다.",
 					type = "string", format = "date", example = "2026-11-21")
 			@NotNull @Pattern(regexp = MatchDate.PATTERN) String date,
-			@Schema(description = "이용 시작 시각(HH:mm)", example = "14:00")
+			@Schema(description = "이용 시작 시각(HH:mm). 정시만 선택할 수 있습니다.", example = "14:00")
 			@NotNull @Pattern(regexp = CLOCK_TIME) String startTime,
-			@Schema(description = "이용 종료 시각(HH:mm). 24:00은 다음 날 자정입니다.", example = "16:00")
+			@Schema(description = "이용 종료 시각(HH:mm). 정시만 선택할 수 있으며 24:00은 다음 날 자정입니다.", example = "16:00")
 			@NotNull @Pattern(regexp = CLOCK_TIME + "|24:00") String endTime,
-			@Schema(description = "예약 증빙 업로드 ID(최대 1장). 증빙 없이 개설하면 생략합니다.",
+			@Schema(description = "예약 증빙 업로드 ID(최대 1장). MVP에서는 사용하지 않으므로 생략합니다.",
 					types = {"string", "null"}, format = "uuid")
 			UUID evidenceUploadId) {
 	}

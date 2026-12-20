@@ -48,8 +48,15 @@ class MatchCreationRulesTest {
 
 	@Test
 	void acceptsAReservationThatStillLeavesRecruitmentTime() {
-		assertThatCode(() -> MatchCreationRules.schedule(reservation("2026-11-20", "13:01", "15:00"), NOW))
+		assertThatCode(() -> MatchCreationRules.schedule(reservation("2026-11-20", "14:00", "15:00"), NOW))
 				.doesNotThrowAnyException();
+	}
+
+	@ParameterizedTest
+	@CsvSource({"14:30, 16:00", "14:00, 15:30", "23:59, 24:00"})
+	void rejectsReservationsThatAreNotOnTheHour(String start, String end) {
+		assertFails(() -> MatchCreationRules.schedule(reservation("2026-11-21", start, end), NOW),
+				MatchErrorStatus.MATCH_TIME_NOT_ON_THE_HOUR);
 	}
 
 	@Test

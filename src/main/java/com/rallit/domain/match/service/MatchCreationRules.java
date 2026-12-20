@@ -19,7 +19,7 @@ final class MatchCreationRules {
 	private static final String MIDNIGHT = "24:00";
 	private static final int MIN_CAPACITY = 2;
 	private static final int MAX_CAPACITY = 6;
-	private static final int RESERVABLE_DAYS_AHEAD = 14;
+	static final int RESERVABLE_DAYS_AHEAD = 14;
 
 	private MatchCreationRules() {
 	}
@@ -29,10 +29,15 @@ final class MatchCreationRules {
 		if (date.isAfter(LocalDate.ofInstant(now, TimeConfig.SERVICE_ZONE).plusDays(RESERVABLE_DAYS_AHEAD))) {
 			throw new GeneralException(MatchErrorStatus.MATCH_RESERVATION_DATE_OUT_OF_RANGE);
 		}
-		var startsAt = date.atTime(LocalTime.parse(reservation.startTime())).atZone(TimeConfig.SERVICE_ZONE).toInstant();
+		var startTime = LocalTime.parse(reservation.startTime());
+		var endTime = MIDNIGHT.equals(reservation.endTime()) ? LocalTime.MIDNIGHT : LocalTime.parse(reservation.endTime());
+		if (startTime.getMinute() != 0 || endTime.getMinute() != 0) {
+			throw new GeneralException(MatchErrorStatus.MATCH_TIME_NOT_ON_THE_HOUR);
+		}
+		var startsAt = date.atTime(startTime).atZone(TimeConfig.SERVICE_ZONE).toInstant();
 		var endsAt = MIDNIGHT.equals(reservation.endTime())
 				? date.plusDays(1).atStartOfDay(TimeConfig.SERVICE_ZONE).toInstant()
-				: date.atTime(LocalTime.parse(reservation.endTime())).atZone(TimeConfig.SERVICE_ZONE).toInstant();
+				: date.atTime(endTime).atZone(TimeConfig.SERVICE_ZONE).toInstant();
 		if (!startsAt.isBefore(endsAt)) {
 			throw new GeneralException(MatchErrorStatus.MATCH_INVALID_SCHEDULE);
 		}

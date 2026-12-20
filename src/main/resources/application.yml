@@ -40,6 +40,21 @@ rallit:
   court:
     search:
       requests-per-minute: ${COURT_SEARCH_REQUESTS_PER_MINUTE:30}
+  reservation-scan:
+    enabled: ${RESERVATION_SCAN_ENABLED:false}
+    api-key: ${ANTHROPIC_API_KEY:}
+    base-url: https://api.anthropic.com
+    model: ${RESERVATION_SCAN_MODEL:claude-haiku-5-5}
+    effort: ${RESERVATION_SCAN_EFFORT:low}
+    max-tokens: 4096
+    timeout: ${RESERVATION_SCAN_TIMEOUT:15s}
+    max-retries: 1
+    requests-per-minute: ${RESERVATION_SCAN_REQUESTS_PER_MINUTE:5}
+    max-long-edge: 2576
+    max-image-tokens: 4784
+    max-images: 4
+    input-price-per-million-tokens: ${RESERVATION_SCAN_INPUT_PRICE:0.10}
+    output-price-per-million-tokens: ${RESERVATION_SCAN_OUTPUT_PRICE:0.50}
   auth:
     service-origins: ${SERVICE_ORIGINS:https://rallit.co.kr,https://dev.rallit.co.kr}
     admin-origins: ${ADMIN_ORIGINS:https://admin.rallit.co.kr}
