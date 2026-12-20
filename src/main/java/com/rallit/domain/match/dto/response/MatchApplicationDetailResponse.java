@@ -59,13 +59,12 @@ public record MatchApplicationDetailResponse(Long applicationId, MatchApplicatio
 	}
 
 	public record CourtInfo(Long courtId, String name, String address, BigDecimal latitude, BigDecimal longitude,
-			String courtNumber, boolean hasParking, boolean hasShower, String facilityNotes) {
+			String courtNumber) {
 
 		private static CourtInfo from(CourtSlot courtSlot) {
 			Court court = courtSlot.getCourt();
 			return new CourtInfo(court.getId(), court.getName(), court.getAddress(), court.getLatitude(),
-					court.getLongitude(), courtSlot.getCourtNumber(), court.isHasParking(), court.isHasShower(),
-					court.getFacilityNotes());
+					court.getLongitude(), courtSlot.getCourtNumber());
 		}
 	}
 

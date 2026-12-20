@@ -45,8 +45,6 @@ public final class EntityFixtures {
 				.address("서울특별시 중구 동호로 241")
 				.latitude(new BigDecimal("37.558651"))
 				.longitude(new BigDecimal("127.004377"))
-				.hasParking(true)
-				.hasShower(true)
 				.build();
 	}
 

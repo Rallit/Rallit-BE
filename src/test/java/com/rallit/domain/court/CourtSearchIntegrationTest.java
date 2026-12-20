@@ -256,9 +256,6 @@ class CourtSearchIntegrationTest extends IntegrationTestSupport {
 
 		assertThat(lastSearch()).isEqualTo(new KeywordSearch("장충테니스장", JANGCHUNG.latitude(), JANGCHUNG.longitude(),
 				100, true, 1, 15));
-		assertThat(jdbc.queryForMap("SELECT has_parking, has_shower, parking_note, facility_notes FROM court WHERE id = ?",
-				courtId)).containsEntry("has_parking", false).containsEntry("has_shower", false)
-				.containsEntry("parking_note", null).containsEntry("facility_notes", null);
 
 		register(member(), registration("다른 이름"))
 				.andExpect(status().isOk())
