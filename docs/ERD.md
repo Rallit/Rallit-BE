@@ -130,7 +130,6 @@ erDiagram
         bigint applicant_user_id FK
         varchar applicant_gender
         varchar status
-        varchar reject_reason
         varchar cancel_reason
         timestamptz refund_policy_agreed_at
         timestamptz accepted_at

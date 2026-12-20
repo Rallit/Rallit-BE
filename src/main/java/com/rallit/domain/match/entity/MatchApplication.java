@@ -3,7 +3,6 @@ package com.rallit.domain.match.entity;
 import java.time.Instant;
 
 import com.rallit.domain.match.enums.MatchApplicationCancelReason;
-import com.rallit.domain.match.enums.MatchApplicationRejectReason;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.exception.MatchApplicationNotCancelableException;
 import com.rallit.domain.match.exception.MatchApplicationNotPendingException;
@@ -53,10 +52,6 @@ public class MatchApplication extends BaseEntity {
 
 	@Enumerated(EnumType.STRING)
 	@Column(length = 30)
-	private MatchApplicationRejectReason rejectReason;
-
-	@Enumerated(EnumType.STRING)
-	@Column(length = 30)
 	private MatchApplicationCancelReason cancelReason;
 
 	@Column(nullable = false)
@@ -87,10 +82,9 @@ public class MatchApplication extends BaseEntity {
 		this.paymentDueAt = paymentDueAt;
 	}
 
-	public void reject(MatchApplicationRejectReason rejectReason) {
+	public void reject() {
 		validatePending();
 		this.status = MatchApplicationStatus.REJECTED;
-		this.rejectReason = rejectReason;
 	}
 
 	public void cancel(MatchApplicationCancelReason cancelReason, Instant canceledAt) {

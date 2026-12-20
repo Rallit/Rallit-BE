@@ -37,7 +37,6 @@ import com.rallit.domain.court.entity.CourtSlot;
 import com.rallit.domain.court.repository.CourtRepository;
 import com.rallit.domain.court.repository.CourtSlotRepository;
 import com.rallit.domain.match.entity.Match;
-import com.rallit.domain.match.enums.MatchApplicationRejectReason;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.match.exception.MatchApplicationErrorStatus;
 import com.rallit.domain.match.exception.MatchErrorStatus;
@@ -140,7 +139,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		jdbcTemplate.update("UPDATE match_application SET status = 'CONFIRMED', accepted_at = now() WHERE id = ?",
 				confirmedId);
 		matchApplicationService.cancel(userIdOf(canceledId), canceledId, null);
-		reject(host, match, rejectedId, "{\"reason\":\"SKILL_GAP\"}").andExpect(status().isOk());
+		reject(host, match, rejectedId).andExpect(status().isOk());
 
 		hostApplications(host, match)
 				.andExpect(status().isOk())
@@ -272,23 +271,23 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void rejectStoresReasonAndRejectedApplicationOccupiesNoSeat() throws Exception {
+	void rejectedApplicationOccupiesNoSeat() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = recruitingMatch(host, 1, 1);
 		User rejected = activeUser(Gender.FEMALE);
 		long rejectedId = apply(rejected, match);
 		long acceptedId = apply(activeUser(Gender.FEMALE), match);
 
-		reject(host, match, rejectedId, "{\"reason\":\"COMPOSITION_MISMATCH\"}")
+		reject(host, match, rejectedId)
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.applicationId").value(rejectedId))
 				.andExpect(jsonPath("$.result.status").value("REJECTED"))
-				.andExpect(jsonPath("$.result.rejectReason").value("COMPOSITION_MISMATCH"));
+				.andExpect(jsonPath("$.result.rejectReason").doesNotExist());
 		accept(host, match, acceptedId).andExpect(status().isOk());
 
 		Map<String, Object> row = applicationRow(rejectedId);
 		assertThat(row.get("status")).isEqualTo("REJECTED");
-		assertThat(row.get("reject_reason")).isEqualTo("COMPOSITION_MISMATCH");
+		assertThat(row).doesNotContainKey("reject_reason");
 		assertThat(row.get("accepted_at")).isNull();
 		assertThat(row.get("payment_due_at")).isNull();
 		mvc.perform(get("/api/v1/applications/{id}", rejectedId).header("Authorization", bearer(rejected)))
@@ -298,28 +297,23 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void rejectReasonIsOptionalButMustBeKnownOption() throws Exception {
+	void rejectIgnoresReasonSentByOlderClients() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = recruitingMatch(host, 1, 2);
-		long invalidReasonId = apply(activeUser(Gender.FEMALE), match);
-		long emptyReasonId = apply(activeUser(Gender.FEMALE), match);
-		long noBodyId = apply(activeUser(Gender.MALE), match);
+		long knownReasonId = apply(activeUser(Gender.FEMALE), match);
+		long unknownReasonId = apply(activeUser(Gender.FEMALE), match);
 
-		reject(host, match, invalidReasonId, "{\"reason\":\"실력 차이\"}")
-				.andExpect(status().isBadRequest());
-		assertThat(applicationStatus(invalidReasonId)).isEqualTo("PENDING");
-		reject(host, match, emptyReasonId, "{}")
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.result.status").value("REJECTED"))
-				.andExpect(jsonPath("$.result.rejectReason").value(org.hamcrest.Matchers.nullValue()));
-		mvc.perform(post("/api/v1/host/matches/{matchId}/applications/{id}/reject", match.getId(), noBodyId)
-						.header("Authorization", bearer(host)))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.result.status").value("REJECTED"));
-
-		assertThat(applicationStatus(emptyReasonId)).isEqualTo("REJECTED");
-		assertThat(rejectReason(emptyReasonId)).isNull();
-		assertThat(applicationStatus(noBodyId)).isEqualTo("REJECTED");
+		for (var request : List.of(Map.entry(knownReasonId, "{\"reason\":\"SKILL_GAP\"}"),
+				Map.entry(unknownReasonId, "{\"reason\":\"실력 차이\"}"))) {
+			mvc.perform(post("/api/v1/host/matches/{matchId}/applications/{id}/reject", match.getId(), request.getKey())
+							.header("Authorization", bearer(host))
+							.contentType(MediaType.APPLICATION_JSON)
+							.content(request.getValue()))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.result.status").value("REJECTED"))
+					.andExpect(jsonPath("$.result.rejectReason").doesNotExist());
+			assertThat(applicationStatus(request.getKey())).isEqualTo("REJECTED");
+		}
 	}
 
 	@Test
@@ -335,14 +329,14 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 			accept(user, match, applicationId)
 					.andExpect(status().isForbidden())
 					.andExpect(jsonPath("$.code").value("NOT_MATCH_HOST"));
-			reject(user, match, applicationId, "{\"reason\":\"OTHER\"}")
+			reject(user, match, applicationId)
 					.andExpect(status().isForbidden())
 					.andExpect(jsonPath("$.code").value("NOT_MATCH_HOST"));
 		}
 		accept(otherHost, otherMatch, applicationId)
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("APPLICATION_NOT_FOUND"));
-		reject(otherHost, otherMatch, applicationId, "{\"reason\":\"OTHER\"}")
+		reject(otherHost, otherMatch, applicationId)
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("APPLICATION_NOT_FOUND"));
 		mvc.perform(post("/api/v1/host/matches/{matchId}/applications/{id}/accept", match.getId(), applicationId))
@@ -358,19 +352,19 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		long acceptedId = apply(activeUser(Gender.FEMALE), match);
 		long rejectedId = apply(activeUser(Gender.FEMALE), match);
 		accept(host, match, acceptedId).andExpect(status().isOk());
-		reject(host, match, rejectedId, "{\"reason\":\"SKILL_GAP\"}").andExpect(status().isOk());
+		reject(host, match, rejectedId).andExpect(status().isOk());
 		Map<String, Object> acceptedRow = applicationRow(acceptedId);
 
 		accept(host, match, acceptedId)
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("APPLICATION_NOT_PENDING"));
-		reject(host, match, acceptedId, "{\"reason\":\"OTHER\"}")
+		reject(host, match, acceptedId)
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("APPLICATION_NOT_PENDING"));
 		accept(host, match, rejectedId)
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("APPLICATION_NOT_PENDING"));
-		reject(host, match, rejectedId, "{\"reason\":\"OTHER\"}")
+		reject(host, match, rejectedId)
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("APPLICATION_NOT_PENDING"));
 		for (String status : List.of("CONFIRMED", "CANCELED", "EXPIRED")) {
@@ -382,7 +376,6 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		}
 
 		assertThat(applicationRow(acceptedId)).isEqualTo(acceptedRow);
-		assertThat(rejectReason(rejectedId)).isEqualTo("SKILL_GAP");
 		assertThat(occupiedSeats(match)).isEqualTo(1);
 	}
 
@@ -537,7 +530,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 				}));
 		assertThat(accepted.await(30, TimeUnit.SECONDS)).isTrue();
 		Future<Throwable> rejecting = executor.submit(() -> catchThrowable(() -> matchApplicationService.reject(
-				host.getId(), match.getId(), applicationId, MatchApplicationRejectReason.OTHER)));
+				host.getId(), match.getId(), applicationId)));
 		awaitBlockedOnLock();
 		release.countDown();
 		holder.get(30, TimeUnit.SECONDS);
@@ -546,7 +539,6 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 				exception -> assertThat(exception.getCode())
 						.isEqualTo(MatchApplicationErrorStatus.APPLICATION_NOT_PENDING));
 		assertThat(applicationStatus(applicationId)).isEqualTo("PAYMENT_PENDING");
-		assertThat(rejectReason(applicationId)).isNull();
 	}
 
 	@Test
@@ -649,11 +641,9 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.header("Authorization", bearer(user)));
 	}
 
-	private ResultActions reject(User user, Match match, long applicationId, String body) throws Exception {
+	private ResultActions reject(User user, Match match, long applicationId) throws Exception {
 		return mvc.perform(post("/api/v1/host/matches/{matchId}/applications/{id}/reject", match.getId(), applicationId)
-				.header("Authorization", bearer(user))
-				.contentType(MediaType.APPLICATION_JSON)
-				.content(body));
+				.header("Authorization", bearer(user)));
 	}
 
 	private long apply(User applicant, Match match) {
@@ -722,11 +712,6 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 	private String applicationStatus(long applicationId) {
 		return jdbcTemplate.queryForObject("SELECT status FROM match_application WHERE id = ?", String.class,
-				applicationId);
-	}
-
-	private String rejectReason(long applicationId) {
-		return jdbcTemplate.queryForObject("SELECT reject_reason FROM match_application WHERE id = ?", String.class,
 				applicationId);
 	}
 

@@ -1,7 +1,6 @@
 package com.rallit.domain.match.controller;
 
 import com.rallit.domain.match.controller.swagger.HostMatchApplicationSwagger;
-import com.rallit.domain.match.dto.request.MatchApplicationRejectRequest;
 import com.rallit.domain.match.dto.response.HostMatchApplicationListResponse;
 import com.rallit.domain.match.dto.response.MatchApplicationAcceptResponse;
 import com.rallit.domain.match.dto.response.MatchApplicationRejectResponse;
@@ -15,7 +14,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -50,9 +48,8 @@ public class HostMatchApplicationController implements HostMatchApplicationSwagg
 	public ResponseEntity<ApiResponse<MatchApplicationRejectResponse>> reject(
 			@AuthenticationPrincipal UserDetails principal,
 			@PathVariable Long matchId,
-			@PathVariable Long applicationId,
-			@RequestBody(required = false) MatchApplicationRejectRequest request) {
-		return ResponseEntity.ok(ApiResponse.onSuccess(matchApplicationService.reject(principal.userId(), matchId,
-				applicationId, request == null ? null : request.reason())));
+			@PathVariable Long applicationId) {
+		return ResponseEntity.ok(ApiResponse.onSuccess(
+				matchApplicationService.reject(principal.userId(), matchId, applicationId)));
 	}
 }
