@@ -53,6 +53,15 @@ class ImageNormalizerTest {
     assertThat(image.getHeight()).isEqualTo(11574);
   }
 
+  @Test
+  void narrowsAWideReservationScanToTheWidthClaudeReads() throws IOException {
+    var normalized = normalizer.normalizeUpload(png(4096, 3000), "scan.png", ImageUploadPurpose.RESERVATION_SCAN);
+
+    var image = ImageIO.read(new ByteArrayInputStream(normalized.contents()));
+    assertThat(image.getWidth()).isEqualTo(2576);
+    assertThat(image.getHeight()).isEqualTo(1887);
+  }
+
   @ParameterizedTest
   @CsvSource({"321, 321, 320", "321, 639, 320", "640, 321, 320", "63, 48, 48"})
   void cropsAndResizesProfilesWithoutUpscaling(int width, int height, int expected) throws IOException {
