@@ -22,7 +22,8 @@ class ImageNormalizerTest {
   private final ImageNormalizer normalizer = new ImageNormalizer();
 
   @ParameterizedTest
-  @CsvSource({"4097, 2, PROFILE", "4096, 3200, PROFILE", "4097, 2, COURT", "4096, 3200, COURT", "2, 4097, COURT"})
+  @CsvSource({"4097, 2, PROFILE", "4096, 3200, PROFILE", "2, 4097, PROFILE", "4097, 2, COURT", "4096, 3200, COURT",
+      "2, 4097, COURT", "2, 4097, RESERVATION_EVIDENCE"})
   void rejectsImagesAboveTheSourceDimensionOrPixelLimit(int width, int height, ImageUploadPurpose purpose)
       throws IOException {
     var file = png(width, height);

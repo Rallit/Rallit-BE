@@ -98,8 +98,7 @@ public class ImageNormalizer {
       throw new GeneralException(ImageUploadErrorStatus.INVALID_IMAGE_FORMAT);
     }
     // A reader may allocate memory for the original image even when subsampling.
-    int maxHeight = Math.max(MAX_DIMENSION, purpose.getOutputHeight());
-    if (width > MAX_DIMENSION || height > maxHeight || (long) width * height > MAX_PIXELS) {
+    if (width > MAX_DIMENSION || height > purpose.getMaxSourceHeight() || (long) width * height > MAX_PIXELS) {
       throw new GeneralException(purpose == ImageUploadPurpose.RESERVATION_SCAN
           ? ImageUploadErrorStatus.RESERVATION_SCAN_DIMENSIONS_TOO_LARGE
           : ImageUploadErrorStatus.IMAGE_DIMENSIONS_TOO_LARGE);
