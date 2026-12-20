@@ -59,7 +59,7 @@ public class ReservationScanService {
 		if (!rateLimiter.tryAcquire(RATE_LIMIT_NAME, userId, properties.requestsPerMinute())) {
 			throw new GeneralException(MatchErrorStatus.RESERVATION_SCAN_RATE_LIMITED);
 		}
-		var slices = images.slice(uploads.consume(userId, ImageUploadPurpose.RESERVATION_SCAN, uploadId));
+		var slices = uploads.consume(userId, ImageUploadPurpose.RESERVATION_SCAN, uploadId, images::slice);
 		LocalDate today = LocalDate.ofInstant(clock.instant(), TimeConfig.SERVICE_ZONE);
 		long started = System.nanoTime();
 		ReservationExtractor.Result result;

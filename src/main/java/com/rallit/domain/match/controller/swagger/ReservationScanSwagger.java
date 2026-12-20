@@ -61,6 +61,8 @@ public interface ReservationScanSwagger {
 					- 업로드 1건은 한 번만 분석합니다. 분석을 시작하면 캡처를 삭제하므로, 다시 분석하려면 새로 업로드해 주세요.
 					- 자동 입력할 값이 없으면 200과 `status=FAILED`, 분석 서비스 장애나 시간 초과는 503을 반환합니다.
 					  두 경우 모두 직접 입력으로 전환해 주세요.
+					- 서버가 혼잡해 이미지를 처리하지 못하면 503(COMMON503)을 반환합니다. 이때는 업로드가 남아 있으니 같은
+					  `uploadId`로 다시 요청할 수 있습니다.
 					""")
 	@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", useReturnTypeSchema = true)
 	@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
@@ -88,7 +90,8 @@ public interface ReservationScanSwagger {
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = ApiResponse.class)))
 	@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503",
-			description = "자동 입력을 이용할 수 없거나 분석이 실패·시간 초과되었습니다(RESERVATION_SCAN_UNAVAILABLE).",
+			description = "자동 입력을 이용할 수 없거나 분석이 실패·시간 초과되었습니다(RESERVATION_SCAN_UNAVAILABLE). "
+					+ "서버가 혼잡하면 COMMON503입니다.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = ApiResponse.class)))
 	ResponseEntity<ApiResponse<ReservationScanResponse>> scan(

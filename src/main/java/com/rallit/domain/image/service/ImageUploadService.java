@@ -118,7 +118,8 @@ public class ImageUploadService {
   }
 
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
-  public ImageNormalizer.NormalizedImage consume(Long ownerId, ImageUploadPurpose purpose, UUID uploadId) {
+  public <T> T consume(Long ownerId, ImageUploadPurpose purpose, UUID uploadId,
+      Function<ImageNormalizer.NormalizedImage, T> preparation) {
     var upload = checkTicket(uploads.findById(uploadId), ownerId, ownerId, purpose);
     if (upload.isCompleted()) throw new GeneralException(ImageUploadErrorStatus.IMAGE_UPLOAD_ALREADY_USED);
     PresignedImageStorage.StagedImage staged;
@@ -130,16 +131,14 @@ public class ImageUploadService {
     } catch (IOException failure) {
       throw new GeneralException(ErrorStatus._SERVICE_UNAVAILABLE, failure);
     }
-    try {
-      new TransactionTemplate(transactions).executeWithoutResult(status -> {
-        var ticket = checkTicket(uploads.findByIdForUpdate(uploadId), ownerId, ownerId, purpose);
-        if (ticket.isCompleted()) throw new GeneralException(ImageUploadErrorStatus.IMAGE_UPLOAD_ALREADY_USED);
-        ticket.complete(clock.instant());
-      });
-      return normalize(upload, staged);
-    } finally {
-      deleteStagingObject(stagingKey(uploadId));
-    }
+    T prepared = preparation.apply(normalize(upload, staged));
+    new TransactionTemplate(transactions).executeWithoutResult(status -> {
+      var ticket = checkTicket(uploads.findByIdForUpdate(uploadId), ownerId, ownerId, purpose);
+      if (ticket.isCompleted()) throw new GeneralException(ImageUploadErrorStatus.IMAGE_UPLOAD_ALREADY_USED);
+      ticket.complete(clock.instant());
+    });
+    deleteStagingObject(stagingKey(uploadId));
+    return prepared;
   }
 
   private Optional<String> writeStagedImage(ImageUpload upload) {

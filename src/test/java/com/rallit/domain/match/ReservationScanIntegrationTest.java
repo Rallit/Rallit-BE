@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -37,6 +38,8 @@ import com.rallit.domain.match.client.ReservationExtractor.Reservation;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
 import com.rallit.domain.user.repository.UserRepository;
+import com.rallit.global.apiPayload.code.status.ErrorStatus;
+import com.rallit.global.apiPayload.exception.GeneralException;
 import com.rallit.global.config.S3PresignedProperties;
 import com.rallit.global.config.TimeConfig;
 import com.rallit.global.storage.PresignedImageStorage;
@@ -53,6 +56,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -85,6 +89,7 @@ class ReservationScanIntegrationTest extends IntegrationTestSupport {
 	@MockitoBean private PresignedImageStorage presigned;
 	@MockitoBean private ReservationExtractor extractor;
 	@MockitoBean private KakaoLocalClient kakao;
+	@MockitoSpyBean private ImageNormalizer normalizer;
 
 	private final List<Long> userIds = new ArrayList<>();
 
@@ -216,6 +221,25 @@ class ReservationScanIntegrationTest extends IntegrationTestSupport {
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("IMAGE_UPLOAD_ALREADY_USED"));
 		verify(extractor, times(1)).extract(anyList(), any());
+	}
+
+	@Test
+	void keepsTheCaptureWhenTheServerIsTooBusyToProcessIt() throws Exception {
+		extracted(new Reservation(true, false, false, null, "3", null, null, null));
+		String member = member();
+		var upload = uploaded(member);
+		doThrow(new GeneralException(ErrorStatus._SERVICE_UNAVAILABLE)).doCallRealMethod().when(normalizer)
+				.normalizeUpload(any(), anyString(), any());
+
+		scan(member, upload)
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.code").value("COMMON503"));
+		verify(presigned, never()).deleteUpload(upload.stagingKey());
+		assertThat(jdbc.queryForObject("SELECT completed_at IS NULL FROM image_upload WHERE id = ?", Boolean.class,
+				upload.id())).isTrue();
+
+		scan(member, upload).andExpect(status().isOk());
+		verify(presigned).deleteUpload(upload.stagingKey());
 	}
 
 	@Test
