@@ -325,6 +325,22 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void detailReturnsCourtKakaoPlaceIdOrNullWhenCourtIsNotLinked() throws Exception {
+		String bearer = bearer(activeUser());
+		var matches = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7));
+
+		mvc.perform(get("/api/v1/matches/{matchId}", matches.singlesId()).header("Authorization", bearer))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.court.kakaoPlaceId").value(nullValue()));
+
+		jdbc.update("update court set kakao_place_id = ? where id = ?", "8152837", matches.courtId());
+		entityManager.clear();
+		mvc.perform(get("/api/v1/matches/{matchId}", matches.singlesId()).header("Authorization", bearer))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.court.kakaoPlaceId").value("8152837"));
+	}
+
+	@Test
 	void detailReturnsEachAvailableCourtFacilityWithItsOwnNote() throws Exception {
 		String bearer = bearer(activeUser());
 		var matches = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7));
