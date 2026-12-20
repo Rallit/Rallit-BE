@@ -53,6 +53,8 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -90,6 +92,7 @@ class ReservationScanIntegrationTest extends IntegrationTestSupport {
 	@MockitoBean private ReservationExtractor extractor;
 	@MockitoBean private KakaoLocalClient kakao;
 	@MockitoSpyBean private ImageNormalizer normalizer;
+	@MockitoSpyBean private StringRedisTemplate redis;
 
 	private final List<Long> userIds = new ArrayList<>();
 
@@ -288,6 +291,20 @@ class ReservationScanIntegrationTest extends IntegrationTestSupport {
 
 		when(clock.millis()).thenReturn(NOW.plusSeconds(60).toEpochMilli());
 		scan(member, upload).andExpect(status().isOk());
+	}
+
+	@Test
+	void switchesToManualInputWithoutUsingTheCaptureWhenScanLimitsCannotBeChecked() throws Exception {
+		String member = member();
+		var upload = uploaded(member);
+		doThrow(new RedisConnectionFailureException("Simulated Redis outage")).when(redis)
+				.execute(any(), anyList(), any(Object[].class));
+
+		scan(member, upload)
+				.andExpect(status().isServiceUnavailable())
+				.andExpect(jsonPath("$.code").value("RESERVATION_SCAN_UNAVAILABLE"));
+		verify(presigned, never()).readUpload(upload.stagingKey(), MAX_BYTES);
+		verify(extractor, never()).extract(anyList(), any());
 	}
 
 	@Test

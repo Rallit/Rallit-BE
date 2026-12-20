@@ -3,10 +3,13 @@ package com.rallit.domain.court.service;
 import com.rallit.domain.court.exception.CourtErrorStatus;
 import com.rallit.global.apiPayload.exception.GeneralException;
 import com.rallit.global.ratelimit.RedisRateLimiter;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.util.Assert;
 
+@Slf4j
 @Component
 class CourtSearchRateLimiter {
 
@@ -21,7 +24,14 @@ class CourtSearchRateLimiter {
 	}
 
 	void acquire(Long userId) {
-		if (!limiter.tryAcquire("court:search", userId, requestsPerMinute)) {
+		boolean acquired;
+		try {
+			acquired = limiter.tryAcquire("court:search", userId, requestsPerMinute);
+		} catch (DataAccessException failure) {
+			log.warn("Rate limit for court:search is unavailable", failure);
+			return;
+		}
+		if (!acquired) {
 			throw new GeneralException(CourtErrorStatus.COURT_SEARCH_RATE_LIMITED);
 		}
 	}

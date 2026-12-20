@@ -5,13 +5,10 @@ import java.time.Duration;
 import java.util.List;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
-@Slf4j
 @Component
 @RequiredArgsConstructor
 public class RedisRateLimiter {
@@ -28,13 +25,7 @@ public class RedisRateLimiter {
 
 	public boolean tryAcquire(String name, Long userId, int requestsPerMinute) {
 		String key = name + ":" + userId + ":" + clock.millis() / WINDOW.toMillis();
-		Long count;
-		try {
-			count = redis.execute(INCREMENT, List.of(key), String.valueOf(WINDOW.toMillis()));
-		} catch (DataAccessException failure) {
-			log.warn("Rate limit for {} is unavailable", name, failure);
-			return true;
-		}
+		Long count = redis.execute(INCREMENT, List.of(key), String.valueOf(WINDOW.toMillis()));
 		return count == null || count <= requestsPerMinute;
 	}
 }

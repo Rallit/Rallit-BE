@@ -26,6 +26,7 @@ import com.rallit.global.config.TimeConfig;
 import com.rallit.global.ratelimit.RedisRateLimiter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -56,7 +57,13 @@ public class ReservationScanService {
 
 	public ReservationScanResponse scan(Long userId, UUID uploadId) {
 		requireAvailable();
-		if (!rateLimiter.tryAcquire(RATE_LIMIT_NAME, userId, properties.requestsPerMinute())) {
+		boolean acquired;
+		try {
+			acquired = rateLimiter.tryAcquire(RATE_LIMIT_NAME, userId, properties.requestsPerMinute());
+		} catch (DataAccessException failure) {
+			throw new GeneralException(MatchErrorStatus.RESERVATION_SCAN_UNAVAILABLE, failure);
+		}
+		if (!acquired) {
 			throw new GeneralException(MatchErrorStatus.RESERVATION_SCAN_RATE_LIMITED);
 		}
 		var slices = uploads.consume(userId, ImageUploadPurpose.RESERVATION_SCAN, uploadId, images::slice);
