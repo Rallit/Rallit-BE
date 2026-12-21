@@ -11,6 +11,7 @@ public enum UserErrorStatus implements BaseErrorCode {
   INVALID_MATCH_PREFERENCES(HttpStatus.BAD_REQUEST, "COMMON400", "동성만 매칭과 혼합복식은 함께 선택할 수 없습니다."),
   INVALID_TENNIS_START(HttpStatus.BAD_REQUEST, "COMMON400", "테니스 시작 시기를 확인해 주세요."),
   NICKNAME_CONFLICT(HttpStatus.CONFLICT, "NICKNAME_CONFLICT", "이미 사용 중인 닉네임입니다."),
+  ONBOARDING_REQUIRED(HttpStatus.FORBIDDEN, "COMMON403", "온보딩을 완료한 회원만 이용할 수 있습니다."),
   ONBOARDING_ALREADY_COMPLETED(HttpStatus.CONFLICT, "COMMON409", "이미 온보딩을 완료했습니다.");
 
   private final HttpStatus status;

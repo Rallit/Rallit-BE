@@ -2,9 +2,12 @@ package com.rallit.domain.user.service;
 
 import com.rallit.domain.region.entity.Area;
 import com.rallit.domain.region.repository.AreaRepository;
+import com.rallit.domain.user.dto.MatchPreferencesRequest;
 import com.rallit.domain.user.dto.NicknameAvailabilityResponse;
 import com.rallit.domain.user.dto.OnboardingRequest;
+import com.rallit.domain.user.dto.ProposalSettingRequest;
 import com.rallit.domain.user.dto.UserResponse;
+import com.rallit.domain.user.entity.MatchPreferences;
 import com.rallit.domain.user.entity.OnboardingProfile;
 import com.rallit.domain.user.entity.SocialAccount;
 import com.rallit.domain.user.entity.User;
@@ -20,6 +23,7 @@ import com.rallit.global.config.TimeConfig;
 import java.time.Clock;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.function.Supplier;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -62,16 +66,54 @@ public class UserService {
     return response(user);
   }
 
-  private OnboardingProfile resolveOnboardingProfile(OnboardingRequest request) {
-    var selectedAreas = request.activityAreaCodes().isEmpty()
-        ? List.<Area>of() : areas.findAllByCodeIn(request.activityAreaCodes());
-    if (selectedAreas.size() != request.activityAreaCodes().size()) {
-      throw new GeneralException(UserErrorStatus.INVALID_ACTIVITY_AREA);
+  @Transactional
+  public UserResponse updateMatchPreferences(Long userId, MatchPreferencesRequest request) {
+    User user = findActiveUserForUpdate(userId);
+    Set<Area> selectedAreas = resolveActivityAreas(request.activityAreaCodes());
+    MatchPreferences preferences = validated(() -> request.toPreferences(selectedAreas));
+    user.updateMatchPreferences(preferences);
+    if (request.proposalEnabled() != null) {
+      user.changeProposalEnabled(request.proposalEnabled());
     }
-    try {
-      OnboardingProfile profile = request.toProfile(Set.copyOf(selectedAreas));
+    return response(user);
+  }
+
+  @Transactional
+  public UserResponse changeProposalSetting(Long userId, ProposalSettingRequest request) {
+    User user = findActiveUserForUpdate(userId);
+    user.changeProposalEnabled(request.proposalEnabled());
+    return response(user);
+  }
+
+  private User findActiveUserForUpdate(Long userId) {
+    User user = users.findByIdForUpdate(userId).filter(current -> !current.isWithdrawn())
+        .orElseThrow(() -> new GeneralException(ErrorStatus._UNAUTHORIZED));
+    if (!user.isOnboardingCompleted()) {
+      throw new GeneralException(UserErrorStatus.ONBOARDING_REQUIRED);
+    }
+    return user;
+  }
+
+  private OnboardingProfile resolveOnboardingProfile(OnboardingRequest request) {
+    Set<Area> selectedAreas = resolveActivityAreas(request.activityAreaCodes());
+    return validated(() -> {
+      OnboardingProfile profile = request.toProfile(selectedAreas);
       profile.requireTennisStartedBy(YearMonth.from(clock.instant().atZone(TimeConfig.SERVICE_ZONE)));
       return profile;
+    });
+  }
+
+  private Set<Area> resolveActivityAreas(Set<String> areaCodes) {
+    var selectedAreas = areaCodes.isEmpty() ? List.<Area>of() : areas.findAllByCodeIn(areaCodes);
+    if (selectedAreas.size() != areaCodes.size()) {
+      throw new GeneralException(UserErrorStatus.INVALID_ACTIVITY_AREA);
+    }
+    return Set.copyOf(selectedAreas);
+  }
+
+  private <T> T validated(Supplier<T> creation) {
+    try {
+      return creation.get();
     } catch (OnboardingProfileValidationException failure) {
       BaseErrorCode error = switch (failure.reason()) {
         case INVALID_REQUIRED_VALUES -> ErrorStatus._BAD_REQUEST;

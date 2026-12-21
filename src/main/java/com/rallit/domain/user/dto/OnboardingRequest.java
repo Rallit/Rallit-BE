@@ -3,6 +3,7 @@ package com.rallit.domain.user.dto;
 import static com.rallit.domain.user.entity.OnboardingProfile.NICKNAME_PATTERN;
 
 import com.rallit.domain.region.entity.Area;
+import com.rallit.domain.user.entity.MatchPreferences;
 import com.rallit.domain.user.entity.OnboardingProfile;
 import com.rallit.domain.user.enums.*;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -20,7 +21,8 @@ public record OnboardingRequest(
         @Schema(allowableValues = {"1.0", "1.5", "2.0", "2.5", "3.0", "3.5", "4.0+"}) String ntrp,
     Boolean sameGenderOnly,
     Set<@NotNull PreferredMatchType> preferredMatchTypes,
-    @Size(max = 3) Set<@NotNull @Pattern(regexp = "[0-9]{5}") String> activityAreaCodes,
+    @Size(max = MatchPreferences.MAX_ACTIVITY_AREAS)
+        Set<@NotNull @Pattern(regexp = "[0-9]{5}") String> activityAreaCodes,
     Set<@NotNull PreferredTimeSlot> preferredTimeSlots) {
 
   public OnboardingRequest {
