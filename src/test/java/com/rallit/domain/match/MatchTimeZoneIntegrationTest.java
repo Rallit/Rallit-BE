@@ -163,6 +163,24 @@ class MatchTimeZoneIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.acceptedAt").value("2026-11-17T15:30:00Z"));
 	}
 
+	@Test
+	void blocksCancellationFromTheExactMatchStartInstant() throws Exception {
+		var host = member(Gender.MALE);
+		var applicant = member(Gender.FEMALE);
+		long startingNow = application(recruitingMatch(host, "2026-11-17T15:30:00Z"), applicant);
+		long startingNextMicrosecond = application(recruitingMatch(host, "2026-11-17T15:30:00.000001Z"), applicant);
+		String auth = bearer(applicant);
+
+		mvc.perform(post("/api/v1/applications/{applicationId}/cancel", startingNow).header("Authorization", auth))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("APPLICATION_CANCEL_CLOSED"));
+		mvc.perform(post("/api/v1/applications/{applicationId}/cancel", startingNextMicrosecond)
+						.header("Authorization", auth))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.status").value("CANCELED"))
+				.andExpect(jsonPath("$.result.canceledAt").value("2026-11-17T15:30:00Z"));
+	}
+
 	private long recruitingMatch(User host, String startsAt) {
 		var area = entityManager.createQuery("select a from Area a where a.code = '11440'", Area.class)
 				.getSingleResult();
