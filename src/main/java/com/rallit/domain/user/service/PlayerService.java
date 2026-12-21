@@ -17,7 +17,10 @@ import java.time.Clock;
 import java.time.YearMonth;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -53,9 +56,12 @@ public class PlayerService {
         anyTimeSlot,
         anyTimeSlot ? EnumSet.allOf(PreferredTimeSlot.class) : EnumSet.copyOf(timeSlots),
         PageRequest.of(page, size));
-    users.findAllWithAreasAndTimeSlotsByIdIn(players.map(User::getId).getContent());
+    Map<Long, User> withPreferences = players.isEmpty() ? Map.of()
+        : users.findAllWithAreasAndTimeSlotsByIdIn(players.map(User::getId).getContent()).stream()
+            .collect(Collectors.toMap(User::getId, Function.identity()));
     YearMonth currentMonth = currentMonth();
-    return PageResponse.from(players.map(player -> PlayerResponse.from(player, currentMonth)));
+    return PageResponse.from(players.map(
+        player -> PlayerResponse.from(withPreferences.get(player.getId()), currentMonth)));
   }
 
   public PublicProfileResponse profile(Long userId) {

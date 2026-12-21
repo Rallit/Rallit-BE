@@ -100,6 +100,7 @@ class PlayerSearchIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath("$.result.totalElements").value(1))
         .andExpect(jsonPath("$.result.items[0].userId").value(beginner.id()));
     search(viewer, "?minNtrp=4&maxNtrp=4.0")
+        .andExpect(jsonPath("$.result.totalElements").value(1))
         .andExpect(jsonPath("$.result.items[0].userId").value(top.id()));
 
     search(viewer, "?areaCodes=" + MAPO)
@@ -130,6 +131,15 @@ class PlayerSearchIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath("$.result.items[0].userId").value(middle.id()));
     search(viewer, "?maxNtrp=2.0&areaCodes=" + GANGNAM)
         .andExpect(jsonPath("$.result.totalElements").value(0));
+
+    search(viewer, "?areaCodes=" + MAPO + "," + GANGNAM + "&size=1")
+        .andExpect(jsonPath("$.result.totalElements").value(3))
+        .andExpect(jsonPath("$.result.hasNext").value(true))
+        .andExpect(jsonPath("$.result.items.length()").value(1))
+        .andExpect(jsonPath("$.result.items[0].userId").value(top.id()));
+    search(viewer, "?minNtrp=&maxNtrp=&areaCodes=&timeSlots=")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result.totalElements").value(3));
   }
 
   @Test
@@ -174,11 +184,31 @@ class PlayerSearchIntegrationTest extends IntegrationTestSupport {
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.message").value("활동 지역을 확인해 주세요."));
     for (String query : new String[] {
-        "?minNtrp=abc", "?timeSlots=WEEKDAY_NIGHT", "?size=0", "?size=51", "?page=-1"}) {
+        "?minNtrp=abc", "?timeSlots=WEEKDAY_NIGHT", "?timeSlots=WEEKEND_MORNING,",
+        "?areaCodes=" + MAPO + ",", "?areaCodes=" + "11440,".repeat(26),
+        "?size=0", "?size=51", "?page=-1", "?page=10001"}) {
       search(viewer, query)
           .andExpect(status().isBadRequest())
           .andExpect(jsonPath("$.code").value("COMMON400"));
     }
+  }
+
+  @Test
+  void letsMembersWithoutPreferencesSearchAndViewProfiles() throws Exception {
+    var viewer = onboarded("3.0");
+    var target = player("3.0", true, "[]", "[\"WEEKEND_MORNING\"]");
+
+    search(viewer, "")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result.totalElements").value(1))
+        .andExpect(jsonPath("$.result.items[0].userId").value(target.id()));
+    profile(viewer, target.id())
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result.proposalAvailable").value(true));
+    profile(target, viewer.id())
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result.proposalAvailable").value(false))
+        .andExpect(jsonPath("$.result.preferredMatchTypes").isEmpty());
   }
 
   @Test
@@ -294,6 +324,21 @@ class PlayerSearchIntegrationTest extends IntegrationTestSupport {
 
   private Member player(String ntrp, boolean proposalEnabled, String areaCodes, String timeSlots,
       String matchTypes) throws Exception {
+    var member = onboarded(ntrp);
+    mvc.perform(put("/api/v1/users/me/preferences").header("Authorization", member.bearer())
+            .contentType("application/json").content("""
+                {
+                  "preferredMatchTypes": %s,
+                  "activityAreaCodes": %s,
+                  "preferredTimeSlots": %s,
+                  "proposalEnabled": %s
+                }
+                """.formatted(matchTypes, areaCodes, timeSlots, proposalEnabled)))
+        .andExpect(status().isOk());
+    return member;
+  }
+
+  private Member onboarded(String ntrp) throws Exception {
     var member = login();
     mvc.perform(post("/api/v1/users/me/onboarding").header("Authorization", member.bearer())
             .contentType("application/json").content("""
@@ -305,16 +350,6 @@ class PlayerSearchIntegrationTest extends IntegrationTestSupport {
                   "ntrp": "%s"
                 }
                 """.formatted(member.nickname(), ntrp)))
-        .andExpect(status().isOk());
-    mvc.perform(put("/api/v1/users/me/preferences").header("Authorization", member.bearer())
-            .contentType("application/json").content("""
-                {
-                  "preferredMatchTypes": %s,
-                  "activityAreaCodes": %s,
-                  "preferredTimeSlots": %s,
-                  "proposalEnabled": %s
-                }
-                """.formatted(matchTypes, areaCodes, timeSlots, proposalEnabled)))
         .andExpect(status().isOk());
     return member;
   }
