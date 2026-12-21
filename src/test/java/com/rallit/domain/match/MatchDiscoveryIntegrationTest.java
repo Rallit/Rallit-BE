@@ -1,7 +1,6 @@
 package com.rallit.domain.match;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -86,7 +85,6 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.recruitmentDeadline").value(date + "T00:00:00Z"))
 				.andExpect(jsonPath("$.result.canApply").value(true))
 				.andExpect(jsonPath("$.result.court.address").isString())
-				.andExpect(jsonPath("$.result.court.evidenceFileKey").doesNotExist())
 				.andExpect(jsonPath("$.result.host.experienceYears")
 						.value((int) ChronoUnit.YEARS.between(EntityFixtures.TENNIS_STARTED_ON, YearMonth.from(clock.instant().atZone(SEOUL)))));
 		var application = mvc.perform(post("/api/v1/matches/{matchId}/applications", matchId)
@@ -272,7 +270,7 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void checksOnboardingAndShowsRecruitingMatchesRegardlessOfEvidenceReview() throws Exception {
+	void checksOnboardingAndShowsRecruitingMatches() throws Exception {
 		mvc.perform(get("/api/v1/matches")).andExpect(status().isUnauthorized());
 		String suffix = UUID.randomUUID().toString().substring(0, 8);
 		User onboarding = User.signUp("대기" + suffix, "pending-" + suffix + "@example.test");
@@ -283,21 +281,15 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 		String bearer = bearer(activeUser(Gender.FEMALE));
 		LocalDate date = LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7);
 		var matches = createRecruitingMatches(date);
-		approveEvidence(matches.rallyId());
-		jdbc.update("update court_slot set evidence_file_key = null, evidence_review_status = 'NOT_SUBMITTED' "
-				+ "where id = (select court_slot_id from match where id = ?)", matches.doublesId());
 		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString())
 						.param("applicableOnly", "true"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(3))
-				.andExpect(jsonPath("$.result.items[*].evidenceVerified", contains(false, true, false)));
+				.andExpect(jsonPath("$.result.items[0].evidenceVerified").doesNotExist());
 		mvc.perform(get("/api/v1/matches/{matchId}", matches.singlesId()).header("Authorization", bearer))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.canApply").value(true))
-				.andExpect(jsonPath("$.result.evidenceVerified").value(false));
-		mvc.perform(get("/api/v1/matches/{matchId}", matches.rallyId()).header("Authorization", bearer))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.result.evidenceVerified").value(true));
+				.andExpect(jsonPath("$.result.evidenceVerified").doesNotExist());
 
 		jdbc.update("update match set status = 'CANCELED' where id = ?", matches.singlesId());
 		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString()))
@@ -403,13 +395,6 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 				.build();
 		entityManager.persist(match);
 		return match;
-	}
-
-	private void approveEvidence(long matchId) {
-		jdbc.update("""
-				update court_slot set evidence_review_status = 'APPROVED', reviewed_at = localtimestamp
-				where id = (select court_slot_id from match where id = ?)
-				""", matchId);
 	}
 
 	private User activeUser() {

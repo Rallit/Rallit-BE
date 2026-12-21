@@ -24,8 +24,8 @@ public interface ReservationScanSwagger {
 			description = """
 					예약 내역 캡처(1장, JPG·PNG, 최대 5MiB)를 S3에 올릴 URL과 서명 폼을 반환합니다.
 
-					업로드 URL이 만료되기 전에 S3 업로드와 예약 내역 분석 요청을 마쳐 주세요. 캡처는 분석에만 쓰고 저장하지 않으며,
-					예약 증빙으로 쓰이지 않습니다. 자동 입력을 이용할 수 없으면 503을 반환하므로 직접 입력으로 전환해 주세요.
+					업로드 URL이 만료되기 전에 S3 업로드와 예약 내역 분석 요청을 마쳐 주세요. 캡처는 분석에만 쓰고 저장하지 않습니다.
+					자동 입력을 이용할 수 없으면 503을 반환하므로 직접 입력으로 전환해 주세요.
 					""")
 	@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", useReturnTypeSchema = true)
 	@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",

@@ -69,7 +69,7 @@ public class ImageUploadService {
 
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
   public void complete(Long ownerId, Long targetId, ImageUploadPurpose purpose, UUID uploadId) {
-    if (purpose == ImageUploadPurpose.RESERVATION_EVIDENCE || purpose == ImageUploadPurpose.RESERVATION_SCAN) {
+    if (purpose == ImageUploadPurpose.RESERVATION_SCAN) {
       throw new IllegalArgumentException("Reservation images are not stored by completing their uploads");
     }
     var upload = checkTicket(uploads.findById(uploadId), ownerId, targetId, purpose);
@@ -82,39 +82,6 @@ public class ImageUploadService {
     }
     finish(ownerId, targetId, purpose, uploadId, finalKey.get());
     deleteStagingObject(stagingKey(uploadId));
-  }
-
-  // The stored image is deleted unless the transaction that consumes the ticket commits.
-  @Transactional(propagation = Propagation.NOT_SUPPORTED)
-  public <T> T attach(Long ownerId, Long targetId, ImageUploadPurpose purpose, UUID uploadId,
-      Function<String, T> attachment) {
-    var upload = checkTicket(uploads.findById(uploadId), ownerId, targetId, purpose);
-    if (upload.isCompleted()) throw new GeneralException(ImageUploadErrorStatus.IMAGE_UPLOAD_ALREADY_USED);
-    var written = writeStagedImage(upload);
-    if (written.isEmpty()) {
-      var status = checkTicket(uploads.findById(uploadId), ownerId, targetId, purpose).isCompleted()
-          ? ImageUploadErrorStatus.IMAGE_UPLOAD_ALREADY_USED : ImageUploadErrorStatus.IMAGE_UPLOAD_NOT_READY;
-      throw new GeneralException(status);
-    }
-    String finalKey = written.get();
-
-    var update = new ImageKeyUpdate();
-    T result;
-    try {
-      result = new TransactionTemplate(transactions).execute(status -> {
-        update.register();
-        var ticket = checkTicket(uploads.findByIdForUpdate(uploadId), ownerId, targetId, purpose);
-        if (ticket.isCompleted()) throw new GeneralException(ImageUploadErrorStatus.IMAGE_UPLOAD_ALREADY_USED);
-        T attached = attachment.apply(finalKey);
-        update.replaced(null);
-        ticket.complete(clock.instant());
-        return attached;
-      });
-    } finally {
-      deleteFinalObject(purpose, update.unreferencedKey(finalKey));
-    }
-    deleteStagingObject(stagingKey(uploadId));
-    return result;
   }
 
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -180,7 +147,7 @@ public class ImageUploadService {
               .orElseThrow(() -> new GeneralException(ErrorStatus._UNAUTHORIZED)).replaceProfileImage(finalKey);
           case COURT -> courts.findByIdForUpdate(targetId)
               .orElseThrow(() -> new GeneralException(CourtErrorStatus.COURT_NOT_FOUND)).replaceThumbnail(finalKey);
-          case RESERVATION_EVIDENCE, RESERVATION_SCAN ->
+          case RESERVATION_SCAN ->
               throw new IllegalArgumentException("Reservation images are not stored by completing their uploads");
         };
         update.replaced(previous);

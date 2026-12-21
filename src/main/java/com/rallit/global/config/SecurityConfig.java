@@ -143,12 +143,6 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.POST, "/api/v1/admin/courts/{courtId}/thumbnail/uploads",
                         "/api/v1/admin/courts/{courtId}/thumbnail/uploads/{uploadId}/complete")
                     .hasRole("ADMIN")
-                    .requestMatchers(HttpMethod.GET, "/api/v1/admin/court-slots",
-                        "/api/v1/admin/court-slots/{courtSlotId}/evidence/url")
-                    .hasRole("ADMIN")
-                    .requestMatchers(HttpMethod.POST, "/api/v1/admin/court-slots/{courtSlotId}/evidence/approve",
-                        "/api/v1/admin/court-slots/{courtSlotId}/evidence/reject")
-                    .hasRole("ADMIN")
                     .anyRequest()
                     .denyAll())
         .build();
@@ -249,8 +243,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/v1/courts/{courtId}/thumbnail/url", "/api/v1/courts/search")
                 .authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/courts", "/api/v1/matches",
-                    "/api/v1/host/reservation-evidence/uploads", "/api/v1/host/reservation-scans/uploads",
-                    "/api/v1/host/reservation-scans")
+                    "/api/v1/host/reservation-scans/uploads", "/api/v1/host/reservation-scans")
                 .authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/matches", "/api/v1/matches/{matchId}",
                     "/api/v1/matches/recommendations")

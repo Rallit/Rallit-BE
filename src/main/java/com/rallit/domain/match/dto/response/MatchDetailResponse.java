@@ -25,9 +25,7 @@ public record MatchDetailResponse(Long matchId, MatchStatus matchStatus, List<Ma
 				+ "GENDER_NOT_RECRUITED, RECRUITMENT_FULL, APPLICATION_DUPLICATED, APPLICATION_REJECTED 중 하나입니다.",
 				types = {"string", "null"}) String applicationBlockReason,
 		Integer maleRecruitCount, Integer femaleRecruitCount,
-		List<AgeGroup> preferredAgeGroups, CourtInfo court, HostInfo host,
-		@Schema(description = "운영자가 코트 예약 증빙을 승인했으면 true. 증빙 미제출·검수 대기·반려는 false")
-		boolean evidenceVerified) {
+		List<AgeGroup> preferredAgeGroups, CourtInfo court, HostInfo host) {
 
 	public static MatchDetailResponse from(Match match, long occupiedSeats, boolean recruitmentOpen,
 			BaseErrorCode blockReason, YearMonth currentMonth) {
@@ -44,8 +42,7 @@ public record MatchDetailResponse(Long matchId, MatchStatus matchStatus, List<Ma
 				new CourtInfo(court.getId(), court.getName(), court.getAddress(), slot.getCourtNumber(),
 						court.getLatitude(), court.getLongitude(), card.courtThumbnailUrl(), court.getKakaoPlaceId()),
 				new HostInfo(host.getId(), host.getNickname(), host.experienceYears(currentMonth),
-						host.getProfileImageKey() == null ? null : ProfileImageResponse.urlFor(host.getId())),
-				card.evidenceVerified());
+						host.getProfileImageKey() == null ? null : ProfileImageResponse.urlFor(host.getId())));
 	}
 
 	public record CourtInfo(Long courtId, String name, String address, String courtNumber, BigDecimal latitude,

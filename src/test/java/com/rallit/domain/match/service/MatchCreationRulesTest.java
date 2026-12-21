@@ -123,7 +123,7 @@ class MatchCreationRulesTest {
 	}
 
 	private static Reservation reservation(String date, String start, String end) {
-		return new Reservation(1L, "3", date, start, end, null);
+		return new Reservation(1L, "3", date, start, end);
 	}
 
 	private static Recruitment recruitment(Set<MatchType> types, boolean sameGenderOnly, int male, int female) {
