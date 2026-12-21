@@ -43,6 +43,7 @@ erDiagram
         date tennis_started_on
         numeric ntrp
         boolean same_gender_only
+        boolean proposal_enabled
         timestamptz withdrawn_at
     }
     SOCIAL_ACCOUNT {
