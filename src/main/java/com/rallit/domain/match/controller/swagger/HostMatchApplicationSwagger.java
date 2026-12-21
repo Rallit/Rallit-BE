@@ -40,7 +40,7 @@ public interface HostMatchApplicationSwagger {
 					- 모집 현황 `2/4` — `recruitment.currentParticipantCount` / `recruitment.capacity`
 					- 새 신청 — `pendingApplications`
 					- 참가자 — `participants` (첫 항목이 `host: true`인 호스트 본인)
-					- 참가자 배지 — `status`가 `PAYMENT_PENDING`이면 입금 대기 중, `CONFIRMED`이면 입금 완료
+					- 참가자 배지 — 수락된 참가자의 `status`는 `CONFIRMED`(참가 확정)입니다.
 					""")
 	@ApiResponses({
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공",
@@ -57,9 +57,9 @@ public interface HostMatchApplicationSwagger {
 
 	@Operation(summary = "새 신청 수락",
 			description = """
-					새 신청을 수락합니다. 수락된 신청자는 참가자 목록에 입금 대기 중으로 표시됩니다.
+					새 신청을 수락합니다. 수락하면 바로 참가 확정(`CONFIRMED`)되고 참가자 목록에 표시됩니다.
 					모집 마감이나 최종 마감(경기 시작 1시간 전)이 지나면 수락할 수 없습니다.
-					결제 기한(`paymentDueAt`)은 수락 후 24시간과 최종 마감 중 이른 시각입니다.
+					결제 연동 전까지 결제 기한(`paymentDueAt`)은 `null`입니다.
 
 					성공하면 조회 API를 다시 호출해 화면을 갱신하세요.
 					""")

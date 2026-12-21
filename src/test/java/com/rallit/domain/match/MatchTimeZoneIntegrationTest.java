@@ -137,11 +137,10 @@ class MatchTimeZoneIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void recordsApplicationTimesFromTheUtcClockAndCapsPaymentDueAtTheFinalDeadline() throws Exception {
+	void recordsApplicationTimesFromTheUtcClock() throws Exception {
 		var host = member(Gender.MALE);
 		var applicant = member(Gender.FEMALE);
 		long soon = recruitingMatch(host, "2026-11-17T23:00:00Z");
-		long later = recruitingMatch(host, "2026-11-19T00:00:00Z");
 		String hostAuth = bearer(host);
 		String applicantAuth = bearer(applicant);
 
@@ -152,22 +151,16 @@ class MatchTimeZoneIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.appliedAt").value("2026-11-17T15:30:00Z"))
 				.andReturn().getResponse().getContentAsString();
 		long soonApplication = ((Number) JsonPath.read(applied, "$.result.applicationId")).longValue();
-		long laterApplication = application(later, applicant);
 
 		mvc.perform(post("/api/v1/host/matches/{matchId}/applications/{id}/accept", soon, soonApplication)
 						.header("Authorization", hostAuth))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.result.acceptedAt").value("2026-11-17T15:30:00Z"))
-				.andExpect(jsonPath("$.result.paymentDueAt").value("2026-11-17T22:00:00Z"));
-		mvc.perform(post("/api/v1/host/matches/{matchId}/applications/{id}/accept", later, laterApplication)
-						.header("Authorization", hostAuth))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.result.paymentDueAt").value("2026-11-18T15:30:00Z"));
+				.andExpect(jsonPath("$.result.acceptedAt").value("2026-11-17T15:30:00Z"));
 		mvc.perform(get("/api/v1/applications/{applicationId}", soonApplication).header("Authorization", applicantAuth))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.appliedAt").value("2026-11-17T15:30:00Z"))
 				.andExpect(jsonPath("$.result.refundPolicyAgreedAt").value("2026-11-17T15:30:00Z"))
-				.andExpect(jsonPath("$.result.payment.paymentDueAt").value("2026-11-17T22:00:00Z"));
+				.andExpect(jsonPath("$.result.acceptedAt").value("2026-11-17T15:30:00Z"));
 	}
 
 	private long recruitingMatch(User host, String startsAt) {

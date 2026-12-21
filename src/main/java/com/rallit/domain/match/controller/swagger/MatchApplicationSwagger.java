@@ -63,8 +63,9 @@ public interface MatchApplicationSwagger {
 			Long applicationId);
 
 	@Operation(
-			summary = "결제 전 참가 신청 취소",
-			description = "결제 전(PENDING, PAYMENT_PENDING) 본인 신청을 취소합니다. 결제 대기 중인 신청을 취소하면 자리가 반환됩니다. "
+			summary = "참가 신청 취소",
+			description = "진행 중인 본인 신청(PENDING, CONFIRMED)을 경기 시작 전까지 취소합니다. 참가 확정된 신청을 취소하면 자리가 반환됩니다. "
+					+ "경기가 시작된 뒤에는 취소할 수 없습니다(APPLICATION_CANCEL_CLOSED). "
 					+ "이미 취소된 신청은 기존 취소 정보를 그대로 반환합니다.",
 			security = @SecurityRequirement(name = "bearerAuth"))
 	ResponseEntity<ApiResponse<MatchApplicationCancelResponse>> cancel(
