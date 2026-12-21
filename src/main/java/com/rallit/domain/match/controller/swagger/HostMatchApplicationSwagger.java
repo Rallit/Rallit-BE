@@ -1,6 +1,5 @@
 package com.rallit.domain.match.controller.swagger;
 
-import com.rallit.domain.match.dto.request.MatchApplicationRejectRequest;
 import com.rallit.domain.match.dto.response.HostMatchApplicationListResponse;
 import com.rallit.domain.match.dto.response.MatchApplicationAcceptResponse;
 import com.rallit.domain.match.dto.response.MatchApplicationRejectResponse;
@@ -41,7 +40,7 @@ public interface HostMatchApplicationSwagger {
 					- 모집 현황 `2/4` — `recruitment.currentParticipantCount` / `recruitment.capacity`
 					- 새 신청 — `pendingApplications`
 					- 참가자 — `participants` (첫 항목이 `host: true`인 호스트 본인)
-					- 참가자 배지 — `status`가 `PAYMENT_PENDING`이면 입금 대기 중, `CONFIRMED`이면 입금 완료
+					- 참가자 배지 — 수락된 참가자의 `status`는 `CONFIRMED`(참가 확정)입니다.
 					""")
 	@ApiResponses({
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공",
@@ -58,9 +57,9 @@ public interface HostMatchApplicationSwagger {
 
 	@Operation(summary = "새 신청 수락",
 			description = """
-					새 신청을 수락합니다. 수락된 신청자는 참가자 목록에 입금 대기 중으로 표시됩니다.
+					새 신청을 수락합니다. 수락하면 바로 참가 확정(`CONFIRMED`)되고 참가자 목록에 표시됩니다.
 					모집 마감이나 최종 마감(경기 시작 1시간 전)이 지나면 수락할 수 없습니다.
-					결제 기한(`paymentDueAt`)은 수락 후 24시간과 최종 마감 중 이른 시각입니다.
+					결제 연동 전까지 결제 기한(`paymentDueAt`)은 `null`입니다.
 
 					성공하면 조회 API를 다시 호출해 화면을 갱신하세요.
 					""")
@@ -94,7 +93,7 @@ public interface HostMatchApplicationSwagger {
 
 	@Operation(summary = "새 신청 거절",
 			description = """
-					새 신청을 거절합니다. 거절 사유는 선택이며 본문 없이 호출해도 됩니다. 거절된 회원은 같은 매치에 다시 신청할 수 없습니다.
+					새 신청을 거절합니다. 요청 본문 없이 호출합니다. 거절된 회원은 같은 매치에 다시 신청할 수 없습니다.
 
 					성공하면 조회 API를 다시 호출해 화면을 갱신하세요.
 					""")
@@ -102,11 +101,6 @@ public interface HostMatchApplicationSwagger {
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "거절 성공",
 					useReturnTypeSchema = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							examples = @ExampleObject(name = "거절", value = HostMatchApplicationExamples.REJECT))),
-			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
-					description = "거절 사유가 정해진 값이 아닙니다.",
-					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-							schema = @Schema(implementation = ApiResponse.class),
-							examples = @ExampleObject(name = "잘못된 사유", value = HostMatchApplicationExamples.BAD_REQUEST))),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
 					description = "매치가 없거나 이 매치의 신청이 아닙니다.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -124,6 +118,5 @@ public interface HostMatchApplicationSwagger {
 			@Parameter(hidden = true) UserDetails principal,
 			@Parameter(description = "호스트가 개설한 매치 ID", example = "42") Long matchId,
 			@Parameter(description = "pendingApplications의 applicationId", example = "103")
-			Long applicationId,
-			MatchApplicationRejectRequest request);
+			Long applicationId);
 }

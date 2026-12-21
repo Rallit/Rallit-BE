@@ -22,7 +22,8 @@ class ImageNormalizerTest {
   private final ImageNormalizer normalizer = new ImageNormalizer();
 
   @ParameterizedTest
-  @CsvSource({"4097, 2, PROFILE", "4096, 3200, PROFILE", "4097, 2, COURT", "4096, 3200, COURT"})
+  @CsvSource({"4097, 2, PROFILE", "4096, 3200, PROFILE", "2, 4097, PROFILE", "4097, 2, COURT", "4096, 3200, COURT",
+      "2, 4097, COURT", "2, 4097, RESERVATION_EVIDENCE"})
   void rejectsImagesAboveTheSourceDimensionOrPixelLimit(int width, int height, ImageUploadPurpose purpose)
       throws IOException {
     var file = png(width, height);
@@ -31,6 +32,35 @@ class ImageNormalizerTest {
         .isInstanceOfSatisfying(GeneralException.class,
             failure -> assertThat(failure.getErrorReasonHttpStatus().getCode()).isEqualTo("COMMON400"))
         .hasMessage("사진은 가로·세로 각각 4,096픽셀, 총 1,250만 픽셀까지 올릴 수 있습니다.");
+  }
+
+  @ParameterizedTest
+  @CsvSource({"4097, 2", "2, 12001", "1080, 11575"})
+  void rejectsReservationScansAboveTheTallCaptureLimit(int width, int height) throws IOException {
+    var file = png(width, height);
+
+    assertThatThrownBy(() -> normalizer.normalizeUpload(file, "scan.png", ImageUploadPurpose.RESERVATION_SCAN))
+        .isInstanceOf(GeneralException.class)
+        .hasMessage("예약 내역 캡처는 가로 4,096픽셀, 세로 12,000픽셀, 총 1,250만 픽셀까지 올릴 수 있습니다.");
+  }
+
+  @Test
+  void keepsATallReservationScanAtItsOriginalSize() throws IOException {
+    var normalized = normalizer.normalizeUpload(png(1080, 11574), "scan.png", ImageUploadPurpose.RESERVATION_SCAN);
+
+    assertThat(normalized.extension()).isEqualTo(".png");
+    var image = ImageIO.read(new ByteArrayInputStream(normalized.contents()));
+    assertThat(image.getWidth()).isEqualTo(1080);
+    assertThat(image.getHeight()).isEqualTo(11574);
+  }
+
+  @Test
+  void narrowsAWideReservationScanToTheWidthClaudeReads() throws IOException {
+    var normalized = normalizer.normalizeUpload(png(4096, 3000), "scan.png", ImageUploadPurpose.RESERVATION_SCAN);
+
+    var image = ImageIO.read(new ByteArrayInputStream(normalized.contents()));
+    assertThat(image.getWidth()).isEqualTo(2576);
+    assertThat(image.getHeight()).isEqualTo(1887);
   }
 
   @ParameterizedTest

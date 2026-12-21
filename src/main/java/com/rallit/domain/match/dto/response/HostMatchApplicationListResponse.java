@@ -112,10 +112,9 @@ public record HostMatchApplicationListResponse(MatchInfo match, RecruitmentInfo 
 	public record ParticipantInfo(
 			@Schema(description = "호스트 본인이면 true. 이때 applicationId, status 등 신청 필드는 없습니다.") boolean host,
 			Long applicationId,
-			@Schema(description = "PAYMENT_PENDING 입금 대기 중, CONFIRMED 입금 완료",
-					allowableValues = {"PAYMENT_PENDING", "CONFIRMED"}) MatchApplicationStatus status,
+			@Schema(description = "CONFIRMED 참가 확정", allowableValues = {"CONFIRMED"}) MatchApplicationStatus status,
 			Instant acceptedAt,
-			@Schema(description = "입금 기한") Instant paymentDueAt,
+			@Schema(description = "입금 기한. 결제 연동 전까지 응답에 없습니다.") Instant paymentDueAt,
 			UserInfo user) {
 
 		private static ParticipantInfo host(User host, YearMonth currentMonth) {

@@ -109,6 +109,8 @@ chmod 600 .env
 | `FRONTEND_CALLBACK_URL`, `ADMIN_FRONTEND_CALLBACK_URL` | 배포된 일반·운영자 FE의 로그인 완료 주소 |
 | `SERVICE_ORIGINS`, `ADMIN_ORIGINS` | 배포된 FE의 정확한 Origin. 여러 개면 쉼표로 구분 |
 | `AWS_REGION`, `S3_BUCKET`, `S3_PRESIGNED_*` | 이미지 저장소 설정. [5장](#5-s3-이미지-저장소) 참고 |
+| `RESERVATION_SCAN_ENABLED`, `ANTHROPIC_API_KEY` | 예약 내역 스캔(자동 입력) 사용 여부와 Claude API 키. 키가 없거나 `false`면 스캔 API가 503을 반환하고 FE는 직접 입력으로 전환. 키는 Claude Console에서 발급하고 월 사용 한도를 설정 |
+| `RESERVATION_SCAN_MODEL`, `RESERVATION_SCAN_EFFORT`, `RESERVATION_SCAN_TIMEOUT`, `RESERVATION_SCAN_REQUESTS_PER_MINUTE`, `RESERVATION_SCAN_INPUT_PRICE`, `RESERVATION_SCAN_OUTPUT_PRICE` | 선택. 모델(기본 `claude-haiku-5-5`), effort(기본 `low`), 요청 시간 제한(기본 15초), 회원별 분당 분석 한도(기본 5), 비용 로그 계산용 100만 토큰당 가격(USD, 기본 0.10·0.50) |
 
 `SERVICE_ORIGINS`와 `ADMIN_ORIGINS`는 `prod`에서 반영됩니다. 서비스·운영자 목적에 맞는 Origin만 각각 허용합니다. 로그인 완료 콜백은 별도 검증을 거치며, Secure 설정에서는 일반 FE는 `rallit.co.kr`, 운영자 FE는 `admin.rallit.co.kr`의 HTTPS(기본 포트 또는 443) 주소만 허용합니다. 다른 테스트 도메인을 콜백으로 넣으면 앱이 시작되지 않습니다.
 

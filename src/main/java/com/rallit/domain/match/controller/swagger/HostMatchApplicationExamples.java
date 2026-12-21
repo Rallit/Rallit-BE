@@ -63,9 +63,8 @@ final class HostMatchApplicationExamples {
 			    }, {
 			      "host": false,
 			      "applicationId": 101,
-			      "status": "PAYMENT_PENDING",
+			      "status": "CONFIRMED",
 			      "acceptedAt": "2026-11-12T02:00:00Z",
-			      "paymentDueAt": "2026-11-13T02:00:00Z",
 			      "user": {
 			        "userId": 9,
 			        "nickname": "이윤경",
@@ -87,9 +86,9 @@ final class HostMatchApplicationExamples {
 			  "message": "성공입니다.",
 			  "result": {
 			    "applicationId": 103,
-			    "status": "PAYMENT_PENDING",
+			    "status": "CONFIRMED",
 			    "acceptedAt": "2026-11-12T03:00:00Z",
-			    "paymentDueAt": "2026-11-13T03:00:00Z"
+			    "paymentDueAt": null
 			  }
 			}
 			""";
@@ -99,12 +98,10 @@ final class HostMatchApplicationExamples {
 			  "isSuccess": true,
 			  "code": "COMMON200",
 			  "message": "성공입니다.",
-			  "result": {"applicationId": 103, "status": "REJECTED", "rejectReason": "SKILL_GAP"}
+			  "result": {"applicationId": 103, "status": "REJECTED"}
 			}
 			""";
 
-	static final String BAD_REQUEST =
-			"{\"isSuccess\":false,\"code\":\"COMMON400\",\"message\":\"잘못된 요청입니다.\"}";
 	static final String UNAUTHORIZED =
 			"{\"isSuccess\":false,\"code\":\"AUTH401\",\"message\":\"인증이 필요합니다.\"}";
 	static final String NOT_MATCH_HOST =

@@ -1,6 +1,7 @@
 package com.rallit.domain.image.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -23,8 +24,13 @@ import com.rallit.domain.auth.service.TokenSessionService;
 import com.rallit.domain.court.repository.CourtRepository;
 import com.rallit.domain.user.enums.Gender;
 import com.rallit.domain.user.repository.UserRepository;
+import com.rallit.domain.image.dto.ImageUploadRequest;
+import com.rallit.domain.image.enums.ImageUploadPurpose;
 import com.rallit.domain.image.service.ImageNormalizer;
+import com.rallit.domain.image.service.ImageUploadService;
 import com.rallit.domain.user.service.UserRegistrationService;
+import com.rallit.global.apiPayload.code.status.ErrorStatus;
+import com.rallit.global.apiPayload.exception.GeneralException;
 import com.rallit.global.config.S3PresignedProperties;
 import com.rallit.global.storage.PresignedImageStorage;
 import com.rallit.support.EntityFixtures;
@@ -97,6 +103,7 @@ class PresignedImageIntegrationTest extends IntegrationTestSupport {
   @Autowired EntityManager entities;
   @Autowired TransactionTemplate transactions;
   @Autowired DataSource dataSource;
+  @Autowired ImageUploadService uploads;
   @MockitoSpyBean UserRepository users;
   @MockitoBean S3Client client;
   @MockitoBean PresignedImageStorage presigned;
@@ -209,6 +216,28 @@ class PresignedImageIntegrationTest extends IntegrationTestSupport {
     complete(UPLOAD_PATH, upload, user).andExpect(status().isGone());
     verify(presigned).readUpload(upload.stagingKey(), MAX_BYTES);
     verify(client, never()).putObject(any(PutObjectRequest.class), any(RequestBody.class));
+  }
+
+  @Test
+  void keepsTheUploadForAnotherAttemptWhenPreparingTheConsumedImageFails() throws Exception {
+    var user = member(LoginTarget.SERVICE);
+    byte[] png = png(2, 2);
+    var upload = new Upload(uploads.initiate(user.id(), user.id(), ImageUploadPurpose.RESERVATION_SCAN,
+        new ImageUploadRequest("capture.png", "image/png", (long) png.length)).uploadId());
+    stage(upload, png);
+
+    assertThatThrownBy(() -> uploads.consume(user.id(), ImageUploadPurpose.RESERVATION_SCAN, upload.id(), image -> {
+      throw new GeneralException(ErrorStatus._SERVICE_UNAVAILABLE);
+    })).isInstanceOf(GeneralException.class);
+    assertThat(jdbc.queryForObject("SELECT completed_at IS NULL FROM image_upload WHERE id = ?", Boolean.class,
+        upload.id())).isTrue();
+    verify(presigned, never()).deleteUpload(upload.stagingKey());
+
+    assertThat(uploads.consume(user.id(), ImageUploadPurpose.RESERVATION_SCAN, upload.id(),
+        ImageNormalizer.NormalizedImage::extension)).isEqualTo(".png");
+    assertThat(jdbc.queryForObject("SELECT completed_at IS NULL FROM image_upload WHERE id = ?", Boolean.class,
+        upload.id())).isFalse();
+    verify(presigned).deleteUpload(upload.stagingKey());
   }
 
   @Test

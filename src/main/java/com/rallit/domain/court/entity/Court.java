@@ -44,21 +44,6 @@ public class Court extends BaseEntity {
 	@JoinColumn(name = "area_id")
 	private Area area;
 
-	@Column(nullable = false)
-	private boolean hasParking;
-
-	@Column(nullable = false)
-	private boolean hasShower;
-
-	@Column(columnDefinition = "text")
-	private String facilityNotes;
-
-	@Column(columnDefinition = "text")
-	private String parkingNote;
-
-	@Column(columnDefinition = "text")
-	private String showerNote;
-
 	@Column(length = 500)
 	private String thumbnailImageKey;
 
@@ -66,19 +51,13 @@ public class Court extends BaseEntity {
 	private String kakaoPlaceId;
 
 	@Builder
-	private Court(String name, String address, BigDecimal latitude, BigDecimal longitude, Area area, boolean hasParking,
-			boolean hasShower, String facilityNotes, String parkingNote, String showerNote, String thumbnailImageKey,
-			String kakaoPlaceId) {
+	private Court(String name, String address, BigDecimal latitude, BigDecimal longitude, Area area,
+			String thumbnailImageKey, String kakaoPlaceId) {
 		this.name = name;
 		this.address = address;
 		this.latitude = latitude;
 		this.longitude = longitude;
 		this.area = area;
-		this.hasParking = hasParking;
-		this.hasShower = hasShower;
-		this.facilityNotes = facilityNotes;
-		this.parkingNote = parkingNote;
-		this.showerNote = showerNote;
 		this.thumbnailImageKey = thumbnailImageKey;
 		this.kakaoPlaceId = kakaoPlaceId;
 	}

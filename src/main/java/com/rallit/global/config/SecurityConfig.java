@@ -252,7 +252,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/v1/courts/{courtId}/thumbnail/url", "/api/v1/courts/search")
                 .authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/courts", "/api/v1/matches",
-                    "/api/v1/host/reservation-evidence/uploads")
+                    "/api/v1/host/reservation-evidence/uploads", "/api/v1/host/reservation-scans/uploads",
+                    "/api/v1/host/reservation-scans")
                 .authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/matches", "/api/v1/matches/{matchId}",
                     "/api/v1/matches/recommendations")
