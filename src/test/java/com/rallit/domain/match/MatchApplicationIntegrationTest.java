@@ -641,7 +641,7 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void blocksCancellationByOtherUserAndAfterPaymentOrClosing() throws Exception {
+	void blocksCancellationByOtherUserAndOfClosedApplication() throws Exception {
 		Match match = recruitingMatch(activeUser(Gender.MALE));
 		User applicant = activeUser(Gender.FEMALE);
 		User stranger = activeUser(Gender.FEMALE);
@@ -652,13 +652,62 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.code").value("APPLICATION_NOT_FOUND"));
 		assertThat(applicationStatus(applicationId)).isEqualTo("PENDING");
 
-		for (String status : List.of("CONFIRMED", "REJECTED", "EXPIRED")) {
+		for (String status : List.of("REJECTED", "EXPIRED")) {
 			jdbcTemplate.update("UPDATE match_application SET status = ? WHERE id = ?", status, applicationId);
 			cancel(applicant, applicationId, null)
 					.andExpect(status().isConflict())
 					.andExpect(jsonPath("$.code").value("APPLICATION_NOT_CANCELABLE"));
 			assertThat(applicationStatus(applicationId)).isEqualTo(status);
 		}
+	}
+
+	@Test
+	void cancelsConfirmedApplicationAndReturnsSeat() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = recruitingMatch(host);
+		User applicant = activeUser(Gender.MALE);
+		User waiting = activeUser(Gender.MALE);
+		long applicationId = id(apply(applicant, match.getId(), AGREED));
+		accept(host, match, applicationId).andExpect(status().isOk());
+		apply(waiting, match.getId(), AGREED)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("RECRUITMENT_FULL"));
+
+		cancel(applicant, applicationId, "{\"reason\":\"HEALTH_ISSUE\"}")
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.status").value("CANCELED"))
+				.andExpect(jsonPath("$.result.cancelReason").value("HEALTH_ISSUE"))
+				.andExpect(jsonPath("$.result.canceledAt").isString());
+
+		assertThat(applicationStatus(applicationId)).isEqualTo("CANCELED");
+		apply(waiting, match.getId(), AGREED).andExpect(status().isCreated());
+	}
+
+	@Test
+	void blocksCancellationAfterMatchStartsButKeepsCanceledResultIdempotent() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = recruitingMatch(host);
+		User confirmed = activeUser(Gender.MALE);
+		User pending = activeUser(Gender.FEMALE);
+		User canceled = activeUser(Gender.FEMALE);
+		long confirmedId = id(apply(confirmed, match.getId(), AGREED));
+		long pendingId = id(apply(pending, match.getId(), AGREED));
+		long canceledId = id(apply(canceled, match.getId(), AGREED));
+		accept(host, match, confirmedId).andExpect(status().isOk());
+		cancel(canceled, canceledId, null).andExpect(status().isOk());
+		reschedule(match, clock.instant().minus(1, ChronoUnit.MINUTES));
+
+		cancel(confirmed, confirmedId, null)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("APPLICATION_CANCEL_CLOSED"));
+		cancel(pending, pendingId, null)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("APPLICATION_CANCEL_CLOSED"));
+		cancel(canceled, canceledId, null)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.status").value("CANCELED"));
+		assertThat(applicationStatus(confirmedId)).isEqualTo("CONFIRMED");
+		assertThat(applicationStatus(pendingId)).isEqualTo("PENDING");
 	}
 
 	private ResultActions myApplications(User user, String... params) throws Exception {
@@ -686,6 +735,11 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 			request.contentType(MediaType.APPLICATION_JSON).content(body);
 		}
 		return mvc.perform(request);
+	}
+
+	private ResultActions accept(User host, Match match, long applicationId) throws Exception {
+		return mvc.perform(post("/api/v1/host/matches/{matchId}/applications/{id}/accept", match.getId(), applicationId)
+				.header("Authorization", bearer(host)));
 	}
 
 	private long id(ResultActions result) throws Exception {

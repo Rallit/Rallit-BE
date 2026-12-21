@@ -4,6 +4,7 @@ import java.time.Instant;
 
 import com.rallit.domain.match.enums.MatchApplicationCancelReason;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
+import com.rallit.domain.match.exception.MatchApplicationCancelClosedException;
 import com.rallit.domain.match.exception.MatchApplicationNotCancelableException;
 import com.rallit.domain.match.exception.MatchApplicationNotPendingException;
 import com.rallit.domain.user.entity.User;
@@ -75,11 +76,10 @@ public class MatchApplication extends BaseEntity {
 		return new MatchApplication(match, applicant, refundPolicyAgreedAt);
 	}
 
-	public void accept(Instant acceptedAt, Instant paymentDueAt) {
+	public void accept(Instant acceptedAt) {
 		validatePending();
-		this.status = MatchApplicationStatus.PAYMENT_PENDING;
+		this.status = MatchApplicationStatus.CONFIRMED;
 		this.acceptedAt = acceptedAt;
-		this.paymentDueAt = paymentDueAt;
 	}
 
 	public void reject() {
@@ -91,8 +91,11 @@ public class MatchApplication extends BaseEntity {
 		if (status == MatchApplicationStatus.CANCELED) {
 			return;
 		}
-		if (status != MatchApplicationStatus.PENDING && status != MatchApplicationStatus.PAYMENT_PENDING) {
+		if (!MatchApplicationStatus.ACTIVE.contains(status)) {
 			throw new MatchApplicationNotCancelableException(status);
+		}
+		if (!canceledAt.isBefore(match.getCourtSlot().getStartsAt())) {
+			throw new MatchApplicationCancelClosedException();
 		}
 		this.status = MatchApplicationStatus.CANCELED;
 		this.cancelReason = cancelReason;

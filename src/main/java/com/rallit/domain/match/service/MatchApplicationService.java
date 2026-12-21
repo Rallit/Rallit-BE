@@ -1,7 +1,6 @@
 package com.rallit.domain.match.service;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -46,8 +45,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class MatchApplicationService {
-
-	private static final Duration PAYMENT_DUE_DURATION = Duration.ofHours(24);
 
 	private final MatchApplicationRepository matchApplicationRepository;
 	private final MatchRepository matchRepository;
@@ -144,7 +141,7 @@ public class MatchApplicationService {
 				application.getApplicantGender(), MatchApplicationStatus.SEAT_OCCUPYING) >= recruitCount) {
 			throw new GeneralException(MatchApplicationErrorStatus.SEAT_UNAVAILABLE);
 		}
-		application.accept(now, paymentDueAt(now, MatchApplicationEligibility.finalDeadline(match)));
+		application.accept(now);
 		return MatchApplicationAcceptResponse.from(application);
 	}
 
@@ -172,11 +169,6 @@ public class MatchApplicationService {
 				.orElseThrow(() -> new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_FOUND));
 		application.validatePending();
 		return application;
-	}
-
-	private Instant paymentDueAt(Instant acceptedAt, Instant finalDeadline) {
-		Instant dueAt = acceptedAt.plus(PAYMENT_DUE_DURATION);
-		return dueAt.isBefore(finalDeadline) ? dueAt : finalDeadline;
 	}
 
 	private void validateRecruiting(Match match, Instant now) {

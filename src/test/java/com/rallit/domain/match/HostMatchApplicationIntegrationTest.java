@@ -2,6 +2,7 @@ package com.rallit.domain.match;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -127,15 +128,15 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	void hostSeesPendingApplicantsAndSeatOccupyingParticipantsIncludingHost() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = recruitingMatch(host, 1, 2);
-		User paymentPending = activeUser(Gender.FEMALE);
-		long paymentPendingId = apply(paymentPending, match);
+		User accepted = activeUser(Gender.FEMALE);
+		long acceptedId = apply(accepted, match);
 		long confirmedId = apply(activeUser(Gender.FEMALE), match);
 		User pendingMale = activeUser(Gender.MALE);
 		long pendingMaleId = apply(pendingMale, match);
 		long pendingFemaleId = apply(activeUser(Gender.FEMALE), match);
 		long canceledId = apply(activeUser(Gender.FEMALE), match);
 		long rejectedId = apply(activeUser(Gender.MALE), match);
-		accept(host, match, paymentPendingId).andExpect(status().isOk());
+		accept(host, match, acceptedId).andExpect(status().isOk());
 		jdbcTemplate.update("UPDATE match_application SET status = 'CONFIRMED', accepted_at = now() WHERE id = ?",
 				confirmedId);
 		matchApplicationService.cancel(userIdOf(canceledId), canceledId, null);
@@ -178,10 +179,10 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.participants[0].user.userId").value(host.getId()))
 				.andExpect(jsonPath("$.result.participants[0].applicationId").doesNotExist())
 				.andExpect(jsonPath("$.result.participants[1].host").value(false))
-				.andExpect(jsonPath("$.result.participants[1].applicationId").value(paymentPendingId))
-				.andExpect(jsonPath("$.result.participants[1].status").value("PAYMENT_PENDING"))
-				.andExpect(jsonPath("$.result.participants[1].paymentDueAt").isString())
-				.andExpect(jsonPath("$.result.participants[1].user.userId").value(paymentPending.getId()))
+				.andExpect(jsonPath("$.result.participants[1].applicationId").value(acceptedId))
+				.andExpect(jsonPath("$.result.participants[1].status").value("CONFIRMED"))
+				.andExpect(jsonPath("$.result.participants[1].paymentDueAt").doesNotExist())
+				.andExpect(jsonPath("$.result.participants[1].user.userId").value(accepted.getId()))
 				.andExpect(jsonPath("$.result.participants[2].applicationId").value(confirmedId))
 				.andExpect(jsonPath("$.result.participants[2].status").value("CONFIRMED"));
 	}
@@ -203,7 +204,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void acceptMovesPendingToPaymentPendingWithPaymentDueAtAfterTwentyFourHours() throws Exception {
+	void acceptConfirmsPendingApplicationImmediately() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = recruitingMatch(host, 1, 2);
 		long applicationId = apply(activeUser(Gender.FEMALE), match);
@@ -212,32 +213,17 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		String body = accept(host, match, applicationId)
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.applicationId").value(applicationId))
-				.andExpect(jsonPath("$.result.status").value("PAYMENT_PENDING"))
+				.andExpect(jsonPath("$.result.status").value("CONFIRMED"))
+				.andExpect(jsonPath("$.result.paymentDueAt").value(nullValue()))
 				.andReturn().getResponse().getContentAsString();
 
 		Map<String, Object> row = applicationRow(applicationId);
 		Instant acceptedAt = ((Timestamp) row.get("accepted_at")).toInstant();
-		Instant paymentDueAt = ((Timestamp) row.get("payment_due_at")).toInstant();
-		assertThat(row.get("status")).isEqualTo("PAYMENT_PENDING");
+		assertThat(row.get("status")).isEqualTo("CONFIRMED");
+		assertThat(row.get("payment_due_at")).isNull();
 		assertThat(acceptedAt).isAfterOrEqualTo(before).isBeforeOrEqualTo(clock.instant());
-		assertThat(paymentDueAt).isEqualTo(acceptedAt.plus(24, ChronoUnit.HOURS));
 		assertThat(Instant.parse(JsonPath.read(body, "$.result.acceptedAt"))).isEqualTo(acceptedAt);
-		assertThat(Instant.parse(JsonPath.read(body, "$.result.paymentDueAt"))).isEqualTo(paymentDueAt);
 		assertThat(matchStatus(match)).isEqualTo("RECRUITING");
-	}
-
-	@Test
-	void paymentDueAtDoesNotPassFinalDeadlineOneHourBeforeMatchStart() throws Exception {
-		User host = activeUser(Gender.MALE);
-		Instant startsAt = clock.instant().plus(10, ChronoUnit.HOURS).truncatedTo(ChronoUnit.SECONDS);
-		Match match = match(host, 1, 2, clock.instant().plus(5, ChronoUnit.HOURS), startsAt);
-		recruit(match);
-		long applicationId = apply(activeUser(Gender.FEMALE), match);
-
-		accept(host, match, applicationId).andExpect(status().isOk());
-
-		assertThat(((Timestamp) applicationRow(applicationId).get("payment_due_at")).toInstant())
-				.isEqualTo(startsAt.minus(1, ChronoUnit.HOURS));
 	}
 
 	@Test
@@ -475,7 +461,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 		assertThat(second.get(30, TimeUnit.SECONDS)).isInstanceOfSatisfying(GeneralException.class,
 				exception -> assertThat(exception.getCode()).isEqualTo(MatchApplicationErrorStatus.SEAT_UNAVAILABLE));
-		assertThat(applicationStatus(firstId)).isEqualTo("PAYMENT_PENDING");
+		assertThat(applicationStatus(firstId)).isEqualTo("CONFIRMED");
 		assertThat(applicationStatus(secondId)).isEqualTo("PENDING");
 		assertThat(occupiedSeats(match)).isEqualTo(1);
 	}
@@ -511,7 +497,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 						.isEqualTo(MatchApplicationErrorStatus.SEAT_UNAVAILABLE)));
 		assertThat(occupiedSeats(match)).isEqualTo(1);
 		assertThat(applicationIds.stream().map(this::applicationStatus).toList())
-				.containsExactlyInAnyOrder("PAYMENT_PENDING", "PENDING", "PENDING", "PENDING");
+				.containsExactlyInAnyOrder("CONFIRMED", "PENDING", "PENDING", "PENDING");
 	}
 
 	@Test
@@ -538,7 +524,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		assertThat(rejecting.get(30, TimeUnit.SECONDS)).isInstanceOfSatisfying(GeneralException.class,
 				exception -> assertThat(exception.getCode())
 						.isEqualTo(MatchApplicationErrorStatus.APPLICATION_NOT_PENDING));
-		assertThat(applicationStatus(applicationId)).isEqualTo("PAYMENT_PENDING");
+		assertThat(applicationStatus(applicationId)).isEqualTo("CONFIRMED");
 	}
 
 	@Test

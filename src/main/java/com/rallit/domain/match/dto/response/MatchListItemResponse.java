@@ -17,7 +17,7 @@ public record MatchListItemResponse(Long matchId, MatchStatus matchStatus, List<
 		Integer participationFee,
 		@Schema(description = "모집 NTRP 하한. 미설정이면 null", types = {"number", "null"}) BigDecimal minNtrp,
 		@Schema(description = "모집 NTRP 상한. 미설정이면 null", types = {"number", "null"}) BigDecimal maxNtrp,
-		@Schema(description = "호스트와 결제 대기·참가 확정 인원을 합한 수") long currentParticipantCount,
+		@Schema(description = "호스트와 참가 확정 인원을 합한 수") long currentParticipantCount,
 		@Schema(description = "호스트 1명과 남녀 모집 정원을 합한 수") int capacity,
 		@Schema(description = "운영자가 코트 예약 증빙을 승인했으면 true. 증빙 미제출·검수 대기·반려는 false")
 		boolean evidenceVerified) {
