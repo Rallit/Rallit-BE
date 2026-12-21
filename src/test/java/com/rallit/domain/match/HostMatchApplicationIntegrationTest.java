@@ -2,6 +2,7 @@ package com.rallit.domain.match;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -213,7 +214,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.applicationId").value(applicationId))
 				.andExpect(jsonPath("$.result.status").value("CONFIRMED"))
-				.andExpect(jsonPath("$.result.paymentDueAt").value(org.hamcrest.Matchers.nullValue()))
+				.andExpect(jsonPath("$.result.paymentDueAt").value(nullValue()))
 				.andReturn().getResponse().getContentAsString();
 
 		Map<String, Object> row = applicationRow(applicationId);
