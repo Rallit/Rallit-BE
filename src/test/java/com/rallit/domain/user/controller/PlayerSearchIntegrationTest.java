@@ -42,12 +42,14 @@ class PlayerSearchIntegrationTest extends IntegrationTestSupport {
 
   @Test
   void listsOnlyOtherActiveMembersWhoAcceptProposals() throws Exception {
-    var viewer = player("3.0", true, "[\"" + MAPO + "\"]", "[]");
+    var viewer = player("3.0", true, "[\"" + MAPO + "\"]", "[\"WEEKEND_MORNING\"]");
     var older = player("2.5", true, "[\"" + MAPO + "\", \"" + SEODAEMUN + "\"]",
         "[\"WEEKEND_MORNING\", \"WEEKDAY_MORNING\"]");
-    var newer = player("4.0+", true, "[]", "[]");
-    player("3.0", false, "[\"" + MAPO + "\"]", "[]");
-    var withdrawn = player("3.0", true, "[\"" + MAPO + "\"]", "[]");
+    var newer = player("4.0+", true, "[]", "[\"WEEKEND_AFTERNOON\"]");
+    player("3.0", false, "[\"" + MAPO + "\"]", "[\"WEEKEND_MORNING\"]");
+    player("3.0", true, "[\"" + MAPO + "\"]", "[]");
+    player("3.0", true, "[\"" + MAPO + "\"]", "[\"WEEKEND_MORNING\"]", "[]");
+    var withdrawn = player("3.0", true, "[\"" + MAPO + "\"]", "[\"WEEKEND_MORNING\"]");
     jdbc.update("update users set status = 'WITHDRAWN' where id = ?", withdrawn.id());
     jdbc.update("update users set profile_image_key = 'profiles/sample.jpg' where id = ?",
         older.id());
@@ -63,7 +65,8 @@ class PlayerSearchIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath("$.result.items[0].ntrp").value("4.0+"))
         .andExpect(jsonPath("$.result.items[0].profileImageUrl").doesNotExist())
         .andExpect(jsonPath("$.result.items[0].activityAreas").isEmpty())
-        .andExpect(jsonPath("$.result.items[0].preferredTimeSlots").isEmpty())
+        .andExpect(jsonPath("$.result.items[0].preferredTimeSlots.length()").value(1))
+        .andExpect(jsonPath("$.result.items[0].preferredTimeSlots[0]").value("WEEKEND_AFTERNOON"))
         .andExpect(jsonPath("$.result.items[1].userId").value(older.id()))
         .andExpect(jsonPath("$.result.items[1].ntrp").value("2.5"))
         .andExpect(jsonPath("$.result.items[1].experienceYears").isNumber())
@@ -131,10 +134,10 @@ class PlayerSearchIntegrationTest extends IntegrationTestSupport {
 
   @Test
   void returnsPlayersPageByPage() throws Exception {
-    var viewer = player("3.0", true, "[]", "[]");
-    var first = player("3.0", true, "[]", "[]");
-    var second = player("3.0", true, "[]", "[]");
-    var third = player("3.0", true, "[]", "[]");
+    var viewer = player("3.0", true, "[]", "[\"WEEKEND_MORNING\"]");
+    var first = player("3.0", true, "[]", "[\"WEEKEND_MORNING\"]");
+    var second = player("3.0", true, "[]", "[\"WEEKEND_MORNING\"]");
+    var third = player("3.0", true, "[]", "[\"WEEKEND_MORNING\"]");
 
     search(viewer, "?size=2")
         .andExpect(jsonPath("$.result.page").value(0))
@@ -213,7 +216,8 @@ class PlayerSearchIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath("$.result.activityAreas[0].name").value("서대문구"))
         .andExpect(jsonPath("$.result.activityAreas[1].name").value("마포구"))
         .andExpect(jsonPath("$.result.preferredTimeSlots[0]").value("WEEKEND_MORNING"))
-        .andExpect(jsonPath("$.result.proposalEnabled").value(true))
+        .andExpect(jsonPath("$.result.proposalAvailable").value(true))
+        .andExpect(jsonPath("$.result.proposalEnabled").doesNotExist())
         .andExpect(jsonPath("$.result.email").doesNotExist())
         .andExpect(jsonPath("$.result.tennisStartedOn").doesNotExist())
         .andExpect(jsonPath("$.result.sameGenderOnly").doesNotExist())
@@ -221,12 +225,34 @@ class PlayerSearchIntegrationTest extends IntegrationTestSupport {
 
     profile(target, viewer.id())
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.result.proposalEnabled").value(false))
+        .andExpect(jsonPath("$.result.proposalAvailable").value(false))
         .andExpect(jsonPath("$.result.profileImageUrl").doesNotExist())
         .andExpect(jsonPath("$.result.activityAreas").isEmpty());
     profile(viewer, viewer.id())
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.result.userId").value(viewer.id()));
+  }
+
+  @Test
+  void marksProposalUnavailableUntilTimeSlotsAndMatchTypesAreFilled() throws Exception {
+    var viewer = player("3.0", false, "[]", "[]");
+    var noTimeSlots = player("3.0", true, "[\"" + MAPO + "\"]", "[]");
+    var noMatchTypes = player("3.0", true, "[]", "[\"WEEKEND_MORNING\"]", "[]");
+    var ready = player("3.0", true, "[]", "[\"WEEKEND_MORNING\"]");
+
+    profile(viewer, noTimeSlots.id())
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result.proposalAvailable").value(false))
+        .andExpect(jsonPath("$.result.preferredMatchTypes[0]").value("DOUBLES"))
+        .andExpect(jsonPath("$.result.preferredTimeSlots").isEmpty());
+    profile(viewer, noMatchTypes.id())
+        .andExpect(jsonPath("$.result.proposalAvailable").value(false))
+        .andExpect(jsonPath("$.result.preferredMatchTypes").isEmpty());
+    profile(viewer, ready.id())
+        .andExpect(jsonPath("$.result.proposalAvailable").value(true));
+    search(viewer, "")
+        .andExpect(jsonPath("$.result.totalElements").value(1))
+        .andExpect(jsonPath("$.result.items[0].userId").value(ready.id()));
   }
 
   @Test
@@ -263,6 +289,11 @@ class PlayerSearchIntegrationTest extends IntegrationTestSupport {
 
   private Member player(String ntrp, boolean proposalEnabled, String areaCodes, String timeSlots)
       throws Exception {
+    return player(ntrp, proposalEnabled, areaCodes, timeSlots, "[\"DOUBLES\"]");
+  }
+
+  private Member player(String ntrp, boolean proposalEnabled, String areaCodes, String timeSlots,
+      String matchTypes) throws Exception {
     var member = login();
     mvc.perform(post("/api/v1/users/me/onboarding").header("Authorization", member.bearer())
             .contentType("application/json").content("""
@@ -278,12 +309,12 @@ class PlayerSearchIntegrationTest extends IntegrationTestSupport {
     mvc.perform(put("/api/v1/users/me/preferences").header("Authorization", member.bearer())
             .contentType("application/json").content("""
                 {
-                  "preferredMatchTypes": ["DOUBLES"],
+                  "preferredMatchTypes": %s,
                   "activityAreaCodes": %s,
                   "preferredTimeSlots": %s,
                   "proposalEnabled": %s
                 }
-                """.formatted(areaCodes, timeSlots, proposalEnabled)))
+                """.formatted(matchTypes, areaCodes, timeSlots, proposalEnabled)))
         .andExpect(status().isOk());
     return member;
   }

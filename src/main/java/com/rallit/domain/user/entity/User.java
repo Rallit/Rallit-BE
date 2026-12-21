@@ -177,6 +177,12 @@ public class User extends BaseEntity {
 		proposalEnabled = enabled;
 	}
 
+	// Keep aligned with UserRepository.PROPOSAL_CANDIDATE_FILTER.
+	public boolean canReceiveProposals() {
+		return status == UserStatus.ACTIVE && proposalEnabled
+				&& !preferredTimeSlots.isEmpty() && !preferredMatchTypes.isEmpty();
+	}
+
 	private void requireActive() {
 		if (status != UserStatus.ACTIVE) {
 			throw new IllegalStateException("User has not completed onboarding");
