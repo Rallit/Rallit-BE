@@ -17,7 +17,6 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 public interface UserRepository extends JpaRepository<User, Long> {
-  // Keep the candidate predicates aligned with User.canReceiveProposals.
   String PROPOSAL_CANDIDATE_FILTER = """
       where u.status = :status and u.proposalEnabled = true and u.id <> :viewerId
       and u.preferredTimeSlots is not empty and u.preferredMatchTypes is not empty

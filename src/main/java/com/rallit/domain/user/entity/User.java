@@ -177,7 +177,6 @@ public class User extends BaseEntity {
 		proposalEnabled = enabled;
 	}
 
-	// Keep aligned with UserRepository.PROPOSAL_CANDIDATE_FILTER.
 	public boolean canReceiveProposals() {
 		return status == UserStatus.ACTIVE && proposalEnabled
 				&& !preferredTimeSlots.isEmpty() && !preferredMatchTypes.isEmpty();

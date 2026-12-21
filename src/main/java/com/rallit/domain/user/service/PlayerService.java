@@ -53,7 +53,6 @@ public class PlayerService {
         anyTimeSlot,
         anyTimeSlot ? EnumSet.allOf(PreferredTimeSlot.class) : EnumSet.copyOf(timeSlots),
         PageRequest.of(page, size));
-    // Loads the page's areas and time slots in one query instead of two per player.
     users.findAllWithAreasAndTimeSlotsByIdIn(players.map(User::getId).getContent());
     YearMonth currentMonth = currentMonth();
     return PageResponse.from(players.map(player -> PlayerResponse.from(player, currentMonth)));
