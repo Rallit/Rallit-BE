@@ -1,6 +1,6 @@
 package com.rallit.domain.court.repository;
 
- import org.hibernate.exception.ConstraintViolationException;
+import org.hibernate.exception.ConstraintViolationException;
 
 public final class CourtConstraintViolations {
 
