@@ -162,6 +162,9 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath("$.components.schemas.CourtInfo.properties.facilities").doesNotExist())
         .andExpect(jsonPath("$.components.schemas.CourtInfo.properties.kakaoPlaceId.type[*]",
             containsInAnyOrder("string", "null")))
+        .andExpect(jsonPath("$.components.schemas.MatchDetailResponse.properties.sameGenderOnly.type").value("boolean"))
+        .andExpect(jsonPath("$.components.schemas.MatchDetailResponse.properties.hostGender.enum",
+            containsInAnyOrder("MALE", "FEMALE")))
         .andExpect(jsonPath("$.components.schemas.MatchDetailResponse.properties.applicationBlockReason.type[*]",
             containsInAnyOrder("string", "null")))
         .andExpect(jsonPath(list + ".responses['400'].content['application/json']"

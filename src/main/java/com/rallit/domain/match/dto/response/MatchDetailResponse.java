@@ -11,6 +11,7 @@ import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.user.dto.ProfileImageResponse;
 import com.rallit.domain.user.enums.AgeGroup;
+import com.rallit.domain.user.enums.Gender;
 import com.rallit.global.apiPayload.code.BaseErrorCode;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -18,7 +19,10 @@ public record MatchDetailResponse(Long matchId, MatchStatus matchStatus, List<Ma
 		Instant startsAt, Instant endsAt, Integer participationFee,
 		@Schema(description = "모집 NTRP 하한. 미설정이면 null", types = {"number", "null"}) BigDecimal minNtrp,
 		@Schema(description = "모집 NTRP 상한. 미설정이면 null", types = {"number", "null"}) BigDecimal maxNtrp,
-		long currentParticipantCount, int capacity, Instant recruitmentDeadline,
+		long currentParticipantCount, int capacity,
+		@Schema(description = "호스트와 같은 성별만 모집하는지 여부") boolean sameGenderOnly,
+		@Schema(description = "호스트 성별. `sameGenderOnly`가 true이면 모집하는 성별과 같습니다.") Gender hostGender,
+		Instant recruitmentDeadline,
 		@Schema(description = "모집 마감과 최종 마감(경기 시작 1시간 전)이 모두 지나지 않았는지 여부") boolean recruitmentOpen,
 		@Schema(description = "조회 시점에 현재 로그인 회원이 신청 가능한지 여부") boolean canApply,
 		@Schema(description = "신청 가능하면 null. 신청 불가 사유는 MATCH_RECRUITMENT_CLOSED, HOST_NOT_ALLOWED, "
@@ -35,6 +39,7 @@ public record MatchDetailResponse(Long matchId, MatchStatus matchStatus, List<Ma
 		var host = match.getHost();
 		return new MatchDetailResponse(card.matchId(), card.matchStatus(), card.matchTypes(), card.startsAt(), card.endsAt(),
 				card.participationFee(), card.minNtrp(), card.maxNtrp(), card.currentParticipantCount(), card.capacity(),
+				card.sameGenderOnly(), card.hostGender(),
 				match.getRecruitmentDeadline(), recruitmentOpen,
 				blockReason == null, blockReason == null ? null : blockReason.getReason().getCode(),
 				match.getMaleRecruitCount(), match.getFemaleRecruitCount(),

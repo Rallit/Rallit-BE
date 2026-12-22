@@ -140,19 +140,26 @@ class MatchListIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void showsWhetherOnlyTheHostGenderIsRecruited() throws Exception {
+	void showsWhetherOnlyTheHostGenderIsRecruitedInListAndDetail() throws Exception {
 		var court = court(MAPO);
-		open(match(court, date, "10:00").sameGenderOnly(true));
+		long byMan = open(match(court, date, "10:00").sameGenderOnly(true));
 		host = member(Gender.FEMALE);
-		open(match(court, date, "11:00"));
+		long byWoman = open(match(court, date, "11:00"));
+		String auth = bearer(member(Gender.FEMALE));
 
-		list(bearer(member(Gender.FEMALE)), "sort", "EARLIEST")
+		list(auth, "sort", "EARLIEST")
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(2))
 				.andExpect(jsonPath("$.result.items[0].sameGenderOnly").value(true))
 				.andExpect(jsonPath("$.result.items[0].hostGender").value("MALE"))
 				.andExpect(jsonPath("$.result.items[1].sameGenderOnly").value(false))
 				.andExpect(jsonPath("$.result.items[1].hostGender").value("FEMALE"));
+		detail(auth, byMan)
+				.andExpect(jsonPath("$.result.sameGenderOnly").value(true))
+				.andExpect(jsonPath("$.result.hostGender").value("MALE"));
+		detail(auth, byWoman)
+				.andExpect(jsonPath("$.result.sameGenderOnly").value(false))
+				.andExpect(jsonPath("$.result.hostGender").value("FEMALE"));
 	}
 
 	@Test
@@ -346,6 +353,11 @@ class MatchListIntegrationTest extends IntegrationTestSupport {
 		} finally {
 			statistics.setStatisticsEnabled(false);
 		}
+	}
+
+	private ResultActions detail(String auth, long matchId) throws Exception {
+		return mvc.perform(get("/api/v1/matches/{matchId}", matchId).header("Authorization", auth))
+				.andExpect(status().isOk());
 	}
 
 	private ResultActions list(String auth, String... params) throws Exception {

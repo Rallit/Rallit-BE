@@ -61,6 +61,8 @@ final class MatchDiscoveryExamples {
 			    "maxNtrp": 3.5,
 			    "currentParticipantCount": 1,
 			    "capacity": 2,
+			    "sameGenderOnly": true,
+			    "hostGender": "FEMALE",
 			    "recruitmentDeadline": "2026-11-15T04:00:00Z",
 			    "recruitmentOpen": true,
 			    "canApply": true,
