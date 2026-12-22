@@ -162,9 +162,14 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 	@Query("select m from Match m where m.id = :id")
 	Optional<Match> findByIdForUpdate(@Param("id") Long id);
 
-	@Lock(LockModeType.PESSIMISTIC_WRITE)
-	@Query("select m from Match m where m.courtSlot.id = :courtSlotId")
-	Optional<Match> findByCourtSlotIdForUpdate(@Param("courtSlotId") Long courtSlotId);
+	@Query("""
+			select count(m) > 0 from Match m
+			join m.courtSlot s
+			where m.host.id = :hostId and s.court.id = :courtId and s.courtNumber = :courtNumber
+			and s.startsAt < :endsAt and s.endsAt > :startsAt and m.status <> :excludedStatus
+			""")
+	boolean existsOverlappingHostedMatch(Long hostId, Long courtId, String courtNumber, Instant startsAt,
+			Instant endsAt, MatchStatus excludedStatus);
 
 	@Query("""
 			select m from Match m

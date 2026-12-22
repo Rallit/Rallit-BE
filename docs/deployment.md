@@ -191,7 +191,7 @@ flock -w 600 .deploy.lock bash deploy.sh <이미지>:<이전 태그>
 
 ## 5. S3 이미지 저장소
 
-프로필 사진, 코트 대표 사진, 코트 예약 증빙 사진은 S3에 저장합니다. 브라우저는 Presigned POST 폼으로 업로드하고 만료형 Presigned GET URL로 조회합니다. 실제 버킷 이름, 계정 ID, 액세스 키, 서명된 URL은 문서·이슈·PR에 남기지 않습니다.
+프로필 사진, 코트 대표 사진은 S3에 저장합니다. 브라우저는 Presigned POST 폼으로 업로드하고 만료형 Presigned GET URL로 조회합니다. 실제 버킷 이름, 계정 ID, 액세스 키, 서명된 URL은 문서·이슈·PR에 남기지 않습니다.
 
 ### 사전 준비
 

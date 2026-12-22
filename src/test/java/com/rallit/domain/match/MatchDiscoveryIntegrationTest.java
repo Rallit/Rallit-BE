@@ -285,7 +285,7 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 						.param("applicableOnly", "true"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(3))
-				.andExpect(jsonPath("$.result.items[0].evidenceVerified").doesNotExist());
+				.andExpect(jsonPath("$.result.items[*].evidenceVerified", hasSize(0)));
 		mvc.perform(get("/api/v1/matches/{matchId}", matches.singlesId()).header("Authorization", bearer))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.canApply").value(true))

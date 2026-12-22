@@ -18,6 +18,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -112,7 +116,8 @@ class MatchCreationIntegrationTest extends IntegrationTestSupport {
 		assertThat(created.getHeader("Location")).isEqualTo("/api/v1/matches/" + matchId);
 
 		assertThat(jdbc.queryForMap("""
-				SELECT s.court_number, s.registrant_user_id, m.status, m.host_user_id, m.participation_fee, m.male_recruit_count, m.female_recruit_count
+				SELECT s.court_number, s.registrant_user_id, m.status, m.host_user_id, m.participation_fee,
+				    m.male_recruit_count, m.female_recruit_count
 				FROM match m JOIN court_slot s ON s.id = m.court_slot_id WHERE m.id = ?
 				""", matchId)).containsEntry("court_number", "3")
 				.containsEntry("registrant_user_id", host.id()).containsEntry("status", "RECRUITING")
@@ -216,6 +221,60 @@ class MatchCreationIntegrationTest extends IntegrationTestSupport {
 
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM court_slot WHERE court_id = ?", Long.class, courtId))
 				.isEqualTo(2L);
+	}
+
+	@Test
+	void blocksTheSameHostFromOpeningOverlappingMatchesOnTheSameCourtNumber() throws Exception {
+		Member host = member(Gender.MALE);
+		long courtId = court();
+		long first = matchId(create(host, body(courtId, "14:00", "16:00", recruitment -> { })));
+
+		var duplicated = body(courtId, "14:00", "16:00", recruitment -> { });
+		reservation(duplicated).put("courtNumber", " 3 ");
+		create(host, duplicated).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MATCH_DUPLICATED"));
+		create(host, body(courtId, "15:00", "17:00", recruitment -> { }))
+				.andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MATCH_DUPLICATED"));
+		create(host, body(courtId, "16:00", "18:00", recruitment -> { })).andExpect(status().isCreated());
+		var otherNumber = body(courtId, "14:00", "16:00", recruitment -> { });
+		reservation(otherNumber).put("courtNumber", "4");
+		create(host, otherNumber).andExpect(status().isCreated());
+		jdbc.update("UPDATE match SET status = 'CANCELED' WHERE id = ?", first);
+		create(host, body(courtId, "14:00", "16:00", recruitment -> { })).andExpect(status().isCreated());
+
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM court_slot WHERE court_id = ?", Long.class, courtId))
+				.isEqualTo(4L);
+	}
+
+	@Test
+	void acceptsOnlyOneOfConcurrentDuplicateRequestsFromTheSameHost() throws Exception {
+		Member host = member(Gender.MALE);
+		long courtId = court();
+		int rounds = 5;
+		var executor = Executors.newFixedThreadPool(2);
+		try {
+			for (int hour = 6; hour < 6 + rounds; hour++) {
+				var start = "%02d:00".formatted(hour);
+				var end = "%02d:00".formatted(hour + 1);
+				var barrier = new CyclicBarrier(2);
+				var calls = new ArrayList<Callable<Integer>>();
+				for (int request = 0; request < 2; request++) {
+					calls.add(() -> {
+						barrier.await();
+						return create(host, body(courtId, start, end, recruitment -> { }))
+								.andReturn().getResponse().getStatus();
+					});
+				}
+				var statuses = new ArrayList<Integer>();
+				for (var result : executor.invokeAll(calls, 30, TimeUnit.SECONDS)) {
+					statuses.add(result.get());
+				}
+				assertThat(statuses).as("reservation %s-%s", start, end).containsExactlyInAnyOrder(201, 409);
+			}
+		} finally {
+			executor.shutdownNow();
+		}
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM court_slot WHERE court_id = ?", Long.class, courtId))
+				.isEqualTo((long) rounds);
 	}
 
 	@Test

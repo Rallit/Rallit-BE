@@ -11,6 +11,7 @@ import com.rallit.domain.court.repository.CourtSlotRepository;
 import com.rallit.domain.match.dto.request.MatchCreateRequest;
 import com.rallit.domain.match.dto.response.MatchCreateResponse;
 import com.rallit.domain.match.entity.Match;
+import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.exception.MatchErrorStatus;
 import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.user.repository.UserRepository;
@@ -32,7 +33,7 @@ public class MatchCreationService {
 
 	@Transactional
 	public MatchCreateResponse create(Long userId, MatchCreateRequest request) {
-		var host = users.findById(userId).orElseThrow(() -> new GeneralException(ErrorStatus._UNAUTHORIZED));
+		var host = users.findByIdForUpdate(userId).orElseThrow(() -> new GeneralException(ErrorStatus._UNAUTHORIZED));
 		if (!host.isOnboardingCompleted()) {
 			throw new GeneralException(MatchErrorStatus.MATCH_CREATE_ONBOARDING_REQUIRED);
 		}
@@ -41,11 +42,16 @@ public class MatchCreationService {
 		MatchCreationRules.validateRecruitment(request.recruitment(), host.getGender());
 		var court = courts.findById(reservation.courtId())
 				.orElseThrow(() -> new GeneralException(CourtErrorStatus.COURT_NOT_FOUND));
+		var courtNumber = reservation.courtNumber().strip();
+		if (matches.existsOverlappingHostedMatch(userId, court.getId(), courtNumber, schedule.startsAt(),
+				schedule.endsAt(), MatchStatus.CANCELED)) {
+			throw new GeneralException(MatchErrorStatus.MATCH_DUPLICATED);
+		}
 		var recruitment = request.recruitment();
 		var slot = courtSlots.save(CourtSlot.builder()
 				.court(court)
 				.registrant(host)
-				.courtNumber(reservation.courtNumber().strip())
+				.courtNumber(courtNumber)
 				.startsAt(schedule.startsAt())
 				.endsAt(schedule.endsAt())
 				.build());
