@@ -9,6 +9,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.rallit.domain.match.dto.request.MatchListFilter;
@@ -21,6 +22,8 @@ import com.rallit.domain.match.exception.MatchErrorStatus;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
 import com.rallit.domain.match.repository.MatchApplicationRepository.MatchApplicationCount;
 import com.rallit.domain.match.repository.MatchRepository;
+import com.rallit.domain.region.repository.AreaRepository;
+import com.rallit.domain.user.entity.Ntrp;
 import com.rallit.domain.user.repository.UserRepository;
 import com.rallit.global.apiPayload.PageResponse;
 import com.rallit.global.apiPayload.code.status.ErrorStatus;
@@ -40,17 +43,23 @@ public class MatchDiscoveryService {
 	private final MatchApplicationRepository applications;
 	private final MatchApplicationEligibility eligibility;
 	private final UserRepository users;
+	private final AreaRepository areas;
 	private final Clock clock;
 
 	public PageResponse<MatchListItemResponse> list(Long userId, MatchListFilter filter, int page, int size) {
 		requireValidTime(filter);
+		requireValidNtrp(filter);
+		requireSupportedAreas(filter.areaCodes());
 		var viewer = users.findById(userId).orElseThrow(() -> new GeneralException(ErrorStatus._UNAUTHORIZED));
 		var result = matches.findRecruitingMatches(MatchStatus.RECRUITING, now(),
 				filter.matchTypes().isEmpty(), filter.matchTypes(), filter.dates().isEmpty(), filter.dates(),
 				Objects.requireNonNullElse(filter.startTimeFrom(), LocalTime.MIDNIGHT),
 				filter.endMinuteOfDay() == null, Objects.requireNonNullElse(filter.endMinuteOfDay(), 0),
-				filter.applicableOnly(), userId, viewer.getGender(), MatchApplicationStatus.REAPPLY_BLOCKING,
-				PageRequest.of(page, size));
+				filter.areaCodes().isEmpty(), filter.areaCodes(),
+				Objects.requireNonNullElse(filter.minNtrp(), Ntrp.LOWEST),
+				Objects.requireNonNullElse(filter.maxNtrp(), Ntrp.HIGHEST),
+				filter.sameGenderOnly(), filter.applicableOnly(), userId, viewer.getGender(),
+				MatchApplicationStatus.REAPPLY_BLOCKING, PageRequest.of(page, size));
 		MatchPageRange.requireInRange(result);
 		var counts = occupiedSeats(result.stream().map(Match::getId).toList());
 		return PageResponse.from(result.map(match -> MatchListItemResponse.from(match,
@@ -76,6 +85,21 @@ public class MatchDiscoveryService {
 		if (filter.startTimeFrom() != null && filter.endMinuteOfDay() != null
 				&& filter.startTimeFrom().get(ChronoField.MINUTE_OF_DAY) >= filter.endMinuteOfDay()) {
 			throw new GeneralException(MatchErrorStatus.MATCH_INVALID_TIME_RANGE);
+		}
+	}
+
+	private void requireValidNtrp(MatchListFilter filter) {
+		var min = filter.minNtrp();
+		var max = filter.maxNtrp();
+		if ((min != null && !Ntrp.isSupported(min)) || (max != null && !Ntrp.isSupported(max))
+				|| (min != null && max != null && min.compareTo(max) > 0)) {
+			throw new GeneralException(MatchErrorStatus.MATCH_INVALID_SEARCH_NTRP);
+		}
+	}
+
+	private void requireSupportedAreas(Set<String> areaCodes) {
+		if (!areaCodes.isEmpty() && areas.findAllByCodeIn(areaCodes).size() != areaCodes.size()) {
+			throw new GeneralException(MatchErrorStatus.MATCH_INVALID_SEARCH_AREA);
 		}
 	}
 

@@ -20,6 +20,7 @@ import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.enums.MatchType;
+import com.rallit.domain.user.entity.Ntrp;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.AgeGroup;
 import com.rallit.domain.user.enums.Gender;
@@ -239,7 +240,8 @@ class MatchRepositoryTest extends IntegrationTestSupport {
 
 	private List<Long> recruitingMatchIds(Instant now) {
 		return matchRepository.findRecruitingMatches(MatchStatus.RECRUITING, now, true, Set.of(), true, Set.of(),
-				LocalTime.MIDNIGHT, true, 0, false, host.getId(), host.getGender(), Set.of(), PageRequest.of(0, 100))
+				LocalTime.MIDNIGHT, true, 0, true, Set.of(), Ntrp.LOWEST, Ntrp.HIGHEST, false, false, host.getId(),
+				host.getGender(), Set.of(), PageRequest.of(0, 100))
 				.map(Match::getId).getContent();
 	}
 }

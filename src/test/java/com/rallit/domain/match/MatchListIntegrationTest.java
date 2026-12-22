@@ -12,11 +12,13 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import com.jayway.jsonpath.JsonPath;
 import com.rallit.domain.auth.model.LoginTarget;
@@ -33,6 +35,8 @@ import jakarta.persistence.EntityManager;
 import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -48,6 +52,7 @@ class MatchListIntegrationTest extends IntegrationTestSupport {
 	private static final String MAPO = "11440";
 	private static final String JUNG = "11140";
 	private static final String SEODAEMUN = "11410";
+	private static final String YONGSAN = "11170";
 	private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
 	@Autowired private MockMvc mvc;
@@ -138,6 +143,96 @@ class MatchListIntegrationTest extends IntegrationTestSupport {
 		assertBadRequest(list(auth, "startTimeFrom", "14:00"), "MATCH_DATE_REQUIRED_FOR_TIME_FILTER");
 		assertBadRequest(list(auth, "dates", date.toString(), "startTimeFrom", "14:00", "startTimeTo", "14:00"),
 				"MATCH_INVALID_TIME_RANGE");
+	}
+
+	@Test
+	void filtersByUpToThreeCourtAreas() throws Exception {
+		long mapo = open(match(court(MAPO), date, "10:00"));
+		long jung = open(match(court(JUNG), date, "11:00"));
+		open(match(court(SEODAEMUN), date, "12:00"));
+		open(match(court(null), date, "13:00"));
+		String auth = bearer(member(Gender.FEMALE));
+
+		assertIds(list(auth, "areaCodes", JUNG), jung);
+		assertIds(list(auth, "areaCodes", MAPO, "areaCodes", JUNG), mapo, jung);
+		list(auth, "areaCodes", String.join(",", MAPO, JUNG, SEODAEMUN))
+				.andExpect(jsonPath("$.result.totalElements").value(3));
+		assertBadRequest(list(auth, "areaCodes", String.join(",", MAPO, JUNG, SEODAEMUN, YONGSAN)), "COMMON400");
+		assertBadRequest(list(auth, "areaCodes", MAPO + ","), "COMMON400");
+		assertBadRequest(list(auth, "areaCodes", MAPO + ",99999"), "MATCH_INVALID_SEARCH_AREA");
+	}
+
+	@Test
+	void filtersByOverlappingNtrpRangeIncludingBoundariesAndOpenBounds() throws Exception {
+		var court = court(MAPO);
+		long low = open(ntrp(match(court, date, "10:00"), "1.0", "2.0"));
+		long middle = open(ntrp(match(court, date, "11:00"), "2.5", "3.0"));
+		long high = open(ntrp(match(court, date, "12:00"), "3.5", "4.0"));
+		long upTo = open(ntrp(match(court, date, "13:00"), null, "2.0"));
+		long from = open(ntrp(match(court, date, "14:00"), "3.5", null));
+		long open = open(ntrp(match(court, date, "15:00"), null, null));
+		String auth = bearer(member(Gender.FEMALE));
+
+		assertIds(list(auth, "minNtrp", "2.0", "maxNtrp", "2.5"), low, middle, upTo, open);
+		assertIds(list(auth, "minNtrp", "3.0", "maxNtrp", "3.0"), middle, open);
+		assertIds(list(auth, "minNtrp", "3.0"), middle, high, from, open);
+		assertIds(list(auth, "maxNtrp", "2.0"), low, upTo, open);
+		assertIds(list(auth, "minNtrp", "4.0", "maxNtrp", "4.0"), high, from, open);
+	}
+
+	@ParameterizedTest
+	@CsvSource({"3.0, 2.5", "0.5, 3.0", "2.0, 4.5", "2.2, 3.0", ", 4.5", "0.5,"})
+	void rejectsUnsupportedOrReversedNtrpRanges(String min, String max) throws Exception {
+		assertBadRequest(list(bearer(member(Gender.FEMALE)), "minNtrp", min == null ? "" : min,
+				"maxNtrp", max == null ? "" : max), "MATCH_INVALID_SEARCH_NTRP");
+	}
+
+	@Test
+	void sameGenderOnlyShowsMatchesOpenedBySameGenderHostsForTheirGender() throws Exception {
+		var court = court(MAPO);
+		long byMan = open(match(court, date, "10:00").sameGenderOnly(true));
+		open(match(court, date, "11:00"));
+		host = member(Gender.FEMALE);
+		long byWoman = open(match(court, date, "12:00").sameGenderOnly(true));
+
+		String woman = bearer(member(Gender.FEMALE));
+		assertIds(list(woman, "sameGenderOnly", "true"), byWoman);
+		assertIds(list(woman, "sameGenderOnly", "true", "applicableOnly", "true"), byWoman);
+		assertIds(list(bearer(member(Gender.MALE)), "sameGenderOnly", "true"), byMan);
+		list(woman).andExpect(jsonPath("$.result.totalElements").value(3));
+	}
+
+	@Test
+	void combinesEveryFilterAndCountsOnlyMatchingItems() throws Exception {
+		var mapo = court(MAPO);
+		var viewer = member(Gender.MALE);
+		long expected = open(ntrp(match(mapo, date, "14:00").sameGenderOnly(true), "2.0", "3.0"));
+		long applied = open(ntrp(match(mapo, date, "15:00").sameGenderOnly(true), "2.0", "3.0"));
+		open(ntrp(match(court(JUNG), date, "14:00").sameGenderOnly(true), "2.0", "3.0"));
+		open(ntrp(match(mapo, date, "14:00").sameGenderOnly(true), "3.5", "4.0"));
+		open(ntrp(match(mapo, date, "14:00"), "2.0", "3.0"));
+		open(ntrp(match(mapo, date, "13:00").sameGenderOnly(true), "2.0", "3.0"));
+		open(ntrp(match(mapo, date.plusDays(1), "14:00").sameGenderOnly(true), "2.0", "3.0"));
+		open(ntrp(match(mapo, date, "14:00").sameGenderOnly(true).matchTypes(Set.of(MatchType.RALLY)), "2.0", "3.0"));
+		entityManager.persist(EntityFixtures.matchApplication(entityManager.find(Match.class, applied), viewer));
+		String auth = bearer(viewer);
+		String[] filters = {"dates", date.toString(), "startTimeFrom", "14:00", "startTimeTo", "24:00",
+				"matchTypes", "SINGLES", "areaCodes", MAPO, "minNtrp", "2.5", "maxNtrp", "2.5", "sameGenderOnly", "true"};
+
+		assertIds(list(auth, filters), expected, applied);
+		assertIds(list(auth, with(filters, "applicableOnly", "true")), expected);
+		list(auth, with(filters, "size", "1"))
+				.andExpect(jsonPath("$.result.totalElements").value(2))
+				.andExpect(jsonPath("$.result.hasNext").value(true));
+		assertBadRequest(list(auth, with(filters, "size", "1", "page", "2")), "MATCH_PAGE_OUT_OF_RANGE");
+	}
+
+	private static String[] with(String[] params, String... more) {
+		return Stream.concat(Arrays.stream(params), Arrays.stream(more)).toArray(String[]::new);
+	}
+
+	private static Match.MatchBuilder ntrp(Match.MatchBuilder match, String min, String max) {
+		return match.minNtrp(min == null ? null : new BigDecimal(min)).maxNtrp(max == null ? null : new BigDecimal(max));
 	}
 
 	private static void assertIds(ResultActions result, Long... matchIds) throws Exception {

@@ -23,6 +23,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.time.LocalTime;
 import java.util.List;
 import org.springframework.http.MediaType;
@@ -54,12 +55,14 @@ public interface MatchDiscoverySwagger {
 									@ExampleObject(name = "검색 결과 없음", value = MatchDiscoveryExamples.EMPTY_LIST)
 							})),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
-					description = "요청 형식, 날짜와 시간 조건의 조합 또는 페이지가 유효하지 않습니다.",
+					description = "요청 형식, 날짜와 시간 조건의 조합, 자치구, NTRP 범위 또는 페이지가 유효하지 않습니다.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ApiResponse.class), examples = {
 									@ExampleObject(name = "잘못된 입력", value = MatchDiscoveryExamples.BAD_REQUEST),
 									@ExampleObject(name = "시간 필터에 날짜 필요", value = MatchDiscoveryExamples.DATE_REQUIRED),
 									@ExampleObject(name = "잘못된 시간 범위", value = MatchDiscoveryExamples.INVALID_TIME_RANGE),
+									@ExampleObject(name = "잘못된 자치구", value = MatchDiscoveryExamples.INVALID_SEARCH_AREA),
+									@ExampleObject(name = "잘못된 NTRP 범위", value = MatchDiscoveryExamples.INVALID_SEARCH_NTRP),
 									@ExampleObject(name = "페이지 범위 초과", value = MatchDiscoveryExamples.PAGE_OUT_OF_RANGE)
 							}))
 	})
@@ -83,6 +86,19 @@ public interface MatchDiscoverySwagger {
 			@Parameter(description = "경기 방식 중 하나 이상이 일치하면 포함합니다. "
 					+ "`matchTypes=SINGLES&matchTypes=RALLY` 또는 `matchTypes=SINGLES,RALLY`로 전달할 수 있습니다.")
 			List<@NotNull MatchType> matchTypes,
+			@Parameter(description = "코트가 속한 자치구 코드. 최대 3개. 하나 이상 일치하면 포함합니다. "
+					+ "`areaCodes=11440&areaCodes=11410` 또는 `areaCodes=11440,11410`으로 전달할 수 있습니다.",
+					array = @ArraySchema(schema = @Schema(type = "string", example = "11440"), maxItems = 3))
+			@Size(max = 3) List<@NotNull @Pattern(regexp = "[0-9]{5}") String> areaCodes,
+			@Parameter(description = "희망 NTRP 최솟값. 1.0~4.0을 0.5 단위로 보냅니다. `maxNtrp` 없이 보낼 수 있습니다. "
+					+ "모집 범위와 경계를 포함해 겹치면 포함하고, 모집 경계가 없는 쪽은 제한이 없는 것으로 봅니다.",
+					schema = @Schema(type = "number", example = "2.5"))
+			BigDecimal minNtrp,
+			@Parameter(description = "희망 NTRP 최댓값. `minNtrp` 없이 보낼 수 있습니다. `4.0+`는 숫자 4.0으로 보냅니다.",
+					schema = @Schema(type = "number", example = "3.5"))
+			BigDecimal maxNtrp,
+			@Parameter(description = "true이면 나와 같은 성별의 호스트가 동성만 모집으로 개설한 매치만 조회합니다.")
+			boolean sameGenderOnly,
 			@Parameter(description = "true이면 본인 개설, 진행 중이거나 거절된 신청, 모집 성별과 확정 인원 기준 정원을 확인해 "
 					+ "내가 신청할 수 있는 매치만 목록과 전체 건수에 포함합니다.")
 			boolean applicableOnly,
