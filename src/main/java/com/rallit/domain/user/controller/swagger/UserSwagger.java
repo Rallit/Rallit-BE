@@ -148,7 +148,7 @@ public interface UserSwagger {
   @Operation(
       summary = "경기 제안 받기 설정",
       description = """
-          - 다른 회원의 경기 제안을 받을지 켜거나 끕니다. 가입 직후 기본값은 `false`입니다.
+          - 다른 회원의 경기 제안을 받을지 켜거나 끕니다. 가입 직후 기본값은 `true`입니다.
           - 선호 경기 조건과 함께 저장할 때는 선호 경기 조건 저장 API의 `proposalEnabled`를 사용할 수 있습니다.
           - 저장된 값은 `result.proposalEnabled`에서 확인합니다.
           """,

@@ -17,7 +17,7 @@ public record UserResponse(
     @Schema(description = "카카오·구글 소셜 로그인에서 받은 온보딩 환영 인사용 소셜 이름. 값이 없으면 null.",
         types = {"string", "null"})
     String socialDisplayName,
-    @Schema(description = "다른 회원의 경기 제안을 받을지 여부. 기본값은 false")
+    @Schema(description = "다른 회원의 경기 제안을 받을지 여부. 기본값은 true")
     boolean proposalEnabled,
     @Schema(description = "저장된 온보딩 프로필. 가입 완료 전에는 null")
     UserProfileResponse profile) {
