@@ -156,4 +156,32 @@ class FlywayMigrationTest extends IntegrationTestSupport {
 					"2:DOUBLES:true", "3:SINGLES:false");
 		}
 	}
+
+	@Test
+	void enablesProposalsForExistingMembersAndByDefault() {
+		try (var postgres = new PostgreSQLContainer(PG.getDockerImageName())) {
+			postgres.start();
+			var dataSource = new DriverManagerDataSource(
+					postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+			Flyway.configure().dataSource(dataSource).target("29").load().migrate();
+			var jdbc = new JdbcTemplate(dataSource);
+			jdbc.update("""
+					INSERT INTO users (role, status, nickname, gender, same_gender_only, proposal_enabled,
+						created_at, updated_at)
+					VALUES ('USER', 'ACTIVE', 'DisabledMember', 'FEMALE', false, false, now(), now()),
+						('USER', 'ACTIVE', 'EnabledMember', 'MALE', false, true, now(), now()),
+						('USER', 'ONBOARDING', 'PendingMember', null, false, false, now(), now())
+					""");
+
+			Flyway.configure().dataSource(dataSource).load().migrate();
+			jdbc.update("""
+					INSERT INTO users (role, status, nickname, gender, same_gender_only, created_at, updated_at)
+					VALUES ('USER', 'ACTIVE', 'NewMember', 'FEMALE', false, now(), now())
+					""");
+
+			assertThat(jdbc.queryForList("SELECT nickname || ':' || proposal_enabled FROM users", String.class))
+					.containsExactlyInAnyOrder("DisabledMember:true", "EnabledMember:true", "PendingMember:true",
+							"NewMember:true");
+		}
+	}
 }
