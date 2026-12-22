@@ -80,7 +80,7 @@ public class User extends BaseEntity {
 	private boolean sameGenderOnly;
 
 	@Column(nullable = false)
-	private boolean proposalEnabled;
+	private boolean proposalEnabled = true;
 
 	private Instant withdrawnAt;
 
