@@ -257,11 +257,11 @@ class ReservationScanIntegrationTest extends IntegrationTestSupport {
 		scan(member(), upload)
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("IMAGE_UPLOAD_NOT_FOUND"));
-		var evidence = new Upload(UUID.fromString(json.readTree(initiate("/api/v1/host/reservation-evidence/uploads", owner)
+		var profileImage = new Upload(UUID.fromString(json.readTree(initiate("/api/v1/users/me/profile-image/uploads", owner)
 				.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString())
 				.path("result").path("uploadId").asString()));
-		stage(evidence);
-		scan(owner, evidence)
+		stage(profileImage);
+		scan(owner, profileImage)
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("IMAGE_UPLOAD_NOT_FOUND"));
 		mvc.perform(post("/api/v1/host/reservation-scans").header("Authorization", owner)

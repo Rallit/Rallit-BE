@@ -33,6 +33,7 @@ public enum MatchErrorStatus implements BaseErrorCode {
 	MATCH_SAME_GENDER_CONFLICT(HttpStatus.BAD_REQUEST,
 			"동성만 모집할 때는 호스트와 같은 성별만 모집할 수 있으며 혼합복식을 선택할 수 없습니다."),
 	MATCH_TYPE_GENDER_CONFLICT(HttpStatus.BAD_REQUEST, "선택한 경기 방식과 호스트를 포함한 성별 구성이 맞지 않습니다."),
+	MATCH_DUPLICATED(HttpStatus.CONFLICT, "같은 코트 번호에 시간이 겹치는 매치를 이미 개설했습니다."),
 	RESERVATION_SCAN_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "예약 내역 자동 입력을 지금 이용할 수 없습니다. 직접 입력해 주세요."),
 	RESERVATION_SCAN_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "예약 내역 분석 요청이 많습니다. 잠시 후 다시 시도하거나 직접 입력해 주세요.");
 

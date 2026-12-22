@@ -191,14 +191,14 @@ flock -w 600 .deploy.lock bash deploy.sh <이미지>:<이전 태그>
 
 ## 5. S3 이미지 저장소
 
-프로필 사진, 코트 대표 사진, 코트 예약 증빙 사진은 S3에 저장합니다. 브라우저는 Presigned POST 폼으로 업로드하고 만료형 Presigned GET URL로 조회합니다. 실제 버킷 이름, 계정 ID, 액세스 키, 서명된 URL은 문서·이슈·PR에 남기지 않습니다.
+프로필 사진, 코트 대표 사진은 S3에 저장합니다. 브라우저는 Presigned POST 폼으로 업로드하고 만료형 Presigned GET URL로 조회합니다. 실제 버킷 이름, 계정 ID, 액세스 키, 서명된 URL은 문서·이슈·PR에 남기지 않습니다.
 
 ### 사전 준비
 
 | 항목 | 내용 |
 | --- | --- |
-| 버킷 | 서울 리전, 퍼블릭 액세스 차단. 최종 사진은 `profile-images/`, `court-thumbnails/`, `reservation-evidence/`에 저장하고 임시 경로 `image-uploads/`에는 수명 주기 규칙을 설정 |
-| IAM 역할 | 이미지 버킷에 `s3:ListBucket`을 부여하고, 네 접두사에 필요한 객체 읽기·쓰기·삭제 권한을 EC2 앱 역할에 부여 |
+| 버킷 | 서울 리전, 퍼블릭 액세스 차단. 최종 사진은 `profile-images/`, `court-thumbnails/`에 저장하고 임시 경로 `image-uploads/`에는 수명 주기 규칙을 설정 |
+| IAM 역할 | 이미지 버킷에 `s3:ListBucket`을 부여하고, 세 접두사에 필요한 객체 읽기·쓰기·삭제 권한을 EC2 앱 역할에 부여 |
 | CORS | 버킷에서 일반·운영자 프론트 Origin과 브라우저의 `POST` 업로드, `GET` 조회를 허용 |
 
 ### 환경변수
