@@ -118,10 +118,9 @@ class RecentPlayerIntegrationTest extends IntegrationTestSupport {
     var viewer = user();
     var accepting = user();
     var declining = user();
-    jdbc.update("""
-        update users set proposal_enabled = true, profile_image_key = 'profiles/sample.jpg'
-        where id = ?
-        """, accepting.getId());
+    jdbc.update("update users set profile_image_key = 'profiles/sample.jpg' where id = ?",
+        accepting.getId());
+    jdbc.update("update users set proposal_enabled = false where id = ?", declining.getId());
     played(1, viewer, accepting, declining);
 
     recent(viewer)
