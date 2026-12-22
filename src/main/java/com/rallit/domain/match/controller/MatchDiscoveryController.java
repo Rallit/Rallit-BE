@@ -13,10 +13,8 @@ import com.rallit.global.apiPayload.PageResponse;
 import com.rallit.global.apiPayload.exception.GeneralException;
 import com.rallit.global.security.authentication.UserDetails;
 import java.math.BigDecimal;
-import java.time.LocalTime;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -39,7 +37,7 @@ public class MatchDiscoveryController implements MatchDiscoverySwagger {
 			@AuthenticationPrincipal UserDetails principal,
 			@RequestParam(defaultValue = "RECOMMENDED") MatchSort sort,
 			@RequestParam(required = false) List<String> dates,
-			@RequestParam(required = false) @DateTimeFormat(pattern = "HH:mm") LocalTime startTimeFrom,
+			@RequestParam(required = false) String startTimeFrom,
 			@RequestParam(required = false) String startTimeTo,
 			@RequestParam(required = false) List<MatchType> matchTypes,
 			@RequestParam(required = false) List<String> areaCodes,

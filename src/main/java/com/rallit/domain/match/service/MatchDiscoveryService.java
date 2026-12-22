@@ -2,7 +2,6 @@ package com.rallit.domain.match.service;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalTime;
 import java.time.YearMonth;
 import java.time.temporal.ChronoField;
 import java.time.temporal.ChronoUnit;
@@ -59,8 +58,8 @@ public class MatchDiscoveryService {
 				? viewer.getActivityAreas().stream().map(Area::getCode).toList() : List.<String>of();
 		var result = matches.findRecruitingMatches(MatchStatus.RECRUITING, now(),
 				filter.matchTypes().isEmpty(), filter.matchTypes(), filter.dates().isEmpty(), filter.dates(),
-				Objects.requireNonNullElse(filter.startTimeFrom(), LocalTime.MIDNIGHT),
-				filter.endMinuteOfDay() == null, Objects.requireNonNullElse(filter.endMinuteOfDay(), 0),
+				filter.startTimeFrom(), filter.endMinuteOfDay() == null,
+				Objects.requireNonNullElse(filter.endMinuteOfDay(), 0),
 				filter.areaCodes().isEmpty(), filter.areaCodes(),
 				Objects.requireNonNullElse(filter.minNtrp(), Ntrp.LOWEST),
 				Objects.requireNonNullElse(filter.maxNtrp(), Ntrp.HIGHEST),
@@ -86,7 +85,7 @@ public class MatchDiscoveryService {
 	}
 
 	private void requireValidTime(MatchListFilter filter) {
-		if (filter.startTimeFrom() != null && filter.endMinuteOfDay() != null
+		if (filter.endMinuteOfDay() != null
 				&& filter.startTimeFrom().get(ChronoField.MINUTE_OF_DAY) >= filter.endMinuteOfDay()) {
 			throw new GeneralException(MatchErrorStatus.MATCH_INVALID_TIME_RANGE);
 		}

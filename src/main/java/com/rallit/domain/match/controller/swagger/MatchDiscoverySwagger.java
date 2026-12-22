@@ -25,7 +25,6 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
-import java.time.LocalTime;
 import java.util.List;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -88,12 +87,12 @@ public interface MatchDiscoverySwagger {
 			@Parameter(description = "가장 이른 경기 시작 시각(HH:mm, 경계 포함). 선택한 모든 날짜에 적용하며, "
 					+ "dates를 생략하면 모든 날짜에 적용합니다.",
 					schema = @Schema(type = "string", example = "14:00"))
-			LocalTime startTimeFrom,
+			@Pattern(regexp = "^$|" + MatchTime.PATTERN) String startTimeFrom,
 			@Parameter(description = "가장 늦은 경기 종료 시각(HH:mm, 경계 포함). 선택한 모든 날짜에 적용하며, "
 					+ "dates를 생략하면 모든 날짜에 적용합니다. `24:00`은 다음 날 자정입니다. "
-					+ "두 시간 조건을 함께 쓰면 시작 시간보다 늦어야 합니다.",
+					+ "시작 시각보다 늦어야 하며, startTimeFrom을 생략하면 00:00과 비교합니다.",
 					schema = @Schema(type = "string", example = "18:00"))
-			@Pattern(regexp = MatchTime.END_PATTERN) String startTimeTo,
+			@Pattern(regexp = "^$|" + MatchTime.END_PATTERN) String startTimeTo,
 			@Parameter(description = "경기 방식 중 하나 이상이 일치하면 포함합니다. "
 					+ "`matchTypes=SINGLES&matchTypes=RALLY` 또는 `matchTypes=SINGLES,RALLY`로 전달할 수 있습니다.")
 			List<@NotNull MatchType> matchTypes,

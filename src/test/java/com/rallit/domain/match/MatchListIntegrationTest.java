@@ -37,6 +37,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -232,11 +233,23 @@ class MatchListIntegrationTest extends IntegrationTestSupport {
 		assertBadRequest(list(auth, "dates", date + ","), "COMMON400");
 		assertBadRequest(list(auth, "dates", date + ",2026-02-30"), "COMMON400");
 		assertBadRequest(list(auth, "dates", date.toString(), "startTimeFrom", "24:00"), "COMMON400");
+		assertBadRequest(list(auth, "startTimeFrom", "14:00:01"), "COMMON400");
 		assertBadRequest(list(auth, "dates", date.toString(), "startTimeTo", "24:01"), "COMMON400");
 		assertBadRequest(list(auth, "dates", date.toString(), "startTimeTo", "9:00"), "COMMON400");
 		assertBadRequest(list(auth, "startTimeFrom", "14:00", "startTimeTo", "13:00"), "MATCH_INVALID_TIME_RANGE");
+		assertBadRequest(list(auth, "startTimeTo", "00:00"), "MATCH_INVALID_TIME_RANGE");
 		assertBadRequest(list(auth, "dates", date.toString(), "startTimeFrom", "14:00", "startTimeTo", "14:00"),
 				"MATCH_INVALID_TIME_RANGE");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"sort", "dates", "startTimeFrom", "startTimeTo", "matchTypes", "areaCodes", "minNtrp",
+			"maxNtrp", "sameGenderOnly", "applicableOnly"})
+	void treatsAnEmptyValueAsNoCondition(String parameter) throws Exception {
+		long first = open(match(court(MAPO), date, "10:00"));
+		long second = open(match(court(JUNG), date, "22:00").sameGenderOnly(true));
+
+		assertIds(list(bearer(member(Gender.FEMALE)), parameter, ""), first, second);
 	}
 
 	@Test
