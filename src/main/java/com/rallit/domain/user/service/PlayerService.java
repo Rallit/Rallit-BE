@@ -31,9 +31,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class PlayerService {
-  private static final BigDecimal LOWEST_NTRP = BigDecimal.ONE;
-  private static final BigDecimal HIGHEST_NTRP = BigDecimal.valueOf(4);
-
   private final UserRepository users;
   private final AreaRepository areas;
   private final Clock clock;
@@ -50,8 +47,8 @@ public class PlayerService {
     Page<User> players = users.findProposalCandidates(
         UserStatus.ACTIVE, viewerId,
         minNtrp == null && maxNtrp == null,
-        minNtrp == null ? LOWEST_NTRP : minNtrp,
-        maxNtrp == null ? HIGHEST_NTRP : maxNtrp,
+        minNtrp == null ? Ntrp.LOWEST : minNtrp,
+        maxNtrp == null ? Ntrp.HIGHEST : maxNtrp,
         codes.isEmpty(), codes,
         anyTimeSlot,
         anyTimeSlot ? EnumSet.allOf(PreferredTimeSlot.class) : EnumSet.copyOf(timeSlots),
