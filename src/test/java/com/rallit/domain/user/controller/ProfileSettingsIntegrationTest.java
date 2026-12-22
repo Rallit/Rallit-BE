@@ -133,20 +133,20 @@ class ProfileSettingsIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
-  void turnsProposalSettingOnAndOffStartingFromOff() throws Exception {
+  void turnsProposalSettingOffAndOnStartingFromOn() throws Exception {
     var member = onboardedMember();
     mvc.perform(get(ME).header("Authorization", member.bearer()))
-        .andExpect(jsonPath("$.result.proposalEnabled").value(false));
+        .andExpect(jsonPath("$.result.proposalEnabled").value(true));
 
-    send(member, PROPOSAL_SETTING, "{\"proposalEnabled\": true}")
+    send(member, PROPOSAL_SETTING, "{\"proposalEnabled\": false}")
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.code").value("COMMON200"))
-        .andExpect(jsonPath("$.result.proposalEnabled").value(true));
-    send(member, PROPOSAL_SETTING, "{\"proposalEnabled\": true}")
+        .andExpect(jsonPath("$.result.proposalEnabled").value(false));
+    send(member, PROPOSAL_SETTING, "{\"proposalEnabled\": false}")
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.result.proposalEnabled").value(true));
+        .andExpect(jsonPath("$.result.proposalEnabled").value(false));
     mvc.perform(get(ME).header("Authorization", member.bearer()))
-        .andExpect(jsonPath("$.result.proposalEnabled").value(true));
+        .andExpect(jsonPath("$.result.proposalEnabled").value(false));
 
     send(member, PROPOSAL_SETTING, "{}").andExpect(status().isBadRequest());
     send(member, PROPOSAL_SETTING, "{\"proposalEnabled\": null}")
@@ -155,12 +155,12 @@ class ProfileSettingsIntegrationTest extends IntegrationTestSupport {
         .andExpect(status().isBadRequest());
     send(member, PROPOSAL_SETTING, "{\"proposalEnabled\": \"true\"}")
         .andExpect(status().isBadRequest());
-    assertThat(storedProposalEnabled(member)).isTrue();
-
-    send(member, PROPOSAL_SETTING, "{\"proposalEnabled\": false}")
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.result.proposalEnabled").value(false));
     assertThat(storedProposalEnabled(member)).isFalse();
+
+    send(member, PROPOSAL_SETTING, "{\"proposalEnabled\": true}")
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result.proposalEnabled").value(true));
+    assertThat(storedProposalEnabled(member)).isTrue();
   }
 
   @Test
@@ -168,31 +168,31 @@ class ProfileSettingsIntegrationTest extends IntegrationTestSupport {
     var member = onboardedMember();
     send(member, PREFERENCES, PREFERENCES_PAYLOAD).andExpect(status().isOk());
 
-    send(member, PROPOSAL_SETTING, "{\"proposalEnabled\": true}")
+    send(member, PROPOSAL_SETTING, "{\"proposalEnabled\": false}")
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.result.profile.preferredMatchTypes.length()").value(2));
     send(member, PREFERENCES, "{}")
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.result.proposalEnabled").value(true));
+        .andExpect(jsonPath("$.result.proposalEnabled").value(false));
   }
 
   @Test
   void savesProposalSettingTogetherWithPreferences() throws Exception {
     var member = onboardedMember();
     String withProposal = PREFERENCES_PAYLOAD.replace(
-        "\"sameGenderOnly\": false,", "\"sameGenderOnly\": false, \"proposalEnabled\": true,");
+        "\"sameGenderOnly\": false,", "\"sameGenderOnly\": false, \"proposalEnabled\": %s,");
 
-    send(member, PREFERENCES, withProposal)
+    send(member, PREFERENCES, withProposal.formatted(false))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.result.proposalEnabled").value(true))
+        .andExpect(jsonPath("$.result.proposalEnabled").value(false))
         .andExpect(jsonPath("$.result.profile.preferredMatchTypes.length()").value(2));
-    assertThat(storedProposalEnabled(member)).isTrue();
+    assertThat(storedProposalEnabled(member)).isFalse();
     assertThat(storedSelectionCounts(member)).containsExactly(2L, 2L, 1L);
 
-    send(member, PREFERENCES, withProposal.replace("true", "false"))
+    send(member, PREFERENCES, withProposal.formatted(true))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.result.proposalEnabled").value(false));
-    assertThat(storedProposalEnabled(member)).isFalse();
+        .andExpect(jsonPath("$.result.proposalEnabled").value(true));
+    assertThat(storedProposalEnabled(member)).isTrue();
   }
 
   @Test
@@ -200,17 +200,17 @@ class ProfileSettingsIntegrationTest extends IntegrationTestSupport {
     var member = onboardedMember();
     send(member, PREFERENCES, PREFERENCES_PAYLOAD)
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.result.proposalEnabled").value(false));
-    send(member, PROPOSAL_SETTING, "{\"proposalEnabled\": true}").andExpect(status().isOk());
+        .andExpect(jsonPath("$.result.proposalEnabled").value(true));
+    send(member, PROPOSAL_SETTING, "{\"proposalEnabled\": false}").andExpect(status().isOk());
 
     send(member, PREFERENCES, PREFERENCES_PAYLOAD)
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.result.proposalEnabled").value(true));
+        .andExpect(jsonPath("$.result.proposalEnabled").value(false));
     send(member, PREFERENCES, PREFERENCES_PAYLOAD.replace(
         "\"sameGenderOnly\": false,", "\"sameGenderOnly\": false, \"proposalEnabled\": null,"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.result.proposalEnabled").value(true));
-    assertThat(storedProposalEnabled(member)).isTrue();
+        .andExpect(jsonPath("$.result.proposalEnabled").value(false));
+    assertThat(storedProposalEnabled(member)).isFalse();
   }
 
   @Test
@@ -221,14 +221,14 @@ class ProfileSettingsIntegrationTest extends IntegrationTestSupport {
         {
           "sameGenderOnly": true,
           "preferredMatchTypes": ["MIXED_DOUBLES"],
-          "proposalEnabled": true
+          "proposalEnabled": false
         }
         """).andExpect(status().isBadRequest());
     send(member, PREFERENCES, PREFERENCES_PAYLOAD.replace(
-        "\"sameGenderOnly\": false,", "\"sameGenderOnly\": false, \"proposalEnabled\": 1,"))
+        "\"sameGenderOnly\": false,", "\"sameGenderOnly\": false, \"proposalEnabled\": 0,"))
         .andExpect(status().isBadRequest());
 
-    assertThat(storedProposalEnabled(member)).isFalse();
+    assertThat(storedProposalEnabled(member)).isTrue();
     assertThat(storedSelectionCounts(member)).containsExactly(0L, 0L, 0L);
   }
 
@@ -236,17 +236,17 @@ class ProfileSettingsIntegrationTest extends IntegrationTestSupport {
   void allowsProfileSettingsOnlyAfterOnboarding() throws Exception {
     var pending = login();
     mvc.perform(get(ME).header("Authorization", pending.bearer()))
-        .andExpect(jsonPath("$.result.proposalEnabled").value(false));
+        .andExpect(jsonPath("$.result.proposalEnabled").value(true));
 
     send(pending, PREFERENCES, PREFERENCES_PAYLOAD)
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("COMMON403"))
         .andExpect(jsonPath("$.message").value("온보딩을 완료한 회원만 이용할 수 있습니다."));
-    send(pending, PROPOSAL_SETTING, "{\"proposalEnabled\": true}")
+    send(pending, PROPOSAL_SETTING, "{\"proposalEnabled\": false}")
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("COMMON403"));
     assertThat(storedSelectionCounts(pending)).containsExactly(0L, 0L, 0L);
-    assertThat(storedProposalEnabled(pending)).isFalse();
+    assertThat(storedProposalEnabled(pending)).isTrue();
 
     mvc.perform(put(PREFERENCES).contentType("application/json").content(PREFERENCES_PAYLOAD))
         .andExpect(status().isUnauthorized());
