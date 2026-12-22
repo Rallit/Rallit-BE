@@ -22,8 +22,4 @@ public record MatchListFilter(Set<LocalDate> dates, LocalTime startTimeFrom, Int
 				matchTypes == null ? Set.of() : Set.copyOf(matchTypes),
 				areaCodes == null ? Set.of() : Set.copyOf(areaCodes), minNtrp, maxNtrp, sameGenderOnly, applicableOnly);
 	}
-
-	public boolean hasTime() {
-		return startTimeFrom != null || endMinuteOfDay != null;
-	}
 }

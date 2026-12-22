@@ -65,11 +65,10 @@ public interface MatchDiscoverySwagger {
 									@ExampleObject(name = "검색 결과 없음", value = MatchDiscoveryExamples.EMPTY_LIST)
 							})),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
-					description = "요청 형식, 날짜와 시간 조건의 조합, 자치구, NTRP 범위 또는 페이지가 유효하지 않습니다.",
+					description = "요청 형식, 시간 범위, 자치구, NTRP 범위 또는 페이지가 유효하지 않습니다.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ApiResponse.class), examples = {
 									@ExampleObject(name = "잘못된 입력", value = MatchDiscoveryExamples.BAD_REQUEST),
-									@ExampleObject(name = "시간 필터에 날짜 필요", value = MatchDiscoveryExamples.DATE_REQUIRED),
 									@ExampleObject(name = "잘못된 시간 범위", value = MatchDiscoveryExamples.INVALID_TIME_RANGE),
 									@ExampleObject(name = "잘못된 자치구", value = MatchDiscoveryExamples.INVALID_SEARCH_AREA),
 									@ExampleObject(name = "잘못된 NTRP 범위", value = MatchDiscoveryExamples.INVALID_SEARCH_NTRP),
@@ -87,11 +86,11 @@ public interface MatchDiscoverySwagger {
 							maxItems = 14))
 			@Size(max = 14) List<@NotNull @Pattern(regexp = MatchDate.PATTERN) String> dates,
 			@Parameter(description = "가장 이른 경기 시작 시각(HH:mm, 경계 포함). 선택한 모든 날짜에 적용하며, "
-					+ "입력 시 dates가 필요합니다.",
+					+ "dates를 생략하면 모든 날짜에 적용합니다.",
 					schema = @Schema(type = "string", example = "14:00"))
 			LocalTime startTimeFrom,
 			@Parameter(description = "가장 늦은 경기 종료 시각(HH:mm, 경계 포함). 선택한 모든 날짜에 적용하며, "
-					+ "입력 시 dates가 필요합니다. `24:00`은 다음 날 자정입니다. "
+					+ "dates를 생략하면 모든 날짜에 적용합니다. `24:00`은 다음 날 자정입니다. "
 					+ "두 시간 조건을 함께 쓰면 시작 시간보다 늦어야 합니다.",
 					schema = @Schema(type = "string", example = "18:00"))
 			@Pattern(regexp = MatchTime.END_PATTERN) String startTimeTo,

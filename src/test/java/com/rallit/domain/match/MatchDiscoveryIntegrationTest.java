@@ -260,9 +260,6 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 						.param("startTimeFrom", "10:00").param("startTimeTo", "11:00"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(0));
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("startTimeTo", "12:00"))
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.code").value("MATCH_DATE_REQUIRED_FOR_TIME_FILTER"));
 		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
 						.param("startTimeFrom", "12:00").param("startTimeTo", "11:00"))
 				.andExpect(status().isBadRequest())

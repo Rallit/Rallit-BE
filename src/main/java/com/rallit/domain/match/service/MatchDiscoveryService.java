@@ -86,9 +86,6 @@ public class MatchDiscoveryService {
 	}
 
 	private void requireValidTime(MatchListFilter filter) {
-		if (filter.dates().isEmpty() && filter.hasTime()) {
-			throw new GeneralException(MatchErrorStatus.MATCH_DATE_REQUIRED_FOR_TIME_FILTER);
-		}
 		if (filter.startTimeFrom() != null && filter.endMinuteOfDay() != null
 				&& filter.startTimeFrom().get(ChronoField.MINUTE_OF_DAY) >= filter.endMinuteOfDay()) {
 			throw new GeneralException(MatchErrorStatus.MATCH_INVALID_TIME_RANGE);

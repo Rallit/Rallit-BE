@@ -189,6 +189,21 @@ class MatchListIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void appliesTheTimeWindowToEveryDateWhenNoDateIsSelected() throws Exception {
+		var court = court(MAPO);
+		long afternoon = open(match(court, date, "14:00"));
+		long nextDayAfternoon = open(match(court, date.plusDays(1), "15:00"));
+		long evening = open(match(court, date.plusDays(20), "22:00"));
+		long pastMidnight = open(match(court, date.plusDays(21), "23:00"));
+		open(match(court, date, "10:00"));
+		String auth = bearer(member(Gender.FEMALE));
+
+		assertIds(list(auth, "startTimeFrom", "14:00", "startTimeTo", "17:00"), afternoon, nextDayAfternoon);
+		assertIds(list(auth, "startTimeFrom", "14:00"), afternoon, nextDayAfternoon, evening, pastMidnight);
+		assertIds(list(auth, "startTimeFrom", "15:00", "startTimeTo", "24:00"), nextDayAfternoon, evening);
+	}
+
+	@Test
 	void acceptsMidnightAsTheEndTime() throws Exception {
 		var court = court(MAPO);
 		long untilMidnight = open(match(court, date, "22:00"));
@@ -212,8 +227,7 @@ class MatchListIntegrationTest extends IntegrationTestSupport {
 		assertBadRequest(list(auth, "dates", date.toString(), "startTimeFrom", "24:00"), "COMMON400");
 		assertBadRequest(list(auth, "dates", date.toString(), "startTimeTo", "24:01"), "COMMON400");
 		assertBadRequest(list(auth, "dates", date.toString(), "startTimeTo", "9:00"), "COMMON400");
-		assertBadRequest(list(auth, "startTimeTo", "24:00"), "MATCH_DATE_REQUIRED_FOR_TIME_FILTER");
-		assertBadRequest(list(auth, "startTimeFrom", "14:00"), "MATCH_DATE_REQUIRED_FOR_TIME_FILTER");
+		assertBadRequest(list(auth, "startTimeFrom", "14:00", "startTimeTo", "13:00"), "MATCH_INVALID_TIME_RANGE");
 		assertBadRequest(list(auth, "dates", date.toString(), "startTimeFrom", "14:00", "startTimeTo", "14:00"),
 				"MATCH_INVALID_TIME_RANGE");
 	}
