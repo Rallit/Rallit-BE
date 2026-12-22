@@ -22,6 +22,7 @@ import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
 import com.rallit.domain.user.repository.UserRepository;
+import com.rallit.global.config.TimeConfig;
 import com.rallit.support.EntityFixtures;
 import com.rallit.support.IntegrationTestSupport;
 import jakarta.persistence.EntityManager;
@@ -29,11 +30,13 @@ import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.hamcrest.Matcher;
 import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -195,6 +198,32 @@ class RecentPlayerIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
+  void showsTheSeoulDateOfTheLatestPlayedMatchOnPublicProfiles() throws Exception {
+    var viewer = user();
+    var host = user();
+    var player = user();
+    var date = LocalDate.ofInstant(now, TimeConfig.SERVICE_ZONE).minusDays(8);
+    match(date.minusDays(5).atTime(14, 0).atZone(TimeConfig.SERVICE_ZONE).toInstant(), host, player);
+    match(date.atTime(6, 0).atZone(TimeConfig.SERVICE_ZONE).toInstant(), host, player);
+    var canceled = played(3, host, player);
+    jdbc.update("update match set status = 'CANCELED' where id = ?", canceled.getId());
+    played(2, host);
+    match(now.plus(Duration.ofDays(1)), host, player);
+    changeApplication(played(1, user(), player), player, "REJECTED");
+
+    for (User member : List.of(host, player)) {
+      profile(viewer, member)
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.result.userId").value(member.getId()))
+          .andExpect(jsonPath("$.result.recentMatchDate").value(date.toString()));
+    }
+    profile(viewer, viewer)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result", hasKey("recentMatchDate")))
+        .andExpect(jsonPath("$.result.recentMatchDate").value(nullValue()));
+  }
+
+  @Test
   void usesTheSameNumberOfQueriesRegardlessOfPlayerCount() throws Exception {
     var pair = user();
     var group = user();
@@ -248,6 +277,11 @@ class RecentPlayerIntegrationTest extends IntegrationTestSupport {
     return mvc.perform(get(RECENT).header("Authorization", bearer(viewer)));
   }
 
+  private ResultActions profile(User viewer, User target) throws Exception {
+    return mvc.perform(get("/api/v1/users/" + target.getId() + "/profile")
+        .header("Authorization", bearer(viewer)));
+  }
+
   private String bearer(User user) {
     return "Bearer " + sessions.login(user.getId(), LoginTarget.SERVICE).accessToken();
   }
@@ -281,7 +315,7 @@ class RecentPlayerIntegrationTest extends IntegrationTestSupport {
     return user;
   }
 
-  private static org.hamcrest.Matcher<Iterable<? extends Integer>> ids(User... expected) {
+  private static Matcher<Iterable<? extends Integer>> ids(User... expected) {
     return contains(Stream.of(expected).map(user -> user.getId().intValue()).toArray(Integer[]::new));
   }
 }

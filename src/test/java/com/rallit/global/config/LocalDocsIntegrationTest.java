@@ -280,6 +280,26 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
     }
   }
 
+  @Test
+  void swaggerDocumentsRecentPlayersAndRecentMatchDate() throws Exception {
+    String recent = "$.paths['/api/v1/users/players/recent'].get";
+    String recentJson = recent + ".responses['200'].content['application/json']";
+    String recentMatchDate = "$.components.schemas.PublicProfileResponse.properties.recentMatchDate";
+    mvc.perform(get("/v3/api-docs"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(recent + ".tags[0]").value("플레이어"))
+        .andExpect(jsonPath(recent + ".security[0].bearerAuth").exists())
+        .andExpect(jsonPath(recent + ".parameters").doesNotExist())
+        .andExpect(jsonPath(recent + ".responses['403'].content['application/json']").exists())
+        .andExpect(jsonPath(recentJson + ".schema['$ref']").exists())
+        .andExpect(jsonPath(recentJson + ".examples['최근 함께한 사람'].value.result[0].userId").value(12))
+        .andExpect(jsonPath(recentJson + ".examples['함께한 사람 없음'].value.result").isEmpty())
+        .andExpect(jsonPath("$.components.schemas.RecentPlayerResponse.properties.proposalAvailable.type")
+            .value("boolean"))
+        .andExpect(jsonPath(recentMatchDate + ".type[*]", containsInAnyOrder("string", "null")))
+        .andExpect(jsonPath(recentMatchDate + ".format").value("date"));
+  }
+
   private JsonNode paginationSchema(JsonNode openApi, String path) {
     JsonNode content = openApi.path("paths").path(path).at("/get/responses/200/content");
     JsonNode jsonContent = content.path("application/json");

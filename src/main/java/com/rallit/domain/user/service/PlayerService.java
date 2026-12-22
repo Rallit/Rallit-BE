@@ -78,7 +78,8 @@ public class PlayerService {
   public PublicProfileResponse profile(Long userId) {
     User user = users.findById(userId).filter(User::isOnboardingCompleted)
         .orElseThrow(() -> new GeneralException(UserErrorStatus.USER_NOT_FOUND));
-    return PublicProfileResponse.from(user, currentMonth());
+    return PublicProfileResponse.from(
+        user, currentMonth(), playedMatches.latestMatchDate(userId).orElse(null));
   }
 
   private Map<Long, User> findWithPreferences(List<Long> ids) {
