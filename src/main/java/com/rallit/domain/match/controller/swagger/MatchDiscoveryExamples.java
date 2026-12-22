@@ -17,6 +17,8 @@ final class MatchDiscoveryExamples {
 			      "startsAt": "2026-11-15T05:00:00Z",
 			      "endsAt": "2026-11-15T07:00:00Z",
 			      "courtName": "랠릿 데모 마포 코트",
+			      "areaCode": "11440",
+			      "areaName": "마포구",
 			      "courtThumbnailUrl": "/api/v1/courts/1/thumbnail",
 			      "participationFee": 8000,
 			      "minNtrp": 2.5,

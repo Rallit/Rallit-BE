@@ -90,7 +90,8 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 	@Query(value = """
 			select m from Match m
 			join fetch m.courtSlot s
-			join fetch s.court
+			join fetch s.court c
+			left join fetch c.area
 			""" + DISCOVERY_FILTER + "order by s.startsAt, m.id",
 			countQuery = "select count(m) from Match m join m.courtSlot s " + DISCOVERY_FILTER)
 	Page<Match> findRecruitingMatches(MatchStatus matchStatus, Instant now,
@@ -100,7 +101,8 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 	@Query(value = """
 			select m from Match m
 			join fetch m.courtSlot s
-			join fetch s.court
+			join fetch s.court c
+			left join fetch c.area
 			""" + DISCOVERY_FILTER + APPLICANT_FILTER + "order by s.startsAt, m.id",
 			countQuery = "select count(m) from Match m join m.courtSlot s " + DISCOVERY_FILTER + APPLICANT_FILTER)
 	Page<Match> findApplicableMatches(MatchStatus matchStatus, Instant now,
@@ -149,7 +151,8 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 	@Query("""
 			select m from Match m
 			join fetch m.courtSlot s
-			join fetch s.court
+			join fetch s.court c
+			left join fetch c.area
 			join fetch m.host
 			where m.id = :id and m.status = :matchStatus and s.startsAt > :now
 			""")

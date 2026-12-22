@@ -12,6 +12,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 public record MatchListItemResponse(Long matchId, MatchStatus matchStatus, List<MatchType> matchTypes,
 		Instant startsAt, Instant endsAt, String courtName,
+		@Schema(description = "코트가 속한 자치구 코드. 자치구가 등록되지 않은 코트는 null", example = "11440",
+				types = {"string", "null"}) String areaCode,
+		@Schema(description = "코트가 속한 자치구 이름. 자치구가 등록되지 않은 코트는 null", example = "마포구",
+				types = {"string", "null"}) String areaName,
 		@Schema(description = CourtThumbnailResponse.URL_DESCRIPTION + " 등록된 사진이 없으면 null입니다.",
 				types = {"string", "null"}) String courtThumbnailUrl,
 		Integer participationFee,
@@ -23,10 +27,12 @@ public record MatchListItemResponse(Long matchId, MatchStatus matchStatus, List<
 	public static MatchListItemResponse from(Match match, long occupiedSeats) {
 		var slot = match.getCourtSlot();
 		var court = slot.getCourt();
+		var area = court.getArea();
 		String thumbnailUrl = court.getThumbnailImageKey() == null ? null : CourtThumbnailResponse.urlFor(court.getId());
 		return new MatchListItemResponse(match.getId(), match.getStatus(), match.getMatchTypes().stream().sorted().toList(),
 				slot.getStartsAt(), slot.getEndsAt(),
-				court.getName(), thumbnailUrl, match.getParticipationFee(), match.getMinNtrp(), match.getMaxNtrp(),
+				court.getName(), area == null ? null : area.getCode(), area == null ? null : area.getName(),
+				thumbnailUrl, match.getParticipationFee(), match.getMinNtrp(), match.getMaxNtrp(),
 				1 + occupiedSeats, 1 + match.getMaleRecruitCount() + match.getFemaleRecruitCount());
 	}
 }
