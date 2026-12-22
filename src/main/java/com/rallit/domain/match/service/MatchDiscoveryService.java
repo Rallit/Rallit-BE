@@ -17,11 +17,13 @@ import com.rallit.domain.match.dto.response.MatchDetailResponse;
 import com.rallit.domain.match.dto.response.MatchListItemResponse;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
+import com.rallit.domain.match.enums.MatchSort;
 import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.exception.MatchErrorStatus;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
 import com.rallit.domain.match.repository.MatchApplicationRepository.MatchApplicationCount;
 import com.rallit.domain.match.repository.MatchRepository;
+import com.rallit.domain.region.entity.Area;
 import com.rallit.domain.region.repository.AreaRepository;
 import com.rallit.domain.user.entity.Ntrp;
 import com.rallit.domain.user.repository.UserRepository;
@@ -46,11 +48,15 @@ public class MatchDiscoveryService {
 	private final AreaRepository areas;
 	private final Clock clock;
 
-	public PageResponse<MatchListItemResponse> list(Long userId, MatchListFilter filter, int page, int size) {
+	public PageResponse<MatchListItemResponse> list(Long userId, MatchListFilter filter, MatchSort sort,
+			int page, int size) {
 		requireValidTime(filter);
 		requireValidNtrp(filter);
 		requireSupportedAreas(filter.areaCodes());
 		var viewer = users.findById(userId).orElseThrow(() -> new GeneralException(ErrorStatus._UNAUTHORIZED));
+		boolean recommended = sort == MatchSort.RECOMMENDED;
+		var activityAreaCodes = recommended
+				? viewer.getActivityAreas().stream().map(Area::getCode).toList() : List.<String>of();
 		var result = matches.findRecruitingMatches(MatchStatus.RECRUITING, now(),
 				filter.matchTypes().isEmpty(), filter.matchTypes(), filter.dates().isEmpty(), filter.dates(),
 				Objects.requireNonNullElse(filter.startTimeFrom(), LocalTime.MIDNIGHT),
@@ -59,7 +65,8 @@ public class MatchDiscoveryService {
 				Objects.requireNonNullElse(filter.minNtrp(), Ntrp.LOWEST),
 				Objects.requireNonNullElse(filter.maxNtrp(), Ntrp.HIGHEST),
 				filter.sameGenderOnly(), filter.applicableOnly(), userId, viewer.getGender(),
-				MatchApplicationStatus.REAPPLY_BLOCKING, PageRequest.of(page, size));
+				MatchApplicationStatus.REAPPLY_BLOCKING, recommended, activityAreaCodes, viewer.getNtrp(),
+				PageRequest.of(page, size));
 		MatchPageRange.requireInRange(result);
 		var counts = occupiedSeats(result.stream().map(Match::getId).toList());
 		return PageResponse.from(result.map(match -> MatchListItemResponse.from(match,

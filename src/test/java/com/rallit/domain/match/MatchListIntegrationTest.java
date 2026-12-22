@@ -71,6 +71,61 @@ class MatchListIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void ranksByActivityAreaThenNtrpThenStartTimeWithoutHidingAnyMatch() throws Exception {
+		var mapo = court(MAPO);
+		var jung = court(JUNG);
+		long neither = open(ntrp(match(jung, date, "08:00"), "3.5", "4.0"));
+		long withoutArea = open(match(court(null), date, "09:00"));
+		long ntrpOnly = open(ntrp(match(jung, date, "10:00"), "3.0", null));
+		long areaOnly = open(ntrp(match(mapo, date, "11:00"), "1.0", "2.5"));
+		long areaWithoutBounds = open(match(mapo, date, "12:00"));
+		long bothLater = open(ntrp(match(mapo, date, "14:00"), "2.5", "3.0"));
+		long bothEarlier = open(ntrp(match(mapo, date, "13:00"), null, "3.0"));
+		long bothSameTime = open(ntrp(match(mapo, date, "14:00"), "3.0", "3.0"));
+		String auth = bearer(member(Gender.FEMALE));
+		Long[] recommended = {bothEarlier, bothLater, bothSameTime, areaOnly, areaWithoutBounds, ntrpOnly, neither,
+				withoutArea};
+
+		assertIds(list(auth), recommended);
+		assertIds(list(auth, "sort", "RECOMMENDED"), recommended);
+		assertIds(list(auth, "sort", "EARLIEST"), neither, withoutArea, ntrpOnly, areaOnly, areaWithoutBounds,
+				bothEarlier, bothLater, bothSameTime);
+		assertBadRequest(list(auth, "sort", "DISTANCE"), "COMMON400");
+	}
+
+	@Test
+	void ranksByNtrpAndStartTimeForMembersWithoutActivityAreas() throws Exception {
+		long unfit = open(ntrp(match(court(MAPO), date, "10:00"), "3.5", "4.0"));
+		long later = open(ntrp(match(court(MAPO), date, "13:00"), "2.5", "3.5"));
+		long earlier = open(ntrp(match(court(JUNG), date, "12:00"), "2.5", "3.5"));
+		var viewer = member(Gender.FEMALE);
+		viewer.getActivityAreas().clear();
+
+		assertIds(list(bearer(viewer)), earlier, later, unfit);
+	}
+
+	@Test
+	void keepsTheRecommendedOrderAcrossPagesAndWithFilters() throws Exception {
+		var jung = court(JUNG);
+		long areaMatched = open(ntrp(match(court(MAPO), date.plusDays(1), "10:00"), "3.5", "4.0"));
+		long ntrpMatched = open(ntrp(match(jung, date, "11:00"), "2.5", "3.5"));
+		long unmatched = open(ntrp(match(jung, date, "10:00"), "3.5", "4.0"));
+		String auth = bearer(member(Gender.FEMALE));
+		long[] expected = {areaMatched, ntrpMatched, unmatched};
+
+		for (int page = 0; page < expected.length; page++) {
+			list(auth, "size", "1", "page", String.valueOf(page))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.result.items[0].matchId").value(expected[page]))
+					.andExpect(jsonPath("$.result.totalElements").value(3))
+					.andExpect(jsonPath("$.result.hasNext").value(page < 2));
+		}
+		assertBadRequest(list(auth, "size", "1", "page", "3"), "MATCH_PAGE_OUT_OF_RANGE");
+		assertIds(list(auth, "areaCodes", JUNG), ntrpMatched, unmatched);
+		assertIds(list(auth, "areaCodes", JUNG, "sort", "EARLIEST"), unmatched, ntrpMatched);
+	}
+
+	@Test
 	void showsCourtAreaOrNullWhenTheCourtHasNoArea() throws Exception {
 		open(match(court(JUNG), date, "10:00"));
 		open(match(court(null), date, "11:00"));
@@ -173,11 +228,11 @@ class MatchListIntegrationTest extends IntegrationTestSupport {
 		long open = open(ntrp(match(court, date, "15:00"), null, null));
 		String auth = bearer(member(Gender.FEMALE));
 
-		assertIds(list(auth, "minNtrp", "2.0", "maxNtrp", "2.5"), low, middle, upTo, open);
-		assertIds(list(auth, "minNtrp", "3.0", "maxNtrp", "3.0"), middle, open);
-		assertIds(list(auth, "minNtrp", "3.0"), middle, high, from, open);
-		assertIds(list(auth, "maxNtrp", "2.0"), low, upTo, open);
-		assertIds(list(auth, "minNtrp", "4.0", "maxNtrp", "4.0"), high, from, open);
+		assertIds(list(auth, "sort", "EARLIEST", "minNtrp", "2.0", "maxNtrp", "2.5"), low, middle, upTo, open);
+		assertIds(list(auth, "sort", "EARLIEST", "minNtrp", "3.0", "maxNtrp", "3.0"), middle, open);
+		assertIds(list(auth, "sort", "EARLIEST", "minNtrp", "3.0"), middle, high, from, open);
+		assertIds(list(auth, "sort", "EARLIEST", "maxNtrp", "2.0"), low, upTo, open);
+		assertIds(list(auth, "sort", "EARLIEST", "minNtrp", "4.0", "maxNtrp", "4.0"), high, from, open);
 	}
 
 	@ParameterizedTest

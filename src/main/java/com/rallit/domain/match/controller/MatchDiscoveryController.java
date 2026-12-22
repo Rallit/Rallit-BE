@@ -4,6 +4,7 @@ import com.rallit.domain.match.controller.swagger.MatchDiscoverySwagger;
 import com.rallit.domain.match.dto.request.MatchListFilter;
 import com.rallit.domain.match.dto.response.MatchDetailResponse;
 import com.rallit.domain.match.dto.response.MatchListItemResponse;
+import com.rallit.domain.match.enums.MatchSort;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.match.exception.MatchErrorStatus;
 import com.rallit.domain.match.service.MatchDiscoveryService;
@@ -36,6 +37,7 @@ public class MatchDiscoveryController implements MatchDiscoverySwagger {
 	@GetMapping
 	public ResponseEntity<ApiResponse<PageResponse<MatchListItemResponse>>> list(
 			@AuthenticationPrincipal UserDetails principal,
+			@RequestParam(defaultValue = "RECOMMENDED") MatchSort sort,
 			@RequestParam(required = false) List<String> dates,
 			@RequestParam(required = false) @DateTimeFormat(pattern = "HH:mm") LocalTime startTimeFrom,
 			@RequestParam(required = false) String startTimeTo,
@@ -50,7 +52,7 @@ public class MatchDiscoveryController implements MatchDiscoverySwagger {
 		requireOnboarding(principal);
 		var filter = MatchListFilter.of(dates, startTimeFrom, startTimeTo, matchTypes, areaCodes, minNtrp,
 				maxNtrp, sameGenderOnly, applicableOnly);
-		return ResponseEntity.ok(ApiResponse.onSuccess(discovery.list(principal.userId(), filter, page, size)));
+		return ResponseEntity.ok(ApiResponse.onSuccess(discovery.list(principal.userId(), filter, sort, page, size)));
 	}
 
 	@Override

@@ -4,6 +4,7 @@ import com.rallit.domain.match.dto.request.MatchDate;
 import com.rallit.domain.match.dto.request.MatchTime;
 import com.rallit.domain.match.dto.response.MatchDetailResponse;
 import com.rallit.domain.match.dto.response.MatchListItemResponse;
+import com.rallit.domain.match.enums.MatchSort;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.global.apiPayload.ApiResponse;
 import com.rallit.global.apiPayload.PageResponse;
@@ -38,7 +39,16 @@ public interface MatchDiscoverySwagger {
 			description = """
 					모집 중인 매치 중 모집 마감과 최종 마감(경기 시작 1시간 전)이 모두 지나지 않은 매치를 조회합니다.
 
-					- 경기 시작 시각이 빠른 순으로 정렬합니다. 시작 시각이 같으면 매치 ID가 작은 순으로 정렬합니다.
+					**정렬**
+
+					- `RECOMMENDED`(기본값)는 추천순입니다. 내 활동 지역의 코트에서 열리는 매치, 모집 NTRP 범위에 내 NTRP가 드는 매치, 경기 시작 시각이 빠른 매치 순으로 정렬합니다. 활동 지역이 없으면 NTRP와 시작 시각으로 정렬합니다.
+					- `EARLIEST`는 경기 시작 시각이 빠른 순입니다.
+					- 두 정렬 모두 시작 시각이 같으면 매치 ID가 작은 순입니다. 정렬은 매치를 걸러 내지 않습니다.
+
+					**필터**
+
+					- 필터는 모두 선택값입니다. 생략하면 모집 중인 매치 전체를, 함께 보내면 모든 조건을 만족하는 매치만 조회합니다.
+					- 회원의 선호 조건은 필터에 자동으로 적용하지 않습니다.
 					- 날짜와 시간 조건은 서울 기준이고, 응답 시각은 UTC(`2026-11-15T05:00:00Z`)입니다.
 
 					**페이지 응답**
@@ -68,6 +78,8 @@ public interface MatchDiscoverySwagger {
 	})
 	ResponseEntity<ApiResponse<PageResponse<MatchListItemResponse>>> list(
 			@Parameter(hidden = true) UserDetails principal,
+			@Parameter(description = "정렬 기준. 추천순은 `RECOMMENDED`, 가장 빠른 매치순은 `EARLIEST`입니다.")
+			MatchSort sort,
 			@Parameter(description = "경기 시작일(서울 기준). 최대 14개. 선택한 날짜 중 하루라도 일치하면 포함합니다. "
 					+ "`dates=2026-11-15&dates=2026-11-21` 또는 `dates=2026-11-15,2026-11-21`로 전달할 수 있습니다. "
 					+ "생략하면 현재 모집 중인 향후 경기를 조회합니다.",
