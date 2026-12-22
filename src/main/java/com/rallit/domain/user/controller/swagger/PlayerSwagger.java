@@ -2,6 +2,7 @@ package com.rallit.domain.user.controller.swagger;
 
 import com.rallit.domain.user.dto.PlayerResponse;
 import com.rallit.domain.user.dto.PublicProfileResponse;
+import com.rallit.domain.user.dto.RecentPlayerResponse;
 import com.rallit.domain.user.enums.PreferredTimeSlot;
 import com.rallit.global.apiPayload.ApiResponse;
 import com.rallit.global.apiPayload.PageResponse;
@@ -66,11 +67,71 @@ public interface PlayerSwagger {
       @Min(1) @Max(50) int size);
 
   @Operation(
+      summary = "최근 함께한 사람 목록",
+      description = """
+          - 내가 최근 진행한 매치 3개를 함께한 회원을 조회합니다. 페이지를 나누지 않고 모두 반환하며, 없으면 빈 목록입니다.
+          - 진행한 매치는 취소되지 않았고 종료 시각이 지났으며, 호스트가 아닌 참가 확정자가 한 명 이상 있는 매치입니다. 내가 호스트였던 매치와 참가 확정된 매치를 모두 셉니다.
+          - 매치의 호스트와 참가 확정자를 반환합니다. 나 자신과 탈퇴한 회원은 나오지 않고, 여러 매치를 함께한 회원은 한 번만 나옵니다.
+          - 매치 3개를 먼저 고른 뒤 회원을 거릅니다. 탈퇴한 회원이 있어도 더 오래된 매치로 채우지 않습니다.
+          - 가장 최근에 함께한 매치 순이며, 같은 매치에서는 호스트가 먼저 나오고 나머지는 회원 ID가 작은 순입니다.
+          - 제안을 받을 수 없는 회원도 나오며 `proposalAvailable`로 구분합니다. 기준은 공개 프로필의 `proposalAvailable`과 같습니다.
+          """)
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "200", description = "조회 성공", useReturnTypeSchema = true,
+      content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, examples = {
+          @ExampleObject(name = "최근 함께한 사람", value = """
+              {
+                "isSuccess": true,
+                "code": "COMMON200",
+                "message": "성공입니다.",
+                "result": [
+                  {
+                    "userId": 12,
+                    "nickname": "주말랠리",
+                    "profileImageUrl": "/api/v1/users/12/profile-image",
+                    "experienceYears": 3,
+                    "ntrp": "3.0",
+                    "activityAreas": [{"code": "11440", "name": "마포구"}],
+                    "preferredTimeSlots": ["WEEKEND_MORNING"],
+                    "proposalAvailable": true
+                  },
+                  {
+                    "userId": 27,
+                    "nickname": "백핸드연습",
+                    "profileImageUrl": null,
+                    "experienceYears": 0,
+                    "ntrp": "1.5",
+                    "activityAreas": [],
+                    "preferredTimeSlots": [],
+                    "proposalAvailable": false
+                  }
+                ]
+              }
+              """),
+          @ExampleObject(name = "함께한 사람 없음", value = """
+              {
+                "isSuccess": true,
+                "code": "COMMON200",
+                "message": "성공입니다.",
+                "result": []
+              }
+              """)
+      }))
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "403", description = "온보딩을 완료하지 않은 회원",
+      content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+          schema = @Schema(implementation = ApiResponse.class),
+          examples = @ExampleObject(value = UserSwagger.ONBOARDING_REQUIRED_EXAMPLE)))
+  ResponseEntity<ApiResponse<List<RecentPlayerResponse>>> recent(
+      @Parameter(hidden = true) UserDetails principal);
+
+  @Operation(
       summary = "다른 회원의 공개 프로필 조회",
       description = """
           - 온보딩을 완료한 회원의 기본 정보와 선호 경기 조건을 조회합니다. 내 프로필도 같은 형식으로 조회할 수 있습니다.
           - 제안을 받을 수 없는 회원도 조회할 수 있으며 `result.proposalAvailable`로 구분합니다. 제안 받기를 켰고 선호 시간대와 선호 경기 방식을 모두 입력한 회원만 `true`이며, 플레이어 찾기 목록에 나오는 조건과 같습니다.
           - 내 프로필을 조회해도 같은 기준으로 계산하므로 `true`일 수 있습니다. 목록에는 나 자신이 나오지 않으니, 본인 여부는 `result.userId`로 구분합니다.
+          - `result.recentMatchDate`는 이 회원이 호스트이거나 참가 확정된 매치 중 가장 최근에 진행한 매치의 시작일(서울 기준)입니다. 진행한 매치의 기준은 최근 함께한 사람 목록과 같고, 없으면 null입니다.
           - 이메일, 테니스 시작 연월, 동성만 매칭 설정은 응답에 넣지 않습니다.
           - 탈퇴했거나 온보딩을 마치지 않았거나 없는 회원은 404입니다.
           """)

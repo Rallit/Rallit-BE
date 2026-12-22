@@ -235,7 +235,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/v1/users/nickname-availability")
                 .authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/users/players",
-                    "/api/v1/users/{userId}/profile")
+                    "/api/v1/users/players/recent", "/api/v1/users/{userId}/profile")
                 .authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/users/{userId}/profile-image/url")
                 .authenticated()

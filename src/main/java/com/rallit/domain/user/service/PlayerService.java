@@ -1,8 +1,10 @@
 package com.rallit.domain.user.service;
 
+import com.rallit.domain.match.service.PlayedMatchService;
 import com.rallit.domain.region.repository.AreaRepository;
 import com.rallit.domain.user.dto.PlayerResponse;
 import com.rallit.domain.user.dto.PublicProfileResponse;
+import com.rallit.domain.user.dto.RecentPlayerResponse;
 import com.rallit.domain.user.entity.Ntrp;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.PreferredTimeSlot;
@@ -36,6 +38,7 @@ public class PlayerService {
 
   private final UserRepository users;
   private final AreaRepository areas;
+  private final PlayedMatchService playedMatches;
   private final Clock clock;
 
   public PageResponse<PlayerResponse> list(
@@ -56,18 +59,33 @@ public class PlayerService {
         anyTimeSlot,
         anyTimeSlot ? EnumSet.allOf(PreferredTimeSlot.class) : EnumSet.copyOf(timeSlots),
         PageRequest.of(page, size));
-    Map<Long, User> withPreferences = players.isEmpty() ? Map.of()
-        : users.findAllWithAreasAndTimeSlotsByIdIn(players.map(User::getId).getContent()).stream()
-            .collect(Collectors.toMap(User::getId, Function.identity()));
+    Map<Long, User> withPreferences = findWithPreferences(players.map(User::getId).getContent());
     YearMonth currentMonth = currentMonth();
     return PageResponse.from(players.map(
         player -> PlayerResponse.from(withPreferences.get(player.getId()), currentMonth)));
   }
 
+  public List<RecentPlayerResponse> recent(Long viewerId) {
+    List<Long> companionIds = playedMatches.recentCompanionIds(viewerId);
+    Map<Long, User> companions = findWithPreferences(companionIds);
+    YearMonth currentMonth = currentMonth();
+    return companionIds.stream().map(companions::get)
+        .filter(User::isOnboardingCompleted)
+        .map(companion -> RecentPlayerResponse.from(companion, currentMonth))
+        .toList();
+  }
+
   public PublicProfileResponse profile(Long userId) {
     User user = users.findById(userId).filter(User::isOnboardingCompleted)
         .orElseThrow(() -> new GeneralException(UserErrorStatus.USER_NOT_FOUND));
-    return PublicProfileResponse.from(user, currentMonth());
+    return PublicProfileResponse.from(
+        user, currentMonth(), playedMatches.latestMatchDate(userId).orElse(null));
+  }
+
+  private Map<Long, User> findWithPreferences(List<Long> ids) {
+    return ids.isEmpty() ? Map.of()
+        : users.findAllWithAreasAndTimeSlotsByIdIn(ids).stream()
+            .collect(Collectors.toMap(User::getId, Function.identity()));
   }
 
   private YearMonth currentMonth() {
