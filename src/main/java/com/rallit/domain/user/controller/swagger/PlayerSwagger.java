@@ -2,6 +2,7 @@ package com.rallit.domain.user.controller.swagger;
 
 import com.rallit.domain.user.dto.PlayerResponse;
 import com.rallit.domain.user.dto.PublicProfileResponse;
+import com.rallit.domain.user.dto.RecentPlayerResponse;
 import com.rallit.domain.user.enums.PreferredTimeSlot;
 import com.rallit.global.apiPayload.ApiResponse;
 import com.rallit.global.apiPayload.PageResponse;
@@ -64,6 +65,65 @@ public interface PlayerSwagger {
       @Min(0) @Max(10000) int page,
       @Parameter(description = "페이지당 요청할 최대 항목 수")
       @Min(1) @Max(50) int size);
+
+  @Operation(
+      summary = "최근 함께한 사람 목록",
+      description = """
+          - 내가 최근 진행한 매치 3개를 함께한 회원을 조회합니다. 페이지를 나누지 않고 모두 반환하며, 없으면 빈 목록입니다.
+          - 진행한 매치는 취소되지 않았고 종료 시각이 지났으며, 호스트가 아닌 참가 확정자가 한 명 이상 있는 매치입니다. 내가 호스트였던 매치와 참가 확정된 매치를 모두 셉니다.
+          - 매치의 호스트와 참가 확정자를 반환합니다. 나 자신과 탈퇴한 회원은 나오지 않고, 여러 매치를 함께한 회원은 한 번만 나옵니다.
+          - 매치 3개를 먼저 고른 뒤 회원을 거릅니다. 탈퇴한 회원이 있어도 더 오래된 매치로 채우지 않습니다.
+          - 가장 최근에 함께한 매치 순이며, 같은 매치에서는 호스트가 먼저 나오고 나머지는 회원 ID가 작은 순입니다.
+          - 제안을 받을 수 없는 회원도 나오며 `proposalAvailable`로 구분합니다. 기준은 공개 프로필의 `proposalAvailable`과 같습니다.
+          """)
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "200", description = "조회 성공", useReturnTypeSchema = true,
+      content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, examples = {
+          @ExampleObject(name = "최근 함께한 사람", value = """
+              {
+                "isSuccess": true,
+                "code": "COMMON200",
+                "message": "성공입니다.",
+                "result": [
+                  {
+                    "userId": 12,
+                    "nickname": "주말랠리",
+                    "profileImageUrl": "/api/v1/users/12/profile-image",
+                    "experienceYears": 3,
+                    "ntrp": "3.0",
+                    "activityAreas": [{"code": "11440", "name": "마포구"}],
+                    "preferredTimeSlots": ["WEEKEND_MORNING"],
+                    "proposalAvailable": true
+                  },
+                  {
+                    "userId": 27,
+                    "nickname": "백핸드연습",
+                    "profileImageUrl": null,
+                    "experienceYears": 0,
+                    "ntrp": "1.5",
+                    "activityAreas": [],
+                    "preferredTimeSlots": [],
+                    "proposalAvailable": false
+                  }
+                ]
+              }
+              """),
+          @ExampleObject(name = "함께한 사람 없음", value = """
+              {
+                "isSuccess": true,
+                "code": "COMMON200",
+                "message": "성공입니다.",
+                "result": []
+              }
+              """)
+      }))
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "403", description = "온보딩을 완료하지 않은 회원",
+      content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+          schema = @Schema(implementation = ApiResponse.class),
+          examples = @ExampleObject(value = UserSwagger.ONBOARDING_REQUIRED_EXAMPLE)))
+  ResponseEntity<ApiResponse<List<RecentPlayerResponse>>> recent(
+      @Parameter(hidden = true) UserDetails principal);
 
   @Operation(
       summary = "다른 회원의 공개 프로필 조회",

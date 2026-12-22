@@ -25,9 +25,10 @@ public record PublicProfileResponse(
     @Schema(description = "활동 지역(자치구). 코드 오름차순, 최대 3개")
     List<RegionResponse> activityAreas,
     List<PreferredTimeSlot> preferredTimeSlots,
-    @Schema(description = "이 회원에게 지금 경기 제안을 보낼 수 있는지 여부. "
-        + "제안 받기를 켰고 선호 시간대와 선호 경기 방식을 모두 입력했을 때만 true")
+    @Schema(description = PublicProfileResponse.PROPOSAL_AVAILABLE_DESCRIPTION)
     boolean proposalAvailable) {
+  static final String PROPOSAL_AVAILABLE_DESCRIPTION = "이 회원에게 지금 경기 제안을 보낼 수 있는지 여부. "
+      + "제안 받기를 켰고 선호 시간대와 선호 경기 방식을 모두 입력했을 때만 true";
 
   public static PublicProfileResponse from(User user, YearMonth currentMonth) {
     return new PublicProfileResponse(

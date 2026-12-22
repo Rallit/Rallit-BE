@@ -15,6 +15,7 @@ import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.user.enums.Gender;
 import com.rallit.global.config.TimeConfig;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -180,4 +181,17 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			where m.id = :id
 			""")
 	Optional<Match> findDetailById(@Param("id") Long id);
+
+	@Query("""
+			select m from Match m
+			join fetch m.courtSlot s
+			where m.status <> com.rallit.domain.match.enums.MatchStatus.CANCELED and s.endsAt <= :now
+			and exists (
+				select a.id from MatchApplication a
+				where a.match.id = m.id and a.status = com.rallit.domain.match.enums.MatchApplicationStatus.CONFIRMED
+				and (m.host.id = :userId or a.applicant.id = :userId)
+			)
+			order by s.startsAt desc, m.id desc
+			""")
+	List<Match> findPlayedMatches(@Param("userId") Long userId, @Param("now") Instant now, Limit limit);
 }

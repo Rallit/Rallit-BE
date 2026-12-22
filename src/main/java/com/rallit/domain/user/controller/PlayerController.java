@@ -3,6 +3,7 @@ package com.rallit.domain.user.controller;
 import com.rallit.domain.user.controller.swagger.PlayerSwagger;
 import com.rallit.domain.user.dto.PlayerResponse;
 import com.rallit.domain.user.dto.PublicProfileResponse;
+import com.rallit.domain.user.dto.RecentPlayerResponse;
 import com.rallit.domain.user.enums.PreferredTimeSlot;
 import com.rallit.domain.user.exception.UserErrorStatus;
 import com.rallit.domain.user.service.PlayerService;
@@ -13,6 +14,7 @@ import com.rallit.global.security.authentication.UserDetails;
 import java.math.BigDecimal;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -40,6 +42,14 @@ public class PlayerController implements PlayerSwagger {
     requireOnboarding(principal);
     return ResponseEntity.ok(ApiResponse.onSuccess(
         players.list(principal.userId(), minNtrp, maxNtrp, areaCodes, timeSlots, page, size)));
+  }
+
+  @Override
+  @GetMapping(value = "/players/recent", produces = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<ApiResponse<List<RecentPlayerResponse>>> recent(
+      @AuthenticationPrincipal UserDetails principal) {
+    requireOnboarding(principal);
+    return ResponseEntity.ok(ApiResponse.onSuccess(players.recent(principal.userId())));
   }
 
   @Override
