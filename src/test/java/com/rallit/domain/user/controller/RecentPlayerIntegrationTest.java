@@ -198,6 +198,36 @@ class RecentPlayerIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
+  void picksTheLatestThreeAcrossHostedAndJoinedMatches() throws Exception {
+    var viewer = user();
+    var first = user();
+    var second = user();
+    var third = user();
+    played(4, viewer, user());
+    played(4, user(), viewer);
+    played(3, viewer, third);
+    played(3, second, viewer);
+    played(1, viewer, first);
+
+    recent(viewer).andExpect(jsonPath("$.result[*].userId").value(ids(first, second, third)));
+  }
+
+  @Test
+  void prefersTheLaterCreatedMatchWhenStartTimesAreTheSame() throws Exception {
+    var viewer = user();
+    var joinedHost = user();
+    var fourth = user();
+    var fifth = user();
+    played(1, viewer, user());
+    played(1, viewer, user());
+    played(1, joinedHost, viewer);
+    played(1, viewer, fourth);
+    played(1, viewer, fifth);
+
+    recent(viewer).andExpect(jsonPath("$.result[*].userId").value(ids(fifth, fourth, joinedHost)));
+  }
+
+  @Test
   void showsTheSeoulDateOfTheLatestPlayedMatchOnPublicProfiles() throws Exception {
     var viewer = user();
     var host = user();
@@ -221,6 +251,17 @@ class RecentPlayerIntegrationTest extends IntegrationTestSupport {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.result", hasKey("recentMatchDate")))
         .andExpect(jsonPath("$.result.recentMatchDate").value(nullValue()));
+  }
+
+  @Test
+  void showsTheStartDateWhenTheLatestMatchEndsAfterMidnight() throws Exception {
+    var host = user();
+    var date = LocalDate.ofInstant(now, TimeConfig.SERVICE_ZONE).minusDays(3);
+    match(date.atTime(23, 0).atZone(TimeConfig.SERVICE_ZONE).toInstant(), host, user());
+
+    profile(host, host)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result.recentMatchDate").value(date.toString()));
   }
 
   @Test
