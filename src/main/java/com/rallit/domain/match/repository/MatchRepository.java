@@ -109,6 +109,7 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 
 	@Query(value = """
 			select m from Match m
+			join fetch m.host
 			join fetch m.courtSlot s
 			join fetch s.court c
 			left join fetch c.area area
@@ -124,6 +125,7 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 
 	@Query(value = """
 			select m from Match m
+			join fetch m.host
 			join fetch m.courtSlot s
 			join fetch s.court c
 			join fetch c.area area
@@ -138,6 +140,7 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 
 	@Query("""
 			select m from Match m
+			join fetch m.host
 			join fetch m.courtSlot s
 			join fetch s.court c
 			join fetch c.area

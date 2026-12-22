@@ -150,6 +150,9 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath(detailJson + ".examples['신청 가능'].value.result.recruitmentDeadline")
             .value("2026-11-15T04:00:00Z"))
         .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.startsAt.format").value("date-time"))
+        .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.sameGenderOnly.type").value("boolean"))
+        .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.hostGender.enum",
+            containsInAnyOrder("MALE", "FEMALE")))
         .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.areaCode.type[*]",
             containsInAnyOrder("string", "null")))
         .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.courtThumbnailUrl.type[*]",

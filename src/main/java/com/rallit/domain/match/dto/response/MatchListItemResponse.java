@@ -8,6 +8,7 @@ import com.rallit.domain.court.dto.CourtThumbnailResponse;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.enums.MatchType;
+import com.rallit.domain.user.enums.Gender;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 public record MatchListItemResponse(Long matchId, MatchStatus matchStatus, List<MatchType> matchTypes,
@@ -22,7 +23,9 @@ public record MatchListItemResponse(Long matchId, MatchStatus matchStatus, List<
 		@Schema(description = "모집 NTRP 하한. 미설정이면 null", types = {"number", "null"}) BigDecimal minNtrp,
 		@Schema(description = "모집 NTRP 상한. 미설정이면 null", types = {"number", "null"}) BigDecimal maxNtrp,
 		@Schema(description = "호스트와 참가 확정 인원을 합한 수") long currentParticipantCount,
-		@Schema(description = "호스트 1명과 남녀 모집 정원을 합한 수") int capacity) {
+		@Schema(description = "호스트 1명과 남녀 모집 정원을 합한 수") int capacity,
+		@Schema(description = "호스트와 같은 성별만 모집하는지 여부") boolean sameGenderOnly,
+		@Schema(description = "호스트 성별. `sameGenderOnly`가 true이면 모집하는 성별과 같습니다.") Gender hostGender) {
 
 	public static MatchListItemResponse from(Match match, long occupiedSeats) {
 		var slot = match.getCourtSlot();
@@ -33,6 +36,7 @@ public record MatchListItemResponse(Long matchId, MatchStatus matchStatus, List<
 				slot.getStartsAt(), slot.getEndsAt(),
 				court.getName(), area == null ? null : area.getCode(), area == null ? null : area.getName(),
 				thumbnailUrl, match.getParticipationFee(), match.getMinNtrp(), match.getMaxNtrp(),
-				1 + occupiedSeats, 1 + match.getMaleRecruitCount() + match.getFemaleRecruitCount());
+				1 + occupiedSeats, 1 + match.getMaleRecruitCount() + match.getFemaleRecruitCount(),
+				match.isSameGenderOnly(), match.getHost().getGender());
 	}
 }

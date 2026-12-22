@@ -140,12 +140,30 @@ class MatchListIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void runsTheSameNumberOfQueriesRegardlessOfTheNumberOfCourts() throws Exception {
+	void showsWhetherOnlyTheHostGenderIsRecruited() throws Exception {
+		var court = court(MAPO);
+		open(match(court, date, "10:00").sameGenderOnly(true));
+		host = member(Gender.FEMALE);
+		open(match(court, date, "11:00"));
+
+		list(bearer(member(Gender.FEMALE)), "sort", "EARLIEST")
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.totalElements").value(2))
+				.andExpect(jsonPath("$.result.items[0].sameGenderOnly").value(true))
+				.andExpect(jsonPath("$.result.items[0].hostGender").value("MALE"))
+				.andExpect(jsonPath("$.result.items[1].sameGenderOnly").value(false))
+				.andExpect(jsonPath("$.result.items[1].hostGender").value("FEMALE"));
+	}
+
+	@Test
+	void runsTheSameNumberOfQueriesRegardlessOfTheNumberOfCourtsAndHosts() throws Exception {
 		open(match(court(MAPO), date, "10:00"));
 		String auth = bearer(member(Gender.FEMALE));
 		long single = countQueries(auth, 1);
 
+		host = member(Gender.FEMALE);
 		open(match(court(JUNG), date, "11:00"));
+		host = member(Gender.MALE);
 		open(match(court(SEODAEMUN), date, "12:00"));
 
 		assertThat(countQueries(auth, 3)).isEqualTo(single);

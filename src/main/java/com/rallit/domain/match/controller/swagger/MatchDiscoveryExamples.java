@@ -24,7 +24,9 @@ final class MatchDiscoveryExamples {
 			      "minNtrp": 2.5,
 			      "maxNtrp": 3.5,
 			      "currentParticipantCount": 1,
-			      "capacity": 2
+			      "capacity": 2,
+			      "sameGenderOnly": true,
+			      "hostGender": "FEMALE"
 			    }],
 			    "page": 0,
 			    "size": 20,
