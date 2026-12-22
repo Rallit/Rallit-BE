@@ -6,7 +6,6 @@ import com.rallit.domain.user.exception.OnboardingProfileValidationException;
 import com.rallit.domain.user.exception.OnboardingProfileValidationException.Reason;
 import java.math.BigDecimal;
 import java.time.YearMonth;
-import java.util.Objects;
 import java.util.Set;
 
 public record OnboardingProfile(
@@ -24,33 +23,26 @@ public record OnboardingProfile(
   public static final YearMonth EARLIEST_TENNIS_START = YearMonth.of(1900, 1);
 
   public OnboardingProfile {
-    preferredMatchTypes = preferredMatchTypes == null ? Set.of() : preferredMatchTypes;
-    activityAreas = activityAreas == null ? Set.of() : activityAreas;
-    preferredTimeSlots = preferredTimeSlots == null ? Set.of() : preferredTimeSlots;
     if (nickname == null || !nickname.matches(NICKNAME_PATTERN)
         || gender == null || ageGroup == null || tennisStartedOn == null
-        || !Ntrp.isSupported(ntrp)
-        || containsNull(preferredMatchTypes) || containsNull(preferredTimeSlots)) {
+        || !Ntrp.isSupported(ntrp)) {
       throw new OnboardingProfileValidationException(Reason.INVALID_REQUIRED_VALUES);
     }
-    if (containsNull(activityAreas) || activityAreas.size() > 3) {
-      throw new OnboardingProfileValidationException(Reason.INVALID_ACTIVITY_AREA);
-    }
-    if (sameGenderOnly && preferredMatchTypes.contains(PreferredMatchType.MIXED_DOUBLES)) {
-      throw new OnboardingProfileValidationException(Reason.INVALID_MATCH_PREFERENCES);
-    }
-    preferredMatchTypes = Set.copyOf(preferredMatchTypes);
-    activityAreas = Set.copyOf(activityAreas);
-    preferredTimeSlots = Set.copyOf(preferredTimeSlots);
+    MatchPreferences preferences = new MatchPreferences(
+        sameGenderOnly, preferredMatchTypes, activityAreas, preferredTimeSlots);
+    preferredMatchTypes = preferences.preferredMatchTypes();
+    activityAreas = preferences.activityAreas();
+    preferredTimeSlots = preferences.preferredTimeSlots();
+  }
+
+  public MatchPreferences matchPreferences() {
+    return new MatchPreferences(
+        sameGenderOnly, preferredMatchTypes, activityAreas, preferredTimeSlots);
   }
 
   public void requireTennisStartedBy(YearMonth currentMonth) {
     if (tennisStartedOn.isBefore(EARLIEST_TENNIS_START) || tennisStartedOn.isAfter(currentMonth)) {
       throw new OnboardingProfileValidationException(Reason.INVALID_TENNIS_START);
     }
-  }
-
-  private static boolean containsNull(Set<?> values) {
-    return values.stream().anyMatch(Objects::isNull);
   }
 }

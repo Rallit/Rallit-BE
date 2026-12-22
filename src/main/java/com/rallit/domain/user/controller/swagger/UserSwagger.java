@@ -2,8 +2,10 @@ package com.rallit.domain.user.controller.swagger;
 
 import static com.rallit.domain.user.entity.OnboardingProfile.NICKNAME_PATTERN;
 
+import com.rallit.domain.user.dto.MatchPreferencesRequest;
 import com.rallit.domain.user.dto.NicknameAvailabilityResponse;
 import com.rallit.domain.user.dto.OnboardingRequest;
+import com.rallit.domain.user.dto.ProposalSettingRequest;
 import com.rallit.domain.user.dto.UserResponse;
 import com.rallit.global.apiPayload.ApiResponse;
 import com.rallit.global.security.authentication.UserDetails;
@@ -21,6 +23,14 @@ import org.springframework.http.ResponseEntity;
 @Tag(name = "회원")
 @SecurityRequirement(name = "bearerAuth")
 public interface UserSwagger {
+
+  String ONBOARDING_REQUIRED_EXAMPLE = """
+      {
+        "isSuccess": false,
+        "code": "COMMON403",
+        "message": "온보딩을 완료한 회원만 이용할 수 있습니다."
+      }
+      """;
 
   @Operation(
       summary = "내 회원 정보 조회",
@@ -95,6 +105,77 @@ public interface UserSwagger {
   ResponseEntity<ApiResponse<UserResponse>> completeOnboarding(
       UserDetails principal,
       @Valid OnboardingRequest request);
+
+  @Operation(
+      summary = "선호 경기 조건 저장",
+      description = """
+          - 온보딩을 완료한 회원이 프로필에서 선호 경기 조건을 저장합니다. 보낸 값으로 전체를 교체합니다.
+          - `sameGenderOnly`, `preferredMatchTypes`, `activityAreaCodes`, `preferredTimeSlots`는 선택값입니다. 생략하거나 `null`이면 `false`와 빈 목록으로 저장하므로, 유지할 값도 함께 보내야 합니다.
+          - `proposalEnabled`를 함께 보내면 경기 제안 받기 설정도 같이 저장합니다. 생략하거나 `null`이면 저장된 값을 유지합니다.
+          - `activityAreaCodes`는 최대 3개까지 보낼 수 있습니다.
+          - `sameGenderOnly`가 `true`이면 `MIXED_DOUBLES`를 함께 선택할 수 없습니다.
+          - 저장된 값은 `result.profile`과 `result.proposalEnabled`에서 확인합니다.
+          """,
+      requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+          required = true,
+          content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+              examples = @ExampleObject(name = "선호 경기 조건 저장 예시", value = """
+                  {
+                    "sameGenderOnly": false,
+                    "preferredMatchTypes": ["DOUBLES", "RALLY"],
+                    "activityAreaCodes": ["11440"],
+                    "preferredTimeSlots": ["WEEKEND_MORNING"],
+                    "proposalEnabled": true
+                  }
+                  """))),
+      responses = {
+          @io.swagger.v3.oas.annotations.responses.ApiResponse(
+              responseCode = "200", description = "저장 완료", useReturnTypeSchema = true),
+          @io.swagger.v3.oas.annotations.responses.ApiResponse(
+              responseCode = "400", description = "형식 오류 또는 유효하지 않은 선택",
+              content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                  schema = @Schema(implementation = ApiResponse.class))),
+          @io.swagger.v3.oas.annotations.responses.ApiResponse(
+              responseCode = "403", description = "온보딩을 완료하지 않은 회원",
+              content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                  schema = @Schema(implementation = ApiResponse.class),
+                  examples = @ExampleObject(value = ONBOARDING_REQUIRED_EXAMPLE)))
+      })
+  ResponseEntity<ApiResponse<UserResponse>> updateMatchPreferences(
+      UserDetails principal,
+      @Valid MatchPreferencesRequest request);
+
+  @Operation(
+      summary = "경기 제안 받기 설정",
+      description = """
+          - 다른 회원의 경기 제안을 받을지 켜거나 끕니다. 가입 직후 기본값은 `false`입니다.
+          - 선호 경기 조건과 함께 저장할 때는 선호 경기 조건 저장 API의 `proposalEnabled`를 사용할 수 있습니다.
+          - 저장된 값은 `result.proposalEnabled`에서 확인합니다.
+          """,
+      requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(
+          required = true,
+          content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+              examples = @ExampleObject(name = "제안 받기 켜기", value = """
+                  {
+                    "proposalEnabled": true
+                  }
+                  """))),
+      responses = {
+          @io.swagger.v3.oas.annotations.responses.ApiResponse(
+              responseCode = "200", description = "설정 완료", useReturnTypeSchema = true),
+          @io.swagger.v3.oas.annotations.responses.ApiResponse(
+              responseCode = "400", description = "`proposalEnabled` 누락 또는 형식 오류",
+              content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                  schema = @Schema(implementation = ApiResponse.class))),
+          @io.swagger.v3.oas.annotations.responses.ApiResponse(
+              responseCode = "403", description = "온보딩을 완료하지 않은 회원",
+              content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                  schema = @Schema(implementation = ApiResponse.class),
+                  examples = @ExampleObject(value = ONBOARDING_REQUIRED_EXAMPLE)))
+      })
+  ResponseEntity<ApiResponse<UserResponse>> changeProposalSetting(
+      UserDetails principal,
+      @Valid ProposalSettingRequest request);
 
   @Operation(
       summary = "닉네임 사용 가능 여부 조회",

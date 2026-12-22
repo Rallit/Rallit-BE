@@ -78,6 +78,9 @@ public class User extends BaseEntity {
 	@Column(nullable = false)
 	private boolean sameGenderOnly;
 
+	@Column(nullable = false)
+	private boolean proposalEnabled;
+
 	private Instant withdrawnAt;
 
 	@ElementCollection
@@ -148,7 +151,7 @@ public class User extends BaseEntity {
 		ageGroup = profile.ageGroup();
 		tennisStartedOn = profile.tennisStartedOn().atDay(1);
 		ntrp = profile.ntrp();
-		applyMatchPreferences(profile);
+		applyMatchPreferences(profile.matchPreferences());
 		status = UserStatus.ACTIVE;
 	}
 
@@ -164,14 +167,30 @@ public class User extends BaseEntity {
 				&& preferredTimeSlots.equals(profile.preferredTimeSlots());
 	}
 
-	private void applyMatchPreferences(OnboardingProfile profile) {
-		sameGenderOnly = profile.sameGenderOnly();
+	public void updateMatchPreferences(MatchPreferences preferences) {
+		requireActive();
+		applyMatchPreferences(preferences);
+	}
+
+	public void changeProposalEnabled(boolean enabled) {
+		requireActive();
+		proposalEnabled = enabled;
+	}
+
+	private void requireActive() {
+		if (status != UserStatus.ACTIVE) {
+			throw new IllegalStateException("User has not completed onboarding");
+		}
+	}
+
+	private void applyMatchPreferences(MatchPreferences preferences) {
+		sameGenderOnly = preferences.sameGenderOnly();
 		preferredMatchTypes.clear();
-		preferredMatchTypes.addAll(profile.preferredMatchTypes());
+		preferredMatchTypes.addAll(preferences.preferredMatchTypes());
 		activityAreas.clear();
-		activityAreas.addAll(profile.activityAreas());
+		activityAreas.addAll(preferences.activityAreas());
 		preferredTimeSlots.clear();
-		preferredTimeSlots.addAll(profile.preferredTimeSlots());
+		preferredTimeSlots.addAll(preferences.preferredTimeSlots());
 	}
 
 	private Set<String> areaCodes(Set<Area> areas) {
