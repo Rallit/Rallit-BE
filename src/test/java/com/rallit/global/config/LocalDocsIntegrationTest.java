@@ -127,8 +127,9 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath(list + ".security[0].bearerAuth").exists())
         .andExpect(jsonPath(detail + ".security[0].bearerAuth").exists())
         .andExpect(jsonPath(list + ".parameters[*].name",
-            containsInAnyOrder("date", "startTimeFrom", "startTimeTo", "matchTypes", "applicableOnly", "page", "size")))
-        .andExpect(jsonPath(list + ".parameters[?(@.name == 'date')].schema.format").value("date"))
+            containsInAnyOrder("dates", "startTimeFrom", "startTimeTo", "matchTypes", "applicableOnly", "page", "size")))
+        .andExpect(jsonPath(list + ".parameters[?(@.name == 'dates')].schema.items.format").value("date"))
+        .andExpect(jsonPath(list + ".parameters[?(@.name == 'dates')].schema.maxItems").value(14))
         .andExpect(jsonPath(list + ".parameters[?(@.name == 'applicableOnly')].schema.default").value(false))
         .andExpect(jsonPath(list + ".parameters[?(@.name == 'size')].schema.maximum").value(50))
         .andExpect(jsonPath(detail + ".parameters[0].name").value("matchId"))

@@ -1,7 +1,7 @@
 package com.rallit.domain.match.controller;
 
 import com.rallit.domain.match.controller.swagger.MatchDiscoverySwagger;
-import com.rallit.domain.match.dto.request.MatchDate;
+import com.rallit.domain.match.dto.request.MatchListFilter;
 import com.rallit.domain.match.dto.response.MatchDetailResponse;
 import com.rallit.domain.match.dto.response.MatchListItemResponse;
 import com.rallit.domain.match.enums.MatchType;
@@ -35,17 +35,16 @@ public class MatchDiscoveryController implements MatchDiscoverySwagger {
 	@GetMapping
 	public ResponseEntity<ApiResponse<PageResponse<MatchListItemResponse>>> list(
 			@AuthenticationPrincipal UserDetails principal,
-			@RequestParam(required = false) String date,
+			@RequestParam(required = false) List<String> dates,
 			@RequestParam(required = false) @DateTimeFormat(pattern = "HH:mm") LocalTime startTimeFrom,
-			@RequestParam(required = false) @DateTimeFormat(pattern = "HH:mm") LocalTime startTimeTo,
+			@RequestParam(required = false) String startTimeTo,
 			@RequestParam(required = false) List<MatchType> matchTypes,
 			@RequestParam(defaultValue = "false") boolean applicableOnly,
 			@RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "20") int size) {
 		requireOnboarding(principal);
-		return ResponseEntity.ok(ApiResponse.onSuccess(
-				discovery.list(principal.userId(), date == null ? null : MatchDate.parse(date), startTimeFrom,
-						startTimeTo, matchTypes, applicableOnly, page, size)));
+		var filter = MatchListFilter.of(dates, startTimeFrom, startTimeTo, matchTypes, applicableOnly);
+		return ResponseEntity.ok(ApiResponse.onSuccess(discovery.list(principal.userId(), filter, page, size)));
 	}
 
 	@Override

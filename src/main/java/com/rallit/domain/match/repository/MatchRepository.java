@@ -49,15 +49,9 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 
 	String MATCH_TYPE_FILTER = "and (:allTypes = true or " + MATCH_TYPE_EXISTS + ") ";
 
-	String DISCOVERY_FILTER = RECRUITING_FILTER + """
-			and (cast(:from as Instant) is null or s.startsAt >= :from)
-			and (cast(:before as Instant) is null or s.startsAt < :before)
-			and (cast(:endsBy as Instant) is null or s.endsAt <= :endsBy)
-			""" + MATCH_TYPE_FILTER;
-
 	// Keep the eligibility predicates aligned with MatchApplicationEligibility.
-	String APPLICANT_FILTER = """
-			and m.host.id <> :applicantId
+	String APPLICABLE_CONDITION = """
+			m.host.id <> :applicantId
 			and (m.sameGenderOnly = false or m.host.gender = :gender)
 			and (select count(a) from MatchApplication a
 				where a.match.id = m.id and a.applicantGender = :gender
@@ -71,6 +65,8 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			)
 			""";
 
+	String APPLICANT_FILTER = "and " + APPLICABLE_CONDITION;
+
 	String SAME_GENDER_PREFERENCE_FILTER = """
 			and (:sameGenderOnly = false or m.sameGenderOnly = true)
 			""";
@@ -78,6 +74,13 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 	String HAS_NTRP_BOUND = """
 			(m.minNtrp is not null or m.maxNtrp is not null)
 			""";
+
+	String LIST_FILTER = RECRUITING_FILTER + MATCH_TYPE_FILTER
+			+ "and (:allDates = true or " + LOCAL_START_DATE + " in :dates) "
+			+ "and cast(" + LOCAL_STARTS_AT + " as LocalTime) >= :startTime "
+			+ "and (:anyEndTime = true or " + LOCAL_ENDS_AT
+			+ " <= timestampadd(minute, :endMinute, cast(" + LOCAL_START_DATE + " as LocalDateTime))) "
+			+ "and (:applicableOnly = false or (" + APPLICABLE_CONDITION + ")) ";
 
 	String HOME_RECOMMENDATION_FILTER = RECRUITING_FILTER + MATCH_TYPE_FILTER + APPLICANT_FILTER
 			+ SAME_GENDER_PREFERENCE_FILTER + """
@@ -92,22 +95,11 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			join fetch m.courtSlot s
 			join fetch s.court c
 			left join fetch c.area
-			""" + DISCOVERY_FILTER + "order by s.startsAt, m.id",
-			countQuery = "select count(m) from Match m join m.courtSlot s " + DISCOVERY_FILTER)
+			""" + LIST_FILTER + "order by s.startsAt, m.id",
+			countQuery = "select count(m) from Match m join m.courtSlot s " + LIST_FILTER)
 	Page<Match> findRecruitingMatches(MatchStatus matchStatus, Instant now,
-			Instant from, Instant before, Instant endsBy, boolean allTypes,
-			Collection<MatchType> types, Pageable pageable);
-
-	@Query(value = """
-			select m from Match m
-			join fetch m.courtSlot s
-			join fetch s.court c
-			left join fetch c.area
-			""" + DISCOVERY_FILTER + APPLICANT_FILTER + "order by s.startsAt, m.id",
-			countQuery = "select count(m) from Match m join m.courtSlot s " + DISCOVERY_FILTER + APPLICANT_FILTER)
-	Page<Match> findApplicableMatches(MatchStatus matchStatus, Instant now,
-			Instant from, Instant before, Instant endsBy, boolean allTypes,
-			Collection<MatchType> types, Long applicantId, Gender gender,
+			boolean allTypes, Collection<MatchType> types, boolean allDates, Collection<LocalDate> dates,
+			LocalTime startTime, boolean anyEndTime, long endMinute, boolean applicableOnly, Long applicantId, Gender gender,
 			Collection<MatchApplicationStatus> blockingStatuses, Pageable pageable);
 
 	@Query(value = """

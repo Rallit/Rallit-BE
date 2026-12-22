@@ -59,13 +59,13 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 	void listDetailAndApplicationUseTheSameMatchId() throws Exception {
 		String bearer = bearer(activeUser());
 		LocalDate date = LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7);
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString()))
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(0));
 
 		createRecruitingMatches(date);
 		String list = mvc.perform(get("/api/v1/matches").header("Authorization", bearer)
-						.param("date", date.toString()).param("size", "1"))
+						.param("dates", date.toString()).param("size", "1"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.code").value("COMMON200"))
 				.andExpect(jsonPath("$.result.items", hasSize(1)))
@@ -109,7 +109,7 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 
 		assertThat(jdbc.queryForObject("select count(*) from match_application where match_id = ? and status = 'PENDING'",
 				Long.class, matchId)).isEqualTo(1L);
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString()))
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(3))
 				.andExpect(jsonPath("$.result.items[0].matchId").value(matchId))
@@ -126,24 +126,24 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 		LocalDate date = LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7);
 		createRecruitingMatches(date);
 
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString())
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
 						.param("size", "1").param("page", "2"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.hasNext").value(false));
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString())
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
 						.param("matchTypes", "SINGLES").param("size", "1").param("page", "0"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(1))
 				.andExpect(jsonPath("$.result.hasNext").value(false));
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString())
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
 						.param("matchTypes", "SINGLES").param("size", "1").param("page", "1"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("MATCH_PAGE_OUT_OF_RANGE"));
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString())
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
 						.param("matchTypes", "DOUBLES").param("page", "0"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.items", hasSize(0)));
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString())
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
 						.param("matchTypes", "DOUBLES").param("page", "1"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("MATCH_PAGE_OUT_OF_RANGE"));
@@ -155,15 +155,15 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 		LocalDate date = LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7);
 		createRecruitingMatches(date);
 
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString())
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
 						.param("matchTypes", "SINGLES,"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("COMMON400"));
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString())
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
 						.param("matchTypes", "SINGLES", ""))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("COMMON400"));
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString())
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
 						.param("matchTypes", "SINGLES", "SINGLES", "SINGLES", "SINGLES", "SINGLES", "SINGLES"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(1));
@@ -191,25 +191,25 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 				values (?, ?, 'FEMALE', 'PENDING', now(), now(), now())
 				""", doublesId, activeUser().getId());
 
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString())
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
 						.param("size", "1").param("applicableOnly", "false"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(3))
 				.andExpect(jsonPath("$.result.items[0].matchId").value(singlesId));
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString())
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
 						.param("size", "1").param("applicableOnly", "true"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(1))
 				.andExpect(jsonPath("$.result.hasNext").value(false))
 				.andExpect(jsonPath("$.result.items[0].matchId").value(doublesId));
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString())
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
 						.param("size", "1").param("page", "1").param("applicableOnly", "true"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("MATCH_PAGE_OUT_OF_RANGE"));
 
 		for (String occupyingStatus : List.of("PAYMENT_PENDING", "CONFIRMED")) {
 			jdbc.update("update match_application set status = ? where match_id = ?", occupyingStatus, doublesId);
-			mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString())
+			mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
 							.param("applicableOnly", "true"))
 					.andExpect(status().isOk())
 					.andExpect(jsonPath("$.result.totalElements").value(0))
@@ -224,7 +224,7 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 		LocalDate date = LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7);
 		var fixtures = createRecruitingMatches(date);
 
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString())
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
 						.param("matchTypes", "SINGLES", "RALLY").param("applicableOnly", "true"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(1))
@@ -235,12 +235,12 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 	void rejectsInvalidCalendarDatesAndYearsOutsideFourDigits() throws Exception {
 		String bearer = bearer(activeUser());
 		for (String date : new String[]{"+999999999-12-31", "+500000-01-01", "0000-01-01", "2026-02-30"}) {
-			mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date))
+			mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date))
 					.andExpect(status().isBadRequest())
 					.andExpect(jsonPath("$.code").value("COMMON400"));
 		}
 
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", "9999-12-31"))
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", "9999-12-31"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(0));
 	}
@@ -250,20 +250,20 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 		String bearer = bearer(activeUser());
 		LocalDate date = LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7);
 		createRecruitingMatches(date);
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString())
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
 						.param("startTimeFrom", "10:00").param("startTimeTo", "12:00")
 						.param("matchTypes", "SINGLES", "RALLY"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(1))
 				.andExpect(jsonPath("$.result.items[0].matchTypes[0]").value("SINGLES"));
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString())
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
 						.param("startTimeFrom", "10:00").param("startTimeTo", "11:00"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(0));
 		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("startTimeTo", "12:00"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("MATCH_DATE_REQUIRED_FOR_TIME_FILTER"));
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString())
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
 						.param("startTimeFrom", "12:00").param("startTimeTo", "11:00"))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("MATCH_INVALID_TIME_RANGE"));
@@ -281,7 +281,7 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 		String bearer = bearer(activeUser(Gender.FEMALE));
 		LocalDate date = LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7);
 		var matches = createRecruitingMatches(date);
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString())
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
 						.param("applicableOnly", "true"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(3))
@@ -292,7 +292,7 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.evidenceVerified").doesNotExist());
 
 		jdbc.update("update match set status = 'CANCELED' where id = ?", matches.singlesId());
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString()))
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(2));
 		mvc.perform(get("/api/v1/matches/{matchId}", matches.singlesId()).header("Authorization", bearer))
@@ -353,7 +353,7 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 		jdbc.update("update match set recruitment_deadline = ? where id = ?",
 				Timestamp.from(date.minusDays(8).atStartOfDay(SEOUL).toInstant()), matchId);
 		entityManager.clear();
-		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("date", date.toString()))
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(2));
 		mvc.perform(get("/api/v1/matches/{matchId}", matchId).header("Authorization", bearer))

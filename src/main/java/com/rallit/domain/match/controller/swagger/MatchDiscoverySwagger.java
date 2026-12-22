@@ -1,6 +1,7 @@
 package com.rallit.domain.match.controller.swagger;
 
 import com.rallit.domain.match.dto.request.MatchDate;
+import com.rallit.domain.match.dto.request.MatchTime;
 import com.rallit.domain.match.dto.response.MatchDetailResponse;
 import com.rallit.domain.match.dto.response.MatchListItemResponse;
 import com.rallit.domain.match.enums.MatchType;
@@ -9,6 +10,7 @@ import com.rallit.global.apiPayload.PageResponse;
 import com.rallit.global.security.authentication.UserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -20,6 +22,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import java.time.LocalTime;
 import java.util.List;
 import org.springframework.http.MediaType;
@@ -62,16 +65,21 @@ public interface MatchDiscoverySwagger {
 	})
 	ResponseEntity<ApiResponse<PageResponse<MatchListItemResponse>>> list(
 			@Parameter(hidden = true) UserDetails principal,
-			@Parameter(description = "경기 시작일(서울 기준). 연도 0001~9999. 생략하면 현재 모집 중인 향후 경기를 조회합니다.",
-					schema = @Schema(type = "string", format = "date", example = "2026-11-15"))
-			@Pattern(regexp = MatchDate.PATTERN) String date,
-			@Parameter(description = "가장 이른 경기 시작 시각(HH:mm, 경계 포함). 입력 시 date가 필요합니다.",
+			@Parameter(description = "경기 시작일(서울 기준). 최대 14개. 선택한 날짜 중 하루라도 일치하면 포함합니다. "
+					+ "`dates=2026-11-15&dates=2026-11-21` 또는 `dates=2026-11-15,2026-11-21`로 전달할 수 있습니다. "
+					+ "생략하면 현재 모집 중인 향후 경기를 조회합니다.",
+					array = @ArraySchema(schema = @Schema(type = "string", format = "date", example = "2026-11-15"),
+							maxItems = 14))
+			@Size(max = 14) List<@NotNull @Pattern(regexp = MatchDate.PATTERN) String> dates,
+			@Parameter(description = "가장 이른 경기 시작 시각(HH:mm, 경계 포함). 선택한 모든 날짜에 적용하며, "
+					+ "입력 시 dates가 필요합니다.",
 					schema = @Schema(type = "string", example = "14:00"))
 			LocalTime startTimeFrom,
-			@Parameter(description = "가장 늦은 경기 종료 시각(HH:mm, 경계 포함). 입력 시 date가 필요하며, "
+			@Parameter(description = "가장 늦은 경기 종료 시각(HH:mm, 경계 포함). 선택한 모든 날짜에 적용하며, "
+					+ "입력 시 dates가 필요합니다. `24:00`은 다음 날 자정입니다. "
 					+ "두 시간 조건을 함께 쓰면 시작 시간보다 늦어야 합니다.",
 					schema = @Schema(type = "string", example = "18:00"))
-			LocalTime startTimeTo,
+			@Pattern(regexp = MatchTime.END_PATTERN) String startTimeTo,
 			@Parameter(description = "경기 방식 중 하나 이상이 일치하면 포함합니다. "
 					+ "`matchTypes=SINGLES&matchTypes=RALLY` 또는 `matchTypes=SINGLES,RALLY`로 전달할 수 있습니다.")
 			List<@NotNull MatchType> matchTypes,

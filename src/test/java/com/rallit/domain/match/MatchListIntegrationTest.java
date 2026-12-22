@@ -12,9 +12,13 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
+import com.jayway.jsonpath.JsonPath;
 import com.rallit.domain.auth.model.LoginTarget;
 import com.rallit.domain.auth.service.TokenSessionService;
 import com.rallit.domain.court.entity.Court;
@@ -85,6 +89,67 @@ class MatchListIntegrationTest extends IntegrationTestSupport {
 		open(match(court(SEODAEMUN), date, "12:00"));
 
 		assertThat(countQueries(auth, 3)).isEqualTo(single);
+	}
+
+	@Test
+	void appliesTheSameTimeWindowToEverySelectedDate() throws Exception {
+		var court = court(MAPO);
+		var nextDate = date.plusDays(2);
+		long first = open(match(court, date, "14:00"));
+		long second = open(match(court, nextDate, "15:00"));
+		open(match(court, date, "13:00"));
+		open(match(court, nextDate, "16:00"));
+		open(match(court, date.plusDays(1), "14:00"));
+		String auth = bearer(member(Gender.FEMALE));
+
+		assertIds(list(auth, "dates", date.toString(), "dates", nextDate.toString(),
+				"startTimeFrom", "14:00", "startTimeTo", "17:00"), first, second);
+		assertIds(list(auth, "dates", date + "," + nextDate, "startTimeFrom", "14:00", "startTimeTo", "17:00"),
+				first, second);
+		list(auth, "dates", date.toString(), "dates", nextDate.toString())
+				.andExpect(jsonPath("$.result.totalElements").value(4));
+	}
+
+	@Test
+	void acceptsMidnightAsTheEndTime() throws Exception {
+		var court = court(MAPO);
+		long untilMidnight = open(match(court, date, "22:00"));
+		long pastMidnight = open(match(court, date, "23:00"));
+		open(match(court, date.plusDays(1), "00:00"));
+		String auth = bearer(member(Gender.FEMALE));
+
+		assertIds(list(auth, "dates", date.toString(), "startTimeFrom", "22:00", "startTimeTo", "24:00"), untilMidnight);
+		assertIds(list(auth, "dates", date.toString(), "startTimeFrom", "22:00"), untilMidnight, pastMidnight);
+	}
+
+	@Test
+	void rejectsInvalidDatesAndTimes() throws Exception {
+		String auth = bearer(member(Gender.FEMALE));
+		String fifteenDates = IntStream.range(0, 15).mapToObj(day -> date.plusDays(day).toString())
+				.collect(Collectors.joining(","));
+
+		assertBadRequest(list(auth, "dates", fifteenDates), "COMMON400");
+		assertBadRequest(list(auth, "dates", date + ","), "COMMON400");
+		assertBadRequest(list(auth, "dates", date + ",2026-02-30"), "COMMON400");
+		assertBadRequest(list(auth, "dates", date.toString(), "startTimeFrom", "24:00"), "COMMON400");
+		assertBadRequest(list(auth, "dates", date.toString(), "startTimeTo", "24:01"), "COMMON400");
+		assertBadRequest(list(auth, "dates", date.toString(), "startTimeTo", "9:00"), "COMMON400");
+		assertBadRequest(list(auth, "startTimeTo", "24:00"), "MATCH_DATE_REQUIRED_FOR_TIME_FILTER");
+		assertBadRequest(list(auth, "startTimeFrom", "14:00"), "MATCH_DATE_REQUIRED_FOR_TIME_FILTER");
+		assertBadRequest(list(auth, "dates", date.toString(), "startTimeFrom", "14:00", "startTimeTo", "14:00"),
+				"MATCH_INVALID_TIME_RANGE");
+	}
+
+	private static void assertIds(ResultActions result, Long... matchIds) throws Exception {
+		String body = result.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.totalElements").value(matchIds.length))
+				.andReturn().getResponse().getContentAsString();
+		assertThat(JsonPath.<List<Number>>read(body, "$.result.items[*].matchId"))
+				.extracting(Number::longValue).containsExactly(matchIds);
+	}
+
+	private static void assertBadRequest(ResultActions result, String code) throws Exception {
+		result.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(code));
 	}
 
 	private long countQueries(String auth, int expectedItems) throws Exception {
