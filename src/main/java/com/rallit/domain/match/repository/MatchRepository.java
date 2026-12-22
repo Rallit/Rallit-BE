@@ -88,6 +88,12 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			+ " else case when " + LOCAL_START_HOUR + " < 12 then 'WEEKDAY_MORNING' else 'WEEKDAY_AFTERNOON' end"
 			+ " end) in :timeSlots ";
 
+	String PLAYED_FILTER = """
+			and m.status <> com.rallit.domain.match.enums.MatchStatus.CANCELED and s.endsAt <= :now
+			""";
+
+	String LATEST_FIRST = "order by s.startsAt desc, m.id desc";
+
 	@Query(value = """
 			select m from Match m
 			join fetch m.courtSlot s
@@ -185,13 +191,21 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 	@Query("""
 			select m from Match m
 			join fetch m.courtSlot s
-			where m.status <> com.rallit.domain.match.enums.MatchStatus.CANCELED and s.endsAt <= :now
+			where m.host.id = :hostId
 			and exists (
 				select a.id from MatchApplication a
 				where a.match.id = m.id and a.status = com.rallit.domain.match.enums.MatchApplicationStatus.CONFIRMED
-				and (m.host.id = :userId or a.applicant.id = :userId)
 			)
-			order by s.startsAt desc, m.id desc
-			""")
-	List<Match> findPlayedMatches(@Param("userId") Long userId, @Param("now") Instant now, Limit limit);
+			""" + PLAYED_FILTER + LATEST_FIRST)
+	List<Match> findPlayedMatchesByHostId(@Param("hostId") Long hostId, @Param("now") Instant now, Limit limit);
+
+	@Query("""
+			select m from MatchApplication a
+			join a.match m
+			join fetch m.courtSlot s
+			where a.applicant.id = :applicantId
+			and a.status = com.rallit.domain.match.enums.MatchApplicationStatus.CONFIRMED
+			""" + PLAYED_FILTER + LATEST_FIRST)
+	List<Match> findPlayedMatchesByApplicantId(@Param("applicantId") Long applicantId, @Param("now") Instant now,
+			Limit limit);
 }

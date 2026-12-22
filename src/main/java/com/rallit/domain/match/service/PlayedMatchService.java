@@ -1,7 +1,9 @@
 package com.rallit.domain.match.service;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -25,6 +27,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class PlayedMatchService {
 
 	private static final int RECENT_MATCH_COUNT = 3;
+
+	private static final Comparator<Match> LATEST_FIRST = Comparator
+			.comparing((Match match) -> match.getCourtSlot().getStartsAt())
+			.thenComparing(Match::getId)
+			.reversed();
 
 	private final MatchRepository matches;
 	private final MatchApplicationRepository applications;
@@ -53,6 +60,12 @@ public class PlayedMatchService {
 	}
 
 	private List<Match> findRecent(Long userId, int count) {
-		return matches.findPlayedMatches(userId, clock.instant(), Limit.of(count));
+		Instant now = clock.instant();
+		Limit limit = Limit.of(count);
+		return Stream.concat(matches.findPlayedMatchesByHostId(userId, now, limit).stream(),
+				matches.findPlayedMatchesByApplicantId(userId, now, limit).stream())
+				.sorted(LATEST_FIRST)
+				.limit(count)
+				.toList();
 	}
 }
