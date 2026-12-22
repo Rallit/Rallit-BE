@@ -308,6 +308,25 @@ class PlayerSearchIntegrationTest extends IntegrationTestSupport {
         .andExpect(status().isUnauthorized());
   }
 
+  @Test
+  void listsNewMemberOncePreferencesAreFilledWithoutTouchingProposalSetting() throws Exception {
+    var viewer = player("3.0", false, "[]", "[]");
+    var newcomer = onboarded("3.0");
+    search(viewer, "").andExpect(jsonPath("$.result.totalElements").value(0));
+
+    mvc.perform(put("/api/v1/users/me/preferences").header("Authorization", newcomer.bearer())
+            .contentType("application/json").content("""
+                {"preferredMatchTypes": ["DOUBLES"], "preferredTimeSlots": ["WEEKEND_MORNING"]}
+                """))
+        .andExpect(status().isOk());
+
+    search(viewer, "")
+        .andExpect(jsonPath("$.result.totalElements").value(1))
+        .andExpect(jsonPath("$.result.items[0].userId").value(newcomer.id()));
+    profile(viewer, newcomer.id())
+        .andExpect(jsonPath("$.result.proposalAvailable").value(true));
+  }
+
   private ResultActions profile(Member member, long userId) throws Exception {
     return mvc.perform(get("/api/v1/users/" + userId + "/profile")
         .header("Authorization", member.bearer()));
