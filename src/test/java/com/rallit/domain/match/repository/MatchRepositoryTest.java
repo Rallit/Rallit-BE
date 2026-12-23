@@ -7,7 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.EnumSet;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Set;
 
@@ -20,6 +20,7 @@ import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.enums.MatchType;
+import com.rallit.domain.user.entity.Ntrp;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.AgeGroup;
 import com.rallit.domain.user.enums.Gender;
@@ -238,7 +239,9 @@ class MatchRepositoryTest extends IntegrationTestSupport {
 	}
 
 	private List<Long> recruitingMatchIds(Instant now) {
-		return matchRepository.findRecruitingMatches(MatchStatus.RECRUITING, now, null,
-				null, null, true, EnumSet.allOf(MatchType.class), PageRequest.of(0, 100)).map(Match::getId).getContent();
+		return matchRepository.findRecruitingMatches(MatchStatus.RECRUITING, now, true, Set.of(), true, now, now,
+				Set.of(), LocalTime.MIDNIGHT, true, 0, true, Set.of(), Ntrp.LOWEST, Ntrp.HIGHEST, false, false, host.getId(),
+				host.getGender(), Set.of(), false, Set.of(), host.getNtrp(), PageRequest.of(0, 100))
+				.map(Match::getId).getContent();
 	}
 }

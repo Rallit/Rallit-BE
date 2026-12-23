@@ -22,10 +22,10 @@ public record MatchSearchRequest(
 				schema = @Schema(type = "string", example = "11440"), minItems = 1, maxItems = 3)
 		@NotEmpty @Size(max = 3) List<@NotNull @Pattern(regexp = "[0-9]{5}") String> areaCodes,
 		@Schema(description = "각 날짜의 가장 이른 경기 시작 시각(HH:mm).", example = "14:00")
-		@NotNull @Pattern(regexp = CLOCK_TIME) String startTimeFrom,
+		@NotNull @Pattern(regexp = MatchTime.PATTERN) String startTimeFrom,
 		@Schema(description = "각 날짜의 가장 늦은 경기 종료 시각(HH:mm). 24:00은 다음 날 자정입니다.",
 				example = "24:00")
-		@NotNull @Pattern(regexp = CLOCK_TIME + "|24:00") String startTimeTo,
+		@NotNull @Pattern(regexp = MatchTime.END_PATTERN) String startTimeTo,
 		@ArraySchema(arraySchema = @Schema(
 				description = "선택한 경기 방식 중 하나 이상과 일치해야 합니다.",
 				requiredMode = Schema.RequiredMode.REQUIRED), minItems = 1)
@@ -39,6 +39,4 @@ public record MatchSearchRequest(
 		@NotNull BigDecimal maxNtrp,
 		@Schema(description = "true이면 동성만 모집하는 매치로 제한합니다. false이면 동성만 조건을 추가로 적용하지 않습니다.")
 		@NotNull Boolean sameGenderOnly) {
-
-	private static final String CLOCK_TIME = "(?:[01][0-9]|2[0-3]):[0-5][0-9]";
 }

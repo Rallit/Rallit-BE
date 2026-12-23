@@ -8,25 +8,36 @@ import com.rallit.domain.court.dto.CourtThumbnailResponse;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.enums.MatchType;
+import com.rallit.domain.user.enums.Gender;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 public record MatchListItemResponse(Long matchId, MatchStatus matchStatus, List<MatchType> matchTypes,
 		Instant startsAt, Instant endsAt, String courtName,
+		@Schema(description = "코트가 속한 자치구 코드. 자치구가 등록되지 않은 코트는 null", example = "11440",
+				types = {"string", "null"}) String areaCode,
+		@Schema(description = "코트가 속한 자치구 이름. 자치구가 등록되지 않은 코트는 null", example = "마포구",
+				types = {"string", "null"}) String areaName,
 		@Schema(description = CourtThumbnailResponse.URL_DESCRIPTION + " 등록된 사진이 없으면 null입니다.",
 				types = {"string", "null"}) String courtThumbnailUrl,
 		Integer participationFee,
 		@Schema(description = "모집 NTRP 하한. 미설정이면 null", types = {"number", "null"}) BigDecimal minNtrp,
 		@Schema(description = "모집 NTRP 상한. 미설정이면 null", types = {"number", "null"}) BigDecimal maxNtrp,
-		@Schema(description = "호스트와 참가 확정 인원을 합한 수") long currentParticipantCount,
-		@Schema(description = "호스트 1명과 남녀 모집 정원을 합한 수") int capacity) {
+		@Schema(description = "호스트, 참가 확정 인원, 결제 대기 인원을 합한 수") long currentParticipantCount,
+		@Schema(description = "호스트 1명과 남녀 모집 정원을 합한 수") int capacity,
+		@Schema(description = "호스트와 같은 성별만 모집하는지 여부") boolean sameGenderOnly,
+		@Schema(description = "호스트 성별이자 모집하는 성별. `sameGenderOnly`가 false이면 null입니다.",
+				types = {"string", "null"}) Gender hostGender) {
 
 	public static MatchListItemResponse from(Match match, long occupiedSeats) {
 		var slot = match.getCourtSlot();
 		var court = slot.getCourt();
+		var area = court.getArea();
 		String thumbnailUrl = court.getThumbnailImageKey() == null ? null : CourtThumbnailResponse.urlFor(court.getId());
 		return new MatchListItemResponse(match.getId(), match.getStatus(), match.getMatchTypes().stream().sorted().toList(),
 				slot.getStartsAt(), slot.getEndsAt(),
-				court.getName(), thumbnailUrl, match.getParticipationFee(), match.getMinNtrp(), match.getMaxNtrp(),
-				1 + occupiedSeats, 1 + match.getMaleRecruitCount() + match.getFemaleRecruitCount());
+				court.getName(), area == null ? null : area.getCode(), area == null ? null : area.getName(),
+				thumbnailUrl, match.getParticipationFee(), match.getMinNtrp(), match.getMaxNtrp(),
+				1 + occupiedSeats, 1 + match.getMaleRecruitCount() + match.getFemaleRecruitCount(),
+				match.isSameGenderOnly(), match.isSameGenderOnly() ? match.getHost().getGender() : null);
 	}
 }

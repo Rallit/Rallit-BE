@@ -23,7 +23,6 @@ public record MatchCreateRequest(
 		@Schema(description = "매치 모집 조건(04-B)", requiredMode = Schema.RequiredMode.REQUIRED)
 		@Valid @NotNull Recruitment recruitment) {
 
-	private static final String CLOCK_TIME = "(?:[01][0-9]|2[0-3]):[0-5][0-9]";
 	private static final int COURT_NUMBER_MAX_LENGTH = 20;
 
 	public record Reservation(
@@ -35,9 +34,9 @@ public record MatchCreateRequest(
 					type = "string", format = "date", example = "2026-11-21")
 			@NotNull @Pattern(regexp = MatchDate.PATTERN) String date,
 			@Schema(description = "이용 시작 시각(HH:mm). 정시만 선택할 수 있습니다.", example = "14:00")
-			@NotNull @Pattern(regexp = CLOCK_TIME) String startTime,
+			@NotNull @Pattern(regexp = MatchTime.PATTERN) String startTime,
 			@Schema(description = "이용 종료 시각(HH:mm). 정시만 선택할 수 있으며 24:00은 다음 날 자정입니다.", example = "16:00")
-			@NotNull @Pattern(regexp = CLOCK_TIME + "|24:00") String endTime) {
+			@NotNull @Pattern(regexp = MatchTime.END_PATTERN) String endTime) {
 	}
 
 	public record Recruitment(

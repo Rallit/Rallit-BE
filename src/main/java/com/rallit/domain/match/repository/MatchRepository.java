@@ -50,15 +50,9 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 
 	String MATCH_TYPE_FILTER = "and (:allTypes = true or " + MATCH_TYPE_EXISTS + ") ";
 
-	String DISCOVERY_FILTER = RECRUITING_FILTER + """
-			and (cast(:from as Instant) is null or s.startsAt >= :from)
-			and (cast(:before as Instant) is null or s.startsAt < :before)
-			and (cast(:endsBy as Instant) is null or s.endsAt <= :endsBy)
-			""" + MATCH_TYPE_FILTER;
-
 	// Keep the eligibility predicates aligned with MatchApplicationEligibility.
-	String APPLICANT_FILTER = """
-			and m.host.id <> :applicantId
+	String APPLICABLE_CONDITION = """
+			m.host.id <> :applicantId
 			and (m.sameGenderOnly = false or m.host.gender = :gender)
 			and (select count(a) from MatchApplication a
 				where a.match.id = m.id and a.applicantGender = :gender
@@ -72,13 +66,40 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			)
 			""";
 
+	String APPLICANT_FILTER = "and " + APPLICABLE_CONDITION;
+
 	String SAME_GENDER_PREFERENCE_FILTER = """
 			and (:sameGenderOnly = false or m.sameGenderOnly = true)
 			""";
 
-	String HAS_NTRP_BOUND = """
-			(m.minNtrp is not null or m.maxNtrp is not null)
+	String SAME_GENDER_FILTER = """
+			and (:sameGenderOnly = false or (m.sameGenderOnly = true and m.host.gender = :gender))
 			""";
+
+	String NTRP_OVERLAP_FILTER = """
+			and (m.minNtrp is null or m.minNtrp <= :maximumNtrp)
+			and (m.maxNtrp is null or m.maxNtrp >= :minimumNtrp)
+			""";
+
+	String NTRP_FIT = """
+			(m.minNtrp is not null or m.maxNtrp is not null)
+			and (m.minNtrp is null or m.minNtrp <= :ntrp)
+			and (m.maxNtrp is null or m.maxNtrp >= :ntrp)
+			""";
+
+	String START_ORDER = "s.startsAt, m.id";
+
+	String LIST_ORDER = "order by case when :recommended = true and area.code in :activityAreaCodes then 0 else 1 end, "
+			+ "case when :recommended = true and " + NTRP_FIT + " then 0 else 1 end, " + START_ORDER;
+
+	String LIST_FILTER = RECRUITING_FILTER + MATCH_TYPE_FILTER + SAME_GENDER_FILTER + NTRP_OVERLAP_FILTER
+			+ "and (:allAreas = true or area.code in :areaCodes) "
+			+ "and (:allDates = true or (s.startsAt >= :from and s.startsAt < :before and " + LOCAL_START_DATE
+			+ " in :dates)) "
+			+ "and cast(" + LOCAL_STARTS_AT + " as LocalTime) >= :startTime "
+			+ "and (:anyEndTime = true or " + LOCAL_ENDS_AT
+			+ " <= timestampadd(minute, :endMinute, cast(" + LOCAL_START_DATE + " as LocalDateTime))) "
+			+ "and (:applicableOnly = false or (" + APPLICABLE_CONDITION + ")) ";
 
 	String HOME_RECOMMENDATION_FILTER = RECRUITING_FILTER + MATCH_TYPE_FILTER + APPLICANT_FILTER
 			+ SAME_GENDER_PREFERENCE_FILTER + """
@@ -96,35 +117,29 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 
 	@Query(value = """
 			select m from Match m
+			join fetch m.host
 			join fetch m.courtSlot s
-			join fetch s.court
-			""" + DISCOVERY_FILTER + "order by s.startsAt, m.id",
-			countQuery = "select count(m) from Match m join m.courtSlot s " + DISCOVERY_FILTER)
+			join fetch s.court c
+			left join fetch c.area area
+			""" + LIST_FILTER + LIST_ORDER, countQuery = """
+			select count(m) from Match m join m.courtSlot s join s.court c left join c.area area
+			""" + LIST_FILTER)
 	Page<Match> findRecruitingMatches(MatchStatus matchStatus, Instant now,
-			Instant from, Instant before, Instant endsBy, boolean allTypes,
-			Collection<MatchType> types, Pageable pageable);
+			boolean allTypes, Collection<MatchType> types, boolean allDates, Instant from, Instant before,
+			Collection<LocalDate> dates, LocalTime startTime, boolean anyEndTime, long endMinute,
+			boolean allAreas, Collection<String> areaCodes, BigDecimal minimumNtrp, BigDecimal maximumNtrp,
+			boolean sameGenderOnly, boolean applicableOnly, Long applicantId, Gender gender,
+			Collection<MatchApplicationStatus> blockingStatuses, boolean recommended,
+			Collection<String> activityAreaCodes, BigDecimal ntrp, Pageable pageable);
 
 	@Query(value = """
 			select m from Match m
-			join fetch m.courtSlot s
-			join fetch s.court
-			""" + DISCOVERY_FILTER + APPLICANT_FILTER + "order by s.startsAt, m.id",
-			countQuery = "select count(m) from Match m join m.courtSlot s " + DISCOVERY_FILTER + APPLICANT_FILTER)
-	Page<Match> findApplicableMatches(MatchStatus matchStatus, Instant now,
-			Instant from, Instant before, Instant endsBy, boolean allTypes,
-			Collection<MatchType> types, Long applicantId, Gender gender,
-			Collection<MatchApplicationStatus> blockingStatuses, Pageable pageable);
-
-	@Query(value = """
-			select m from Match m
+			join fetch m.host
 			join fetch m.courtSlot s
 			join fetch s.court c
 			join fetch c.area area
-			""" + HOME_RECOMMENDATION_FILTER + "order by case when " + HAS_NTRP_BOUND + """
-				and (m.minNtrp is null or m.minNtrp <= :ntrp)
-				and (m.maxNtrp is null or m.maxNtrp >= :ntrp)
-				then 0 else 1 end, s.startsAt, m.id
-			""", countQuery = """
+			""" + HOME_RECOMMENDATION_FILTER + "order by case when " + NTRP_FIT + " then 0 else 1 end, " + START_ORDER,
+			countQuery = """
 			select count(m) from Match m join m.courtSlot s join s.court c join c.area area
 			""" + HOME_RECOMMENDATION_FILTER)
 	Page<Match> findHomeRecommendations(MatchStatus matchStatus, Instant now,
@@ -134,6 +149,7 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 
 	@Query("""
 			select m from Match m
+			join fetch m.host
 			join fetch m.courtSlot s
 			join fetch s.court c
 			join fetch c.area
@@ -142,11 +158,7 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			""" + "and " + LOCAL_START_DATE + " in :dates "
 			+ "and cast(" + LOCAL_STARTS_AT + " as LocalTime) >= :startTime "
 			+ "and " + LOCAL_ENDS_AT + " <= timestampadd(minute, :endMinute, cast(" + LOCAL_START_DATE
-			+ " as LocalDateTime)) " + """
-			and (m.minNtrp is null or m.minNtrp <= :maximumNtrp)
-			and (m.maxNtrp is null or m.maxNtrp >= :minimumNtrp)
-			order by s.startsAt, m.id
-			""")
+			+ " as LocalDateTime)) " + NTRP_OVERLAP_FILTER + "order by " + START_ORDER)
 	List<Match> findSearchCandidates(MatchStatus matchStatus, Instant now,
 			Instant from, Instant before, Collection<LocalDate> dates, LocalTime startTime, long endMinute,
 			Collection<MatchType> types, Long applicantId, Gender gender,
@@ -156,7 +168,8 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 	@Query("""
 			select m from Match m
 			join fetch m.courtSlot s
-			join fetch s.court
+			join fetch s.court c
+			left join fetch c.area
 			join fetch m.host
 			where m.id = :id and m.status = :matchStatus and s.startsAt > :now
 			""")
