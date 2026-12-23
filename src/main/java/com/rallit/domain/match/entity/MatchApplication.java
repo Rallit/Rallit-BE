@@ -87,6 +87,11 @@ public class MatchApplication extends BaseEntity {
 		this.status = MatchApplicationStatus.REJECTED;
 	}
 
+	public void expire() {
+		validatePending();
+		this.status = MatchApplicationStatus.EXPIRED;
+	}
+
 	public void cancel(MatchApplicationCancelReason cancelReason, Instant canceledAt) {
 		if (status == MatchApplicationStatus.CANCELED) {
 			return;

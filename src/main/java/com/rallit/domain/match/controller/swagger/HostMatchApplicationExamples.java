@@ -28,7 +28,8 @@ final class HostMatchApplicationExamples {
 			      "pendingCount": 1,
 			      "male": {"recruitCount": 1, "occupiedCount": 0, "remainingCount": 1},
 			      "female": {"recruitCount": 2, "occupiedCount": 1, "remainingCount": 1},
-			      "recruitmentFilled": false
+			      "recruitmentFilled": false,
+			      "underCapacityFollowUpRequired": true
 			    },
 			    "pendingApplications": [{
 			      "applicationId": 103,
@@ -134,4 +135,37 @@ final class HostMatchApplicationExamples {
 			"{\"isSuccess\":false,\"code\":\"MATCH_CANCEL_CLOSED\",\"message\":\"경기가 시작된 뒤에는 매치를 취소할 수 없습니다.\"}";
 	static final String MATCH_RECRUITMENT_CLOSED =
 			"{\"isSuccess\":false,\"code\":\"MATCH_RECRUITMENT_CLOSED\",\"message\":\"모집 기한이 지난 매치입니다.\"}";
+	static final String MATCH_NOT_CANCELABLE =
+			"{\"isSuccess\":false,\"code\":\"MATCH_NOT_CANCELABLE\",\"message\":\"이미 취소됐거나 끝난 매치는 취소할 수 없습니다.\"}";
+	static final String EXTEND_RECRUITMENT = """
+			{
+			  "isSuccess": true,
+			  "code": "COMMON200",
+			  "message": "성공입니다.",
+			  "result": {
+			    "matchId": 42,
+			    "status": "RECRUITING",
+			    "recruitmentDeadline": "2026-11-14T04:00:00Z",
+			    "recruitmentExtendedAt": "2026-11-13T07:30:00Z"
+			  }
+			}
+			""";
+	static final String CONFIRM = """
+			{
+			  "isSuccess": true,
+			  "code": "COMMON200",
+			  "message": "성공입니다.",
+			  "result": {
+			    "matchId": 42,
+			    "status": "CONFIRMED",
+			    "confirmedAt": "2026-11-13T07:30:00Z"
+			  }
+			}
+			""";
+	static final String MATCH_FOLLOW_UP_NOT_HOST =
+			"{\"isSuccess\":false,\"code\":\"MATCH_NOT_HOST\",\"message\":\"매치를 개설한 호스트만 인원 미달 후속 조치를 선택할 수 있습니다.\"}";
+	static final String MATCH_NOT_UNDER_CAPACITY =
+			"{\"isSuccess\":false,\"code\":\"MATCH_NOT_UNDER_CAPACITY\",\"message\":\"인원 미달 후속 조치를 선택할 수 있는 매치가 아닙니다.\"}";
+	static final String MATCH_NO_PARTICIPANTS =
+			"{\"isSuccess\":false,\"code\":\"MATCH_NO_PARTICIPANTS\",\"message\":\"수락한 참가자가 없어 지금 인원으로 진행할 수 없습니다.\"}";
 }

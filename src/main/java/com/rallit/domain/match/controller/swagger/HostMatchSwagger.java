@@ -2,6 +2,8 @@ package com.rallit.domain.match.controller.swagger;
 
 import com.rallit.domain.match.dto.request.MatchCancelRequest;
 import com.rallit.domain.match.dto.response.MatchCancelResponse;
+import com.rallit.domain.match.dto.response.MatchConfirmResponse;
+import com.rallit.domain.match.dto.response.MatchRecruitmentExtendResponse;
 import com.rallit.global.apiPayload.ApiResponse;
 import com.rallit.global.security.authentication.UserDetails;
 import io.swagger.v3.oas.annotations.Operation;
@@ -22,7 +24,8 @@ public interface HostMatchSwagger {
 
 	@Operation(summary = "매치 취소",
 			description = """
-					호스트가 모집 중(`RECRUITING`)인 매치를 경기 시작 전까지 취소합니다(MCH-02-07).
+					호스트가 모집 중(`RECRUITING`)이거나 확정(`CONFIRMED`)된 매치를 경기 시작 전까지 취소합니다(MCH-02-07).
+					인원 미달 화면(MCH-02-06)의 [매치 취소]도 이 API를 쓰며, 이때 사유는 `NOT_ENOUGH_PLAYERS`로 미리 채웁니다.
 
 					- 취소 사유 `reason`은 필수입니다. `WEATHER`(날씨 문제), `COURT_RESERVATION_CHANGED`(코트 예약 취소 또는 변경),
 					  `NOT_ENOUGH_PLAYERS`(인원 부족), `PERSONAL_SCHEDULE_OR_INJURY`(개인 일정 또는 부상), `OTHER`(기타)
@@ -58,10 +61,10 @@ public interface HostMatchSwagger {
 							schema = @Schema(implementation = ApiResponse.class),
 							examples = @ExampleObject(name = "매치 없음", value = HostMatchApplicationExamples.MATCH_NOT_FOUND))),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
-					description = "모집 중인 매치가 아니거나 경기가 이미 시작됐습니다.",
+					description = "이미 취소됐거나 끝난 매치이거나 경기가 이미 시작됐습니다.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ApiResponse.class), examples = {
-									@ExampleObject(name = "모집 중 아님", value = HostMatchApplicationExamples.MATCH_NOT_RECRUITING),
+									@ExampleObject(name = "취소할 수 없는 매치", value = HostMatchApplicationExamples.MATCH_NOT_CANCELABLE),
 									@ExampleObject(name = "경기 시작 후", value = HostMatchApplicationExamples.MATCH_CANCEL_CLOSED)
 							}))
 	})
@@ -69,4 +72,90 @@ public interface HostMatchSwagger {
 			@Parameter(hidden = true) UserDetails principal,
 			@Parameter(description = "호스트가 개설한 매치 ID", example = "42") Long matchId,
 			@Valid MatchCancelRequest request);
+
+	@Operation(summary = "인원 미달 - 마감 연장 후 모집 계속하기",
+			description = """
+					인원 미달 화면(MCH-02-06)에서 [마감 연장 후 모집 계속하기]를 고릅니다. 요청 본문 없이 호출합니다.
+
+					- 신청 관리 조회의 `recruitment.underCapacityFollowUpRequired`가 `true`일 때만 고를 수 있습니다.
+					- 모집 마감(`recruitmentDeadline`, 경기 시작 1시간 전)과 기존 참가자는 그대로이며, 선택 시각만 저장합니다.
+					  아무것도 고르지 않아도 마감까지 모집은 이어집니다.
+					- 고르고 나면 `underCapacityFollowUpRequired`가 `false`가 되어 인원 미달 화면을 다시 띄우지 않습니다.
+					""")
+	@ApiResponses({
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "연장 성공",
+					useReturnTypeSchema = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							examples = @ExampleObject(name = "연장", value = HostMatchApplicationExamples.EXTEND_RECRUITMENT))),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
+					description = "서비스 Bearer 토큰 누락, 만료 또는 인증 실패",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class),
+							examples = @ExampleObject(name = "인증 필요", value = HostMatchApplicationExamples.UNAUTHORIZED))),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403",
+					description = "로그인한 회원이 이 매치의 호스트가 아닙니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class),
+							examples = @ExampleObject(name = "호스트 아님",
+									value = HostMatchApplicationExamples.MATCH_FOLLOW_UP_NOT_HOST))),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "매치가 없습니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class),
+							examples = @ExampleObject(name = "매치 없음", value = HostMatchApplicationExamples.MATCH_NOT_FOUND))),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+					description = "모집 중인 매치가 아니거나, 인원 미달 후속 조치를 고를 수 있는 상태가 아니거나(경기 24시간 전 이전, 정원 충족, "
+							+ "이미 선택함), 모집 마감이 지났습니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class), examples = {
+									@ExampleObject(name = "모집 중 아님", value = HostMatchApplicationExamples.MATCH_NOT_RECRUITING),
+									@ExampleObject(name = "후속 조치 대상 아님",
+											value = HostMatchApplicationExamples.MATCH_NOT_UNDER_CAPACITY),
+									@ExampleObject(name = "모집 마감", value = HostMatchApplicationExamples.MATCH_RECRUITMENT_CLOSED)
+							}))
+	})
+	ResponseEntity<ApiResponse<MatchRecruitmentExtendResponse>> extendRecruitment(
+			@Parameter(hidden = true) UserDetails principal,
+			@Parameter(description = "호스트가 개설한 매치 ID", example = "42") Long matchId);
+
+	@Operation(summary = "인원 미달 - 지금 인원으로 진행",
+			description = """
+					인원 미달 화면(MCH-02-06)에서 [지금 인원으로 진행]을 고릅니다. 요청 본문 없이 호출합니다.
+
+					- 신청 관리 조회의 `recruitment.underCapacityFollowUpRequired`가 `true`이고, 호스트가 수락한 참가자가 1명 이상일 때만
+					  고를 수 있습니다. 경기 시작 전까지 고를 수 있습니다.
+					- 매치 상태는 확정(`CONFIRMED`)이 되고 매치 목록에서 빠집니다. 이후 새 신청과 수락은 할 수 없습니다.
+					- 남은 새 신청(`PENDING`)은 모두 만료(`EXPIRED`)됩니다. 거절이 아니므로 신청자의 재신청을 막지 않습니다.
+					- 확정된 매치도 경기 시작 전까지 매치 취소 API로 취소할 수 있습니다.
+					""")
+	@ApiResponses({
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "확정 성공",
+					useReturnTypeSchema = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							examples = @ExampleObject(name = "확정", value = HostMatchApplicationExamples.CONFIRM))),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
+					description = "서비스 Bearer 토큰 누락, 만료 또는 인증 실패",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class),
+							examples = @ExampleObject(name = "인증 필요", value = HostMatchApplicationExamples.UNAUTHORIZED))),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403",
+					description = "로그인한 회원이 이 매치의 호스트가 아닙니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class),
+							examples = @ExampleObject(name = "호스트 아님",
+									value = HostMatchApplicationExamples.MATCH_FOLLOW_UP_NOT_HOST))),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "매치가 없습니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class),
+							examples = @ExampleObject(name = "매치 없음", value = HostMatchApplicationExamples.MATCH_NOT_FOUND))),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+					description = "모집 중인 매치가 아니거나, 인원 미달 후속 조치를 고를 수 있는 상태가 아니거나, 수락한 참가자가 없습니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class), examples = {
+									@ExampleObject(name = "모집 중 아님", value = HostMatchApplicationExamples.MATCH_NOT_RECRUITING),
+									@ExampleObject(name = "후속 조치 대상 아님",
+											value = HostMatchApplicationExamples.MATCH_NOT_UNDER_CAPACITY),
+									@ExampleObject(name = "참가자 없음", value = HostMatchApplicationExamples.MATCH_NO_PARTICIPANTS)
+							}))
+	})
+	ResponseEntity<ApiResponse<MatchConfirmResponse>> confirm(
+			@Parameter(hidden = true) UserDetails principal,
+			@Parameter(description = "호스트가 개설한 매치 ID", example = "42") Long matchId);
 }

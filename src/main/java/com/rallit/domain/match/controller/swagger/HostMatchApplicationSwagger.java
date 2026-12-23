@@ -41,6 +41,9 @@ public interface HostMatchApplicationSwagger {
 					- 새 신청 — `pendingApplications`
 					- 참가자 — `participants` (첫 항목이 `host: true`인 호스트 본인)
 					- 참가자 배지 — 수락된 참가자의 `status`는 `CONFIRMED`(참가 확정)입니다.
+					- 인원 미달 화면(MCH-02-06) — `recruitment.underCapacityFollowUpRequired`가 `true`이면 후속 조치 팝업을 띄웁니다.
+					  모집 중이고 경기 시작 24시간 전이 지났는데 자리가 남았고 후속 조치를 아직 고르지 않은 경우입니다.
+					  이 화면에서도 새 신청 수락·거절은 모집 마감(경기 시작 1시간 전)까지 그대로 할 수 있습니다.
 					- 취소된 매치(MCH-02-08) — `match.cancellation`에 취소 사유와 시각이 있고, `participants`에는
 					  취소 시점의 참가 확정자가 `CANCELED`로 표시됩니다. 새 신청은 비어 있습니다.
 					""")
