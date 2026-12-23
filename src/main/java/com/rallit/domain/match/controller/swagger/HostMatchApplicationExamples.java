@@ -19,7 +19,8 @@ final class HostMatchApplicationExamples {
 			      "recruitmentDeadline": "2026-11-13T09:00:00Z",
 			      "participationFee": 3500,
 			      "courtName": "장충테니스장",
-			      "courtNumber": "3"
+			      "courtNumber": "3",
+			      "cancellation": null
 			    },
 			    "recruitment": {
 			      "capacity": 4,
@@ -109,6 +110,28 @@ final class HostMatchApplicationExamples {
 			"{\"isSuccess\":false,\"code\":\"SEAT_UNAVAILABLE\",\"message\":\"해당 성별의 잔여석이 없습니다.\"}";
 	static final String MATCH_NOT_RECRUITING =
 			"{\"isSuccess\":false,\"code\":\"MATCH_NOT_RECRUITING\",\"message\":\"모집 중인 매치가 아닙니다.\"}";
+	static final String CANCEL = """
+			{
+			  "isSuccess": true,
+			  "code": "COMMON200",
+			  "message": "성공입니다.",
+			  "result": {
+			    "matchId": 42,
+			    "status": "CANCELED",
+			    "cancellation": {
+			      "reason": "NOT_ENOUGH_PLAYERS",
+			      "detail": null,
+			      "canceledAt": "2026-11-13T09:00:00Z"
+			    }
+			  }
+			}
+			""";
+	static final String MATCH_NOT_HOST =
+			"{\"isSuccess\":false,\"code\":\"MATCH_NOT_HOST\",\"message\":\"매치를 개설한 호스트만 매치를 취소할 수 있습니다.\"}";
+	static final String MATCH_CANCEL_DETAIL_REQUIRED =
+			"{\"isSuccess\":false,\"code\":\"MATCH_CANCEL_DETAIL_REQUIRED\",\"message\":\"기타를 선택하면 취소 사유를 직접 입력해 주세요.\"}";
+	static final String MATCH_CANCEL_CLOSED =
+			"{\"isSuccess\":false,\"code\":\"MATCH_CANCEL_CLOSED\",\"message\":\"경기가 시작된 뒤에는 매치를 취소할 수 없습니다.\"}";
 	static final String MATCH_RECRUITMENT_CLOSED =
 			"{\"isSuccess\":false,\"code\":\"MATCH_RECRUITMENT_CLOSED\",\"message\":\"모집 기한이 지난 매치입니다.\"}";
 }

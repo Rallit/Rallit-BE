@@ -102,6 +102,10 @@ public class MatchApplication extends BaseEntity {
 		this.canceledAt = canceledAt;
 	}
 
+	public boolean isParticipantOfCanceledMatch() {
+		return cancelReason == MatchApplicationCancelReason.MATCH_CANCELED && acceptedAt != null;
+	}
+
 	public void validatePending() {
 		if (status != MatchApplicationStatus.PENDING) {
 			throw new MatchApplicationNotPendingException();

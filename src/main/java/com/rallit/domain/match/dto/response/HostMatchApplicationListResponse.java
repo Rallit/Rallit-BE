@@ -25,7 +25,8 @@ public record HostMatchApplicationListResponse(MatchInfo match, RecruitmentInfo 
 	public static HostMatchApplicationListResponse of(Match match, List<MatchApplication> activeApplications,
 			YearMonth currentMonth) {
 		List<MatchApplication> occupying = activeApplications.stream()
-				.filter(application -> MatchApplicationStatus.SEAT_OCCUPYING.contains(application.getStatus()))
+				.filter(application -> MatchApplicationStatus.SEAT_OCCUPYING.contains(application.getStatus())
+						|| application.isParticipantOfCanceledMatch())
 				.toList();
 		List<PendingApplicationInfo> pendingApplications = activeApplications.stream()
 				.filter(application -> application.getStatus() == MatchApplicationStatus.PENDING)
@@ -44,13 +45,16 @@ public record HostMatchApplicationListResponse(MatchInfo match, RecruitmentInfo 
 
 	public record MatchInfo(Long matchId, MatchStatus status, List<MatchType> matchTypes, Instant startsAt,
 			Instant endsAt, Instant recruitmentDeadline, Integer participationFee, String courtName,
-			@Schema(description = "코트 번호", example = "3") String courtNumber) {
+			@Schema(description = "코트 번호", example = "3") String courtNumber,
+			@Schema(description = "매치 취소 정보. 취소된 매치(status CANCELED)일 때만 있고 그 밖에는 null입니다.")
+			MatchCancellationInfo cancellation) {
 
 		private static MatchInfo from(Match match) {
 			CourtSlot courtSlot = match.getCourtSlot();
 			return new MatchInfo(match.getId(), match.getStatus(), match.getMatchTypes().stream().sorted().toList(),
 					courtSlot.getStartsAt(), courtSlot.getEndsAt(), match.getRecruitmentDeadline(),
-					match.getParticipationFee(), courtSlot.getCourt().getName(), courtSlot.getCourtNumber());
+					match.getParticipationFee(), courtSlot.getCourt().getName(), courtSlot.getCourtNumber(),
+					MatchCancellationInfo.from(match));
 		}
 	}
 
@@ -108,7 +112,8 @@ public record HostMatchApplicationListResponse(MatchInfo match, RecruitmentInfo 
 	public record ParticipantInfo(
 			@Schema(description = "호스트 본인이면 true. 이때 applicationId, status 등 신청 필드는 없습니다.") boolean host,
 			Long applicationId,
-			@Schema(description = "CONFIRMED 참가 확정", allowableValues = {"CONFIRMED"}) MatchApplicationStatus status,
+			@Schema(description = "CONFIRMED 참가 확정. 취소된 매치에서는 취소 시점의 참가 확정자가 CANCELED로 표시됩니다.",
+					allowableValues = {"CONFIRMED", "CANCELED"}) MatchApplicationStatus status,
 			Instant acceptedAt,
 			@Schema(description = "입금 기한. 결제 연동 전까지 응답에 없습니다.") Instant paymentDueAt,
 			UserInfo user) {

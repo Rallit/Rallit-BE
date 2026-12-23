@@ -33,7 +33,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
     mvc.perform(get("/v3/api-docs"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.tags[*].name",
-            containsInAnyOrder("인증", "회원", "플레이어", "매치 조회", "코트", "이미지 업로드", "매치 추천", "매치 참가 신청", "호스트 - 참가 신청자 관리", "운영자", "매치 개설")))
+            containsInAnyOrder("인증", "회원", "플레이어", "매치 조회", "코트", "이미지 업로드", "매치 추천", "매치 참가 신청", "호스트 - 참가 신청자 관리", "호스트 - 매치 관리", "운영자", "매치 개설")))
         .andExpect(jsonPath("$.paths['/api/v1/auth/kakao'].get.tags[0]").value("인증"))
         .andExpect(jsonPath("$.paths['/api/v1/auth/kakao'].get.responses['302']").exists())
         .andExpect(jsonPath("$.paths['/api/v1/auth/kakao'].get.parameters[*].name",
@@ -170,11 +170,18 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
     String list = "$.paths['/api/v1/host/matches/{matchId}/applications'].get";
     String accept = "$.paths['/api/v1/host/matches/{matchId}/applications/{applicationId}/accept'].post";
     String reject = "$.paths['/api/v1/host/matches/{matchId}/applications/{applicationId}/reject'].post";
+    String cancel = "$.paths['/api/v1/host/matches/{matchId}/cancel'].post";
     mvc.perform(get("/v3/api-docs"))
         .andExpect(status().isOk())
         .andExpect(jsonPath(list + ".tags[0]").value("호스트 - 참가 신청자 관리"))
         .andExpect(jsonPath(accept + ".tags[0]").value("호스트 - 참가 신청자 관리"))
         .andExpect(jsonPath(reject + ".tags[0]").value("호스트 - 참가 신청자 관리"))
+        .andExpect(jsonPath(cancel + ".tags[0]").value("호스트 - 매치 관리"))
+        .andExpect(jsonPath(cancel + ".requestBody.required").value(true))
+        .andExpect(jsonPath(cancel + ".responses['400'].content['application/json']"
+            + ".examples['직접 입력 누락'].value.code").value("MATCH_CANCEL_DETAIL_REQUIRED"))
+        .andExpect(jsonPath(cancel + ".responses['403'].content['application/json']"
+            + ".examples['호스트 아님'].value.code").value("MATCH_NOT_HOST"))
         .andExpect(jsonPath(list + ".security[0].bearerAuth").exists())
         .andExpect(jsonPath(list + ".responses['200'].content['application/json']"
             + ".examples['신청 관리 화면'].value.result.match.courtNumber").value("3"))

@@ -41,6 +41,8 @@ public interface HostMatchApplicationSwagger {
 					- 새 신청 — `pendingApplications`
 					- 참가자 — `participants` (첫 항목이 `host: true`인 호스트 본인)
 					- 참가자 배지 — 수락된 참가자의 `status`는 `CONFIRMED`(참가 확정)입니다.
+					- 취소된 매치(MCH-02-08) — `match.cancellation`에 취소 사유와 시각이 있고, `participants`에는
+					  취소 시점의 참가 확정자가 `CANCELED`로 표시됩니다. 새 신청은 비어 있습니다.
 					""")
 	@ApiResponses({
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공",

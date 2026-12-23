@@ -59,7 +59,7 @@ public class MatchApplicationService {
 		if (!applicant.isOnboardingCompleted()) {
 			throw new GeneralException(MatchApplicationErrorStatus.ONBOARDING_REQUIRED);
 		}
-		Match match = matchRepository.findById(matchId)
+		Match match = matchRepository.findByIdForShare(matchId)
 				.orElseThrow(() -> new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND));
 		Instant now = now();
 		eligibility.blockReason(match, applicant, now).ifPresent(reason -> {
@@ -106,6 +106,9 @@ public class MatchApplicationService {
 
 	@Transactional
 	public MatchApplicationCancelResponse cancel(Long userId, Long applicationId, MatchApplicationCancelReason reason) {
+		if (reason == MatchApplicationCancelReason.MATCH_CANCELED) {
+			throw new GeneralException(MatchApplicationErrorStatus.INVALID_CANCEL_REASON);
+		}
 		MatchApplication application = matchApplicationRepository.findByIdAndApplicantIdForUpdate(applicationId, userId)
 				.orElseThrow(() -> new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_FOUND));
 		try {
@@ -123,7 +126,8 @@ public class MatchApplicationService {
 		validateHost(match.getHost().getId(), userId);
 		return HostMatchApplicationListResponse.of(match,
 				matchApplicationRepository.findAllWithApplicantByMatchIdAndStatusIn(matchId,
-						MatchApplicationStatus.ACTIVE),
+						match.getStatus() == MatchStatus.CANCELED
+								? List.of(MatchApplicationStatus.CANCELED) : MatchApplicationStatus.ACTIVE),
 				YearMonth.from(clock.instant().atZone(TimeConfig.SERVICE_ZONE)));
 	}
 

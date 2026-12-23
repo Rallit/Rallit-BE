@@ -47,14 +47,16 @@ public record MatchApplicationDetailResponse(Long applicationId, MatchApplicatio
 
 	public record MatchInfo(Long matchId, MatchStatus status, List<MatchType> matchTypes, Instant startsAt,
 			Instant endsAt, Integer participationFee, Instant recruitmentDeadline,
-			Integer maleRecruitCount, Integer femaleRecruitCount, CourtInfo court) {
+			Integer maleRecruitCount, Integer femaleRecruitCount, CourtInfo court,
+			@Schema(description = "호스트가 매치를 취소했을 때의 취소 정보. 취소된 매치가 아니면 null입니다.")
+			MatchCancellationInfo cancellation) {
 
 		private static MatchInfo from(Match match) {
 			CourtSlot courtSlot = match.getCourtSlot();
 			return new MatchInfo(match.getId(), match.getStatus(), match.getMatchTypes().stream().sorted().toList(),
 					courtSlot.getStartsAt(), courtSlot.getEndsAt(), match.getParticipationFee(),
 					match.getRecruitmentDeadline(), match.getMaleRecruitCount(), match.getFemaleRecruitCount(),
-					CourtInfo.from(courtSlot));
+					CourtInfo.from(courtSlot), MatchCancellationInfo.from(match));
 		}
 	}
 
