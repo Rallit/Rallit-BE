@@ -849,6 +849,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		Future<Throwable> accepting = executor.submit(
 				() -> catchThrowable(() -> matchApplicationService.accept(host.getId(), match.getId(), applicationId)));
 		awaitBlockedOnLock();
+		assertThat(accepting).isNotDone();
 		release.countDown();
 		holder.get(30, TimeUnit.SECONDS);
 

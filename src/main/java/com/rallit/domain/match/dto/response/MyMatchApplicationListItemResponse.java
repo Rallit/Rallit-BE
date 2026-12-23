@@ -14,8 +14,8 @@ import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.enums.MatchType;
 
 public record MyMatchApplicationListItemResponse(Long applicationId, MatchApplicationStatus applicationStatus,
-		MatchApplicationCancelReason cancelReason, Instant appliedAt, Long matchId, MatchStatus matchStatus, List<MatchType> matchTypes, Instant startsAt,
-		Instant endsAt, String courtName, String courtAddress, String courtNumber,
+		MatchApplicationCancelReason cancelReason, Instant appliedAt, Long matchId, MatchStatus matchStatus,
+		List<MatchType> matchTypes, Instant startsAt, Instant endsAt, String courtName, String courtAddress, String courtNumber,
 		Integer participationFee, int currentParticipantCount, int capacity) {
 
 	public static MyMatchApplicationListItemResponse of(MatchApplication application, Map<Long, Long> occupiedSeatCounts) {

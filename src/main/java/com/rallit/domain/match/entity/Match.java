@@ -136,15 +136,15 @@ public class Match extends BaseEntity {
 	}
 
 	public void cancel(MatchCancelReason reason, String detail, Instant canceledAt) {
-		String reasonDetail = reason == MatchCancelReason.OTHER && detail != null ? detail.strip() : null;
-		if (reason == MatchCancelReason.OTHER && (reasonDetail == null || reasonDetail.isEmpty())) {
-			throw new GeneralException(MatchErrorStatus.MATCH_CANCEL_DETAIL_REQUIRED);
-		}
 		if (status != MatchStatus.RECRUITING) {
 			throw new GeneralException(MatchErrorStatus.MATCH_NOT_RECRUITING);
 		}
 		if (!canceledAt.isBefore(courtSlot.getStartsAt())) {
 			throw new GeneralException(MatchErrorStatus.MATCH_CANCEL_CLOSED);
+		}
+		String reasonDetail = reason == MatchCancelReason.OTHER && detail != null ? detail.strip() : null;
+		if (reason == MatchCancelReason.OTHER && (reasonDetail == null || reasonDetail.isEmpty())) {
+			throw new GeneralException(MatchErrorStatus.MATCH_CANCEL_DETAIL_REQUIRED);
 		}
 		this.status = MatchStatus.CANCELED;
 		this.cancelReason = reason;
