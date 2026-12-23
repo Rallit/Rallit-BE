@@ -15,6 +15,7 @@ import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.user.enums.Gender;
 import com.rallit.global.config.TimeConfig;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -86,6 +87,12 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			+ " then case when " + LOCAL_START_HOUR + " < 12 then 'WEEKEND_MORNING' else 'WEEKEND_AFTERNOON' end"
 			+ " else case when " + LOCAL_START_HOUR + " < 12 then 'WEEKDAY_MORNING' else 'WEEKDAY_AFTERNOON' end"
 			+ " end) in :timeSlots ";
+
+	String PLAYED_FILTER = """
+			and m.status <> com.rallit.domain.match.enums.MatchStatus.CANCELED and s.endsAt <= :now
+			""";
+
+	String LATEST_FIRST = "order by s.startsAt desc, m.id desc";
 
 	@Query(value = """
 			select m from Match m
@@ -184,4 +191,25 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			where m.id = :id
 			""")
 	Optional<Match> findDetailById(@Param("id") Long id);
+
+	@Query("""
+			select m from Match m
+			join fetch m.courtSlot s
+			where m.host.id = :hostId
+			and exists (
+				select a.id from MatchApplication a
+				where a.match.id = m.id and a.status = com.rallit.domain.match.enums.MatchApplicationStatus.CONFIRMED
+			)
+			""" + PLAYED_FILTER + LATEST_FIRST)
+	List<Match> findPlayedMatchesByHostId(@Param("hostId") Long hostId, @Param("now") Instant now, Limit limit);
+
+	@Query("""
+			select m from MatchApplication a
+			join a.match m
+			join fetch m.courtSlot s
+			where a.applicant.id = :applicantId
+			and a.status = com.rallit.domain.match.enums.MatchApplicationStatus.CONFIRMED
+			""" + PLAYED_FILTER + LATEST_FIRST)
+	List<Match> findPlayedMatchesByApplicantId(@Param("applicantId") Long applicantId, @Param("now") Instant now,
+			Limit limit);
 }

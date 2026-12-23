@@ -34,6 +34,7 @@ import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.BatchSize;
 
 @Getter
 @Entity
@@ -79,10 +80,11 @@ public class User extends BaseEntity {
 	private boolean sameGenderOnly;
 
 	@Column(nullable = false)
-	private boolean proposalEnabled;
+	private boolean proposalEnabled = true;
 
 	private Instant withdrawnAt;
 
+	@BatchSize(size = 100)
 	@ElementCollection
 	@CollectionTable(name = "user_preferred_match_type", joinColumns = @JoinColumn(name = "user_id"))
 	@Enumerated(EnumType.STRING)
@@ -175,6 +177,11 @@ public class User extends BaseEntity {
 	public void changeProposalEnabled(boolean enabled) {
 		requireActive();
 		proposalEnabled = enabled;
+	}
+
+	public boolean canReceiveProposals() {
+		return status == UserStatus.ACTIVE && proposalEnabled
+				&& !preferredTimeSlots.isEmpty() && !preferredMatchTypes.isEmpty();
 	}
 
 	private void requireActive() {

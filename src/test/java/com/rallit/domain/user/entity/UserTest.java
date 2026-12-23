@@ -46,17 +46,17 @@ class UserTest {
     Area area = mock(Area.class);
     user.completeOnboarding(new OnboardingProfile("테니스친구", Gender.FEMALE, AgeGroup.TWENTIES,
         YearMonth.of(2024, 11), BigDecimal.valueOf(3), false, null, null, null));
-    assertThat(user.isProposalEnabled()).isFalse();
+    assertThat(user.isProposalEnabled()).isTrue();
 
     user.updateMatchPreferences(new MatchPreferences(true, Set.of(PreferredMatchType.DOUBLES),
         Set.of(area), Set.of(PreferredTimeSlot.WEEKDAY_AFTERNOON)));
-    user.changeProposalEnabled(true);
+    user.changeProposalEnabled(false);
 
     assertThat(user.isSameGenderOnly()).isTrue();
     assertThat(user.getPreferredMatchTypes()).containsExactly(PreferredMatchType.DOUBLES);
     assertThat(user.getActivityAreas()).containsExactly(area);
     assertThat(user.getPreferredTimeSlots()).containsExactly(PreferredTimeSlot.WEEKDAY_AFTERNOON);
-    assertThat(user.isProposalEnabled()).isTrue();
+    assertThat(user.isProposalEnabled()).isFalse();
 
     user.updateMatchPreferences(new MatchPreferences(false, null, null, null));
 
@@ -64,6 +64,30 @@ class UserTest {
     assertThat(user.getPreferredMatchTypes()).isEmpty();
     assertThat(user.getActivityAreas()).isEmpty();
     assertThat(user.getPreferredTimeSlots()).isEmpty();
+  }
+
+  @Test
+  void receivesProposalsOnlyWithSettingOnAndTimeSlotsAndMatchTypesFilled() {
+    User user = User.signUp();
+    assertThat(user.canReceiveProposals()).isFalse();
+    user.completeOnboarding(new OnboardingProfile("테니스친구", Gender.FEMALE, AgeGroup.TWENTIES,
+        YearMonth.of(2024, 11), BigDecimal.valueOf(3), false, null, null, null));
+    assertThat(user.canReceiveProposals()).isFalse();
+    var types = Set.of(PreferredMatchType.DOUBLES);
+    var slots = Set.of(PreferredTimeSlot.WEEKDAY_AFTERNOON);
+
+    user.updateMatchPreferences(new MatchPreferences(false, types, null, slots));
+    assertThat(user.canReceiveProposals()).isTrue();
+
+    user.changeProposalEnabled(false);
+    assertThat(user.canReceiveProposals()).isFalse();
+    user.changeProposalEnabled(true);
+    assertThat(user.canReceiveProposals()).isTrue();
+
+    user.updateMatchPreferences(new MatchPreferences(false, types, null, null));
+    assertThat(user.canReceiveProposals()).isFalse();
+    user.updateMatchPreferences(new MatchPreferences(false, null, null, slots));
+    assertThat(user.canReceiveProposals()).isFalse();
   }
 
   @Test
