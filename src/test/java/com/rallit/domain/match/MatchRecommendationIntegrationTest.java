@@ -132,7 +132,7 @@ class MatchRecommendationIntegrationTest extends IntegrationTestSupport {
 		String url = "/api/v1/courts/" + original.getId() + "/thumbnail";
 		String auth = bearer(viewer());
 
-		mvc.perform(get("/api/v1/matches").param("date", date.toString()).header("Authorization", auth))
+		mvc.perform(get("/api/v1/matches").param("dates", date.toString()).header("Authorization", auth))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.items[0].courtThumbnailUrl").value(url))
 				.andExpect(jsonPath("$.result.items[1].courtThumbnailUrl").value(nullValue()));
@@ -440,11 +440,11 @@ class MatchRecommendationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.canApply").value(false))
 				.andExpect(jsonPath("$.result.applicationBlockReason").value("APPLICATION_REJECTED"));
-		mvc.perform(get("/api/v1/matches").header("Authorization", auth).param("date", date.toString()))
+		mvc.perform(get("/api/v1/matches").header("Authorization", auth).param("dates", date.toString()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(1))
 				.andExpect(jsonPath("$.result.items[0].matchId").value(matchId));
-		mvc.perform(get("/api/v1/matches").header("Authorization", auth).param("date", date.toString())
+		mvc.perform(get("/api/v1/matches").header("Authorization", auth).param("dates", date.toString())
 						.param("applicableOnly", "true"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(0));

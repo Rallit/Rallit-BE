@@ -63,13 +63,13 @@ class MatchTimeZoneIntegrationTest extends IntegrationTestSupport {
 		recruitingMatch(host, "2026-11-18T22:00:00Z");
 		String auth = bearer(member(Gender.FEMALE));
 
-		mvc.perform(get("/api/v1/matches").param("date", "2026-11-18").header("Authorization", auth))
+		mvc.perform(get("/api/v1/matches").param("dates", "2026-11-18").header("Authorization", auth))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(1))
 				.andExpect(jsonPath("$.result.items[0].matchId").value(seoulMorning))
 				.andExpect(jsonPath("$.result.items[0].startsAt").value("2026-11-17T23:00:00Z"))
 				.andExpect(jsonPath("$.result.items[0].endsAt").value("2026-11-18T01:00:00Z"));
-		mvc.perform(get("/api/v1/matches").param("date", "2026-11-18").param("startTimeFrom", "08:00")
+		mvc.perform(get("/api/v1/matches").param("dates", "2026-11-18").param("startTimeFrom", "08:00")
 						.param("startTimeTo", "10:00").header("Authorization", auth))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.items[0].matchId").value(seoulMorning));

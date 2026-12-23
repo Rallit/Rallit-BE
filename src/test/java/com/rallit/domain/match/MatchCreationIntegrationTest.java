@@ -127,7 +127,7 @@ class MatchCreationIntegrationTest extends IntegrationTestSupport {
 				matchId)).containsExactlyInAnyOrder("TWENTIES", "THIRTIES");
 
 		Member applicant = member(Gender.FEMALE);
-		mvc.perform(get("/api/v1/matches").header("Authorization", applicant.bearer()).param("date", date.toString())
+		mvc.perform(get("/api/v1/matches").header("Authorization", applicant.bearer()).param("dates", date.toString())
 						.param("applicableOnly", "true"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.items[?(@.matchId == " + matchId + ")].capacity").value(4));

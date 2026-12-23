@@ -17,12 +17,16 @@ final class MatchDiscoveryExamples {
 			      "startsAt": "2026-11-15T05:00:00Z",
 			      "endsAt": "2026-11-15T07:00:00Z",
 			      "courtName": "랠릿 데모 마포 코트",
+			      "areaCode": "11440",
+			      "areaName": "마포구",
 			      "courtThumbnailUrl": "/api/v1/courts/1/thumbnail",
 			      "participationFee": 8000,
 			      "minNtrp": 2.5,
 			      "maxNtrp": 3.5,
 			      "currentParticipantCount": 1,
-			      "capacity": 2
+			      "capacity": 2,
+			      "sameGenderOnly": true,
+			      "hostGender": "FEMALE"
 			    }],
 			    "page": 0,
 			    "size": 20,
@@ -57,6 +61,8 @@ final class MatchDiscoveryExamples {
 			    "maxNtrp": 3.5,
 			    "currentParticipantCount": 1,
 			    "capacity": 2,
+			    "sameGenderOnly": true,
+			    "hostGender": "FEMALE",
 			    "recruitmentDeadline": "2026-11-15T04:00:00Z",
 			    "recruitmentOpen": true,
 			    "canApply": true,
@@ -86,8 +92,6 @@ final class MatchDiscoveryExamples {
 
 	static final String BAD_REQUEST =
 			"{\"isSuccess\":false,\"code\":\"COMMON400\",\"message\":\"잘못된 요청입니다.\"}";
-	static final String DATE_REQUIRED =
-			"{\"isSuccess\":false,\"code\":\"MATCH_DATE_REQUIRED_FOR_TIME_FILTER\",\"message\":\"시간 조건을 사용하려면 조회 날짜를 지정해 주세요.\"}";
 	static final String INVALID_TIME_RANGE =
 			"{\"isSuccess\":false,\"code\":\"MATCH_INVALID_TIME_RANGE\",\"message\":\"조회 시작 시간은 종료 시간보다 빨라야 합니다.\"}";
 	static final String INVALID_SEARCH_AREA =
