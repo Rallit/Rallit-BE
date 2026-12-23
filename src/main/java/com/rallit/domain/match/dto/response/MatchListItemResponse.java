@@ -25,7 +25,8 @@ public record MatchListItemResponse(Long matchId, MatchStatus matchStatus, List<
 		@Schema(description = "호스트, 참가 확정 인원, 결제 대기 인원을 합한 수") long currentParticipantCount,
 		@Schema(description = "호스트 1명과 남녀 모집 정원을 합한 수") int capacity,
 		@Schema(description = "호스트와 같은 성별만 모집하는지 여부") boolean sameGenderOnly,
-		@Schema(description = "호스트 성별. `sameGenderOnly`가 true이면 모집하는 성별과 같습니다.") Gender hostGender) {
+		@Schema(description = "호스트 성별이자 모집하는 성별. `sameGenderOnly`가 false이면 null입니다.",
+				types = {"string", "null"}) Gender hostGender) {
 
 	public static MatchListItemResponse from(Match match, long occupiedSeats) {
 		var slot = match.getCourtSlot();
@@ -37,6 +38,6 @@ public record MatchListItemResponse(Long matchId, MatchStatus matchStatus, List<
 				court.getName(), area == null ? null : area.getCode(), area == null ? null : area.getName(),
 				thumbnailUrl, match.getParticipationFee(), match.getMinNtrp(), match.getMaxNtrp(),
 				1 + occupiedSeats, 1 + match.getMaleRecruitCount() + match.getFemaleRecruitCount(),
-				match.isSameGenderOnly(), match.getHost().getGender());
+				match.isSameGenderOnly(), match.isSameGenderOnly() ? match.getHost().getGender() : null);
 	}
 }

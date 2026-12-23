@@ -153,6 +153,8 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.sameGenderOnly.type").value("boolean"))
         .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.hostGender.enum",
             containsInAnyOrder("MALE", "FEMALE")))
+        .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.hostGender.type[*]",
+            containsInAnyOrder("string", "null")))
         .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.areaCode.type[*]",
             containsInAnyOrder("string", "null")))
         .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.courtThumbnailUrl.type[*]",
@@ -165,6 +167,8 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath("$.components.schemas.MatchDetailResponse.properties.sameGenderOnly.type").value("boolean"))
         .andExpect(jsonPath("$.components.schemas.MatchDetailResponse.properties.hostGender.enum",
             containsInAnyOrder("MALE", "FEMALE")))
+        .andExpect(jsonPath("$.components.schemas.MatchDetailResponse.properties.hostGender.type[*]",
+            containsInAnyOrder("string", "null")))
         .andExpect(jsonPath("$.components.schemas.MatchDetailResponse.properties.applicationBlockReason.type[*]",
             containsInAnyOrder("string", "null")))
         .andExpect(jsonPath(list + ".responses['400'].content['application/json']"

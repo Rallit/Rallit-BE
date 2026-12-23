@@ -141,7 +141,7 @@ class MatchListIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void showsWhetherOnlyTheHostGenderIsRecruitedInListAndDetail() throws Exception {
+	void showsTheHostGenderInListAndDetailOnlyWhenOnlyThatGenderIsRecruited() throws Exception {
 		var court = court(MAPO);
 		long byMan = open(match(court, date, "10:00").sameGenderOnly(true));
 		host = member(Gender.FEMALE);
@@ -154,25 +154,25 @@ class MatchListIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.items[0].sameGenderOnly").value(true))
 				.andExpect(jsonPath("$.result.items[0].hostGender").value("MALE"))
 				.andExpect(jsonPath("$.result.items[1].sameGenderOnly").value(false))
-				.andExpect(jsonPath("$.result.items[1].hostGender").value("FEMALE"));
+				.andExpect(jsonPath("$.result.items[1].hostGender").value(nullValue()));
 		detail(auth, byMan)
 				.andExpect(jsonPath("$.result.sameGenderOnly").value(true))
 				.andExpect(jsonPath("$.result.hostGender").value("MALE"));
 		detail(auth, byWoman)
 				.andExpect(jsonPath("$.result.sameGenderOnly").value(false))
-				.andExpect(jsonPath("$.result.hostGender").value("FEMALE"));
+				.andExpect(jsonPath("$.result.hostGender").value(nullValue()));
 	}
 
 	@Test
 	void runsTheSameNumberOfQueriesRegardlessOfTheNumberOfCourtsAndHosts() throws Exception {
-		open(match(court(MAPO), date, "10:00"));
+		open(match(court(MAPO), date, "10:00").sameGenderOnly(true));
 		String auth = bearer(member(Gender.FEMALE));
 		long single = countQueries(auth, 1);
 
 		host = member(Gender.FEMALE);
-		open(match(court(JUNG), date, "11:00"));
+		open(match(court(JUNG), date, "11:00").sameGenderOnly(true));
 		host = member(Gender.MALE);
-		open(match(court(SEODAEMUN), date, "12:00"));
+		open(match(court(SEODAEMUN), date, "12:00").sameGenderOnly(true));
 
 		assertThat(countQueries(auth, 3)).isEqualTo(single);
 	}
