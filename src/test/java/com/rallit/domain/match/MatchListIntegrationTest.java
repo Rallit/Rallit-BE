@@ -197,6 +197,22 @@ class MatchListIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void includesEveryStartTimeFromTheFirstToTheLastSelectedDate() throws Exception {
+		var court = court(MAPO);
+		var lastDate = date.plusDays(2);
+		open(match(court, date.minusDays(1), "23:00"));
+		long firstMidnight = open(match(court, date, "00:00"));
+		open(match(court, date.plusDays(1), "12:00"));
+		long lastNight = open(match(court, lastDate, "23:00"));
+		open(match(court, lastDate.plusDays(1), "00:00"));
+		String auth = bearer(member(Gender.FEMALE));
+
+		assertIds(list(auth, "dates", lastDate + "," + date), firstMidnight, lastNight);
+		assertIds(list(auth, "dates", date.toString()), firstMidnight);
+		assertIds(list(auth, "dates", "0001-01-01,9999-12-31"));
+	}
+
+	@Test
 	void appliesTheTimeWindowToEveryDateWhenNoDateIsSelected() throws Exception {
 		var court = court(MAPO);
 		long afternoon = open(match(court, date, "14:00"));

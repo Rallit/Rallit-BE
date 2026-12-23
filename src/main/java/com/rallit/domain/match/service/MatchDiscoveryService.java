@@ -2,9 +2,11 @@ package com.rallit.domain.match.service;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.temporal.ChronoField;
 import java.time.temporal.ChronoUnit;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,8 +58,12 @@ public class MatchDiscoveryService {
 		boolean recommended = sort == MatchSort.RECOMMENDED;
 		var activityAreaCodes = recommended
 				? viewer.getActivityAreas().stream().map(Area::getCode).toList() : List.<String>of();
-		var result = matches.findRecruitingMatches(MatchStatus.RECRUITING, now(),
-				filter.matchTypes().isEmpty(), filter.matchTypes(), filter.dates().isEmpty(), filter.dates(),
+		var now = now();
+		var dates = filter.dates();
+		var from = dates.isEmpty() ? now : startOfDay(Collections.min(dates));
+		var before = dates.isEmpty() ? now : startOfDay(Collections.max(dates).plusDays(1));
+		var result = matches.findRecruitingMatches(MatchStatus.RECRUITING, now,
+				filter.matchTypes().isEmpty(), filter.matchTypes(), dates.isEmpty(), from, before, dates,
 				filter.startTimeFrom(), filter.endMinuteOfDay() == null,
 				Objects.requireNonNullElse(filter.endMinuteOfDay(), 0),
 				filter.areaCodes().isEmpty(), filter.areaCodes(),
@@ -112,6 +118,10 @@ public class MatchDiscoveryService {
 		}
 		return applications.countByMatchIdsAndStatuses(ids, MatchApplicationStatus.SEAT_OCCUPYING).stream()
 				.collect(Collectors.toMap(MatchApplicationCount::getMatchId, MatchApplicationCount::getCount));
+	}
+
+	private static Instant startOfDay(LocalDate date) {
+		return date.atStartOfDay(TimeConfig.SERVICE_ZONE).toInstant();
 	}
 
 	private Instant now() {

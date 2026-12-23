@@ -93,7 +93,8 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 
 	String LIST_FILTER = RECRUITING_FILTER + MATCH_TYPE_FILTER + SAME_GENDER_FILTER + NTRP_OVERLAP_FILTER
 			+ "and (:allAreas = true or area.code in :areaCodes) "
-			+ "and (:allDates = true or " + LOCAL_START_DATE + " in :dates) "
+			+ "and (:allDates = true or (s.startsAt >= :from and s.startsAt < :before and " + LOCAL_START_DATE
+			+ " in :dates)) "
 			+ "and cast(" + LOCAL_STARTS_AT + " as LocalTime) >= :startTime "
 			+ "and (:anyEndTime = true or " + LOCAL_ENDS_AT
 			+ " <= timestampadd(minute, :endMinute, cast(" + LOCAL_START_DATE + " as LocalDateTime))) "
@@ -117,11 +118,12 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			select count(m) from Match m join m.courtSlot s join s.court c left join c.area area
 			""" + LIST_FILTER)
 	Page<Match> findRecruitingMatches(MatchStatus matchStatus, Instant now,
-			boolean allTypes, Collection<MatchType> types, boolean allDates, Collection<LocalDate> dates,
-			LocalTime startTime, boolean anyEndTime, long endMinute, boolean allAreas, Collection<String> areaCodes,
-			BigDecimal minimumNtrp, BigDecimal maximumNtrp, boolean sameGenderOnly, boolean applicableOnly,
-			Long applicantId, Gender gender, Collection<MatchApplicationStatus> blockingStatuses,
-			boolean recommended, Collection<String> activityAreaCodes, BigDecimal ntrp, Pageable pageable);
+			boolean allTypes, Collection<MatchType> types, boolean allDates, Instant from, Instant before,
+			Collection<LocalDate> dates, LocalTime startTime, boolean anyEndTime, long endMinute,
+			boolean allAreas, Collection<String> areaCodes, BigDecimal minimumNtrp, BigDecimal maximumNtrp,
+			boolean sameGenderOnly, boolean applicableOnly, Long applicantId, Gender gender,
+			Collection<MatchApplicationStatus> blockingStatuses, boolean recommended,
+			Collection<String> activityAreaCodes, BigDecimal ntrp, Pageable pageable);
 
 	@Query(value = """
 			select m from Match m
