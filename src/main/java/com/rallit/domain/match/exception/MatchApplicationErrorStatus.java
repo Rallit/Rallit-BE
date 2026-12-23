@@ -19,6 +19,7 @@ public enum MatchApplicationErrorStatus implements BaseErrorCode {
 	APPLICATION_REJECTED(HttpStatus.CONFLICT, "호스트가 거절한 매치에는 다시 신청할 수 없습니다."),
 	APPLICATION_NOT_CANCELABLE(HttpStatus.CONFLICT, "현재 상태에서는 참가 신청을 취소할 수 없습니다."),
 	APPLICATION_CANCEL_CLOSED(HttpStatus.CONFLICT, "경기가 시작된 뒤에는 참가 신청을 취소할 수 없습니다."),
+	INVALID_CANCEL_REASON(HttpStatus.BAD_REQUEST, "선택할 수 없는 취소 사유입니다."),
 	APPLICATION_NOT_PENDING(HttpStatus.CONFLICT, "수락 또는 거절을 기다리는 참가 신청이 아닙니다."),
 	RECRUITMENT_FULL(HttpStatus.CONFLICT, "해당 성별의 모집 인원이 모두 찼습니다."),
 	SEAT_UNAVAILABLE(HttpStatus.CONFLICT, "해당 성별의 잔여석이 없습니다.");

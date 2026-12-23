@@ -46,6 +46,7 @@ public interface MatchApplicationSwagger {
 	@Operation(
 			summary = "거절·취소·기한 만료 신청 조회",
 			description = "종료된 참가 신청(REJECTED, CANCELED, EXPIRED)을 최근 처리순으로 조회합니다. "
+					+ "호스트가 매치를 취소해 끝난 신청은 cancelReason이 MATCH_CANCELED입니다. "
 					+ "startsAt과 endsAt은 UTC 시각(예: 2026-11-14T05:00:00Z)입니다.",
 			security = @SecurityRequirement(name = "bearerAuth"))
 	ResponseEntity<ApiResponse<PageResponse<MyMatchApplicationListItemResponse>>> getMyClosedApplications(
@@ -56,6 +57,7 @@ public interface MatchApplicationSwagger {
 	@Operation(
 			summary = "참가 신청 상세 조회",
 			description = "본인의 참가 신청 상세를 조회합니다. 상태에 따라 값이 있는 필드만 응답합니다. "
+					+ "호스트가 매치를 취소했다면 match.cancellation에 호스트가 고른 취소 사유가 있습니다. "
 					+ "응답 시각은 UTC 시각(예: 2026-11-14T05:00:00Z)입니다.",
 			security = @SecurityRequirement(name = "bearerAuth"))
 	ResponseEntity<ApiResponse<MatchApplicationDetailResponse>> getApplication(
@@ -66,7 +68,8 @@ public interface MatchApplicationSwagger {
 			summary = "참가 신청 취소",
 			description = "진행 중인 본인 신청(PENDING, CONFIRMED)을 경기 시작 전까지 취소합니다. 참가 확정된 신청을 취소하면 자리가 반환됩니다. "
 					+ "경기가 시작된 뒤에는 취소할 수 없습니다(APPLICATION_CANCEL_CLOSED). "
-					+ "이미 취소된 신청은 기존 취소 정보를 그대로 반환합니다.",
+					+ "이미 취소된 신청은 기존 취소 정보를 그대로 반환합니다. "
+					+ "MATCH_CANCELED는 매치 취소로 정리된 신청에만 쓰는 값이라 사유로 보낼 수 없습니다(INVALID_CANCEL_REASON).",
 			security = @SecurityRequirement(name = "bearerAuth"))
 	ResponseEntity<ApiResponse<MatchApplicationCancelResponse>> cancel(
 			UserDetails principal,

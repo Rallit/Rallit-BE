@@ -112,6 +112,7 @@ erDiagram
         timestamptz completed_at
         timestamptz canceled_at
         varchar cancel_reason
+        varchar cancel_reason_detail
     }
     MATCH_MATCH_TYPE {
         bigint match_id PK,FK

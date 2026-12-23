@@ -37,12 +37,16 @@ import com.rallit.domain.court.entity.Court;
 import com.rallit.domain.court.entity.CourtSlot;
 import com.rallit.domain.court.repository.CourtRepository;
 import com.rallit.domain.court.repository.CourtSlotRepository;
+import com.rallit.domain.match.dto.request.MatchCancelRequest;
 import com.rallit.domain.match.entity.Match;
+import com.rallit.domain.match.enums.MatchApplicationCancelReason;
+import com.rallit.domain.match.enums.MatchCancelReason;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.match.exception.MatchApplicationErrorStatus;
 import com.rallit.domain.match.exception.MatchErrorStatus;
 import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.match.service.MatchApplicationService;
+import com.rallit.domain.match.service.MatchCancellationService;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.AgeGroup;
 import com.rallit.domain.user.enums.Gender;
@@ -70,6 +74,11 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 	private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
+	private static final String NOT_ENOUGH_PLAYERS = "{\"reason\":\"NOT_ENOUGH_PLAYERS\"}";
+
+	private static final MatchCancelRequest NOT_ENOUGH_PLAYERS_REQUEST =
+			new MatchCancelRequest(MatchCancelReason.NOT_ENOUGH_PLAYERS, null);
+
 	@Autowired
 	private MockMvc mvc;
 
@@ -90,6 +99,9 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 	@Autowired
 	private MatchApplicationService matchApplicationService;
+
+	@Autowired
+	private MatchCancellationService matchCancellationService;
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
@@ -615,6 +627,247 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		assertThat(accepting.get(30, TimeUnit.SECONDS)).isInstanceOfSatisfying(GeneralException.class,
 				exception -> assertThat(exception.getCode()).isEqualTo(MatchErrorStatus.MATCH_RECRUITMENT_CLOSED));
 		assertThat(applicationStatus(applicationId)).isEqualTo("PENDING");
+	}
+
+	@Test
+	void hostCancelsMatchAndClosesRemainingApplicationsAsMatchCanceled() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = recruitingMatch(host, 1, 2);
+		User pendingApplicant = activeUser(Gender.FEMALE);
+		long pendingId = apply(pendingApplicant, match);
+		User confirmedApplicant = activeUser(Gender.FEMALE);
+		long confirmedId = apply(confirmedApplicant, match);
+		accept(host, match, confirmedId).andExpect(status().isOk());
+		long rejectedId = apply(activeUser(Gender.MALE), match);
+		reject(host, match, rejectedId).andExpect(status().isOk());
+		User selfCanceledApplicant = activeUser(Gender.MALE);
+		long selfCanceledId = apply(selfCanceledApplicant, match);
+		matchApplicationService.cancel(selfCanceledApplicant.getId(), selfCanceledId,
+				MatchApplicationCancelReason.CHANGE_OF_MIND);
+		Instant before = clock.instant().truncatedTo(ChronoUnit.MICROS);
+
+		String body = cancelMatch(host, match, "{\"reason\":\"OTHER\",\"detail\":\"  코트 공사  \"}")
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.matchId").value(match.getId()))
+				.andExpect(jsonPath("$.result.status").value("CANCELED"))
+				.andExpect(jsonPath("$.result.cancellation.reason").value("OTHER"))
+				.andExpect(jsonPath("$.result.cancellation.detail").value("코트 공사"))
+				.andReturn().getResponse().getContentAsString();
+
+		Instant canceledAt = Instant.parse(JsonPath.read(body, "$.result.cancellation.canceledAt"));
+		assertThat(canceledAt).isAfterOrEqualTo(before).isBeforeOrEqualTo(clock.instant());
+		assertThat(matchStatus(match)).isEqualTo("CANCELED");
+		for (long applicationId : List.of(pendingId, confirmedId)) {
+			Map<String, Object> row = applicationRow(applicationId);
+			assertThat(row.get("status")).isEqualTo("CANCELED");
+			assertThat(row.get("cancel_reason")).isEqualTo("MATCH_CANCELED");
+			assertThat(((Timestamp) row.get("canceled_at")).toInstant()).isEqualTo(canceledAt);
+		}
+		assertThat(applicationStatus(rejectedId)).isEqualTo("REJECTED");
+		assertThat(applicationRow(selfCanceledId).get("cancel_reason")).isEqualTo("CHANGE_OF_MIND");
+		assertThat(occupiedSeats(match)).isZero();
+		mvc.perform(get("/api/v1/users/me/applications/closed").header("Authorization", bearer(confirmedApplicant)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.items[0].applicationId").value(confirmedId))
+				.andExpect(jsonPath("$.result.items[0].applicationStatus").value("CANCELED"))
+				.andExpect(jsonPath("$.result.items[0].cancelReason").value("MATCH_CANCELED"))
+				.andExpect(jsonPath("$.result.items[0].matchStatus").value("CANCELED"));
+		mvc.perform(get("/api/v1/users/me/applications/closed").header("Authorization", bearer(selfCanceledApplicant)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.items[0].cancelReason").value("CHANGE_OF_MIND"));
+		mvc.perform(get("/api/v1/applications/{id}", pendingId).header("Authorization", bearer(pendingApplicant)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.cancellation.reason").value("MATCH_CANCELED"));
+		mvc.perform(get("/api/v1/applications/{id}", confirmedId).header("Authorization", bearer(confirmedApplicant)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.match.status").value("CANCELED"))
+				.andExpect(jsonPath("$.result.match.cancellation.reason").value("OTHER"))
+				.andExpect(jsonPath("$.result.match.cancellation.detail").value("코트 공사"));
+		hostApplications(host, match)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.match.status").value("CANCELED"))
+				.andExpect(jsonPath("$.result.match.cancellation.reason").value("OTHER"))
+				.andExpect(jsonPath("$.result.pendingApplications.length()").value(0))
+				.andExpect(jsonPath("$.result.participants.length()").value(2))
+				.andExpect(jsonPath("$.result.participants[0].host").value(true))
+				.andExpect(jsonPath("$.result.participants[1].applicationId").value(confirmedId))
+				.andExpect(jsonPath("$.result.participants[1].status").value("CANCELED"))
+				.andExpect(jsonPath("$.result.recruitment.currentParticipantCount").value(2));
+		assertThat(catchThrowable(() -> apply(activeUser(Gender.FEMALE), match)))
+				.isInstanceOfSatisfying(GeneralException.class, exception -> assertThat(exception.getCode())
+						.isEqualTo(MatchErrorStatus.MATCH_NOT_RECRUITING));
+		cancelMatch(host, match)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("MATCH_NOT_RECRUITING"));
+	}
+
+	@Test
+	void onlyHostCanCancelMatchBeforeItStarts() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = recruitingMatch(host, 1, 2);
+		long applicationId = apply(activeUser(Gender.FEMALE), match);
+
+		cancelMatch(activeUser(Gender.FEMALE), match)
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("MATCH_NOT_HOST"));
+		mvc.perform(post("/api/v1/host/matches/{matchId}/cancel", Long.MAX_VALUE)
+						.header("Authorization", bearer(host))
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(NOT_ENOUGH_PLAYERS))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"));
+		mvc.perform(post("/api/v1/host/matches/{matchId}/cancel", match.getId())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(NOT_ENOUGH_PLAYERS))
+				.andExpect(status().isUnauthorized());
+		Instant startsAt = clock.instant().minus(1, ChronoUnit.MINUTES);
+		jdbcTemplate.update("""
+				UPDATE court_slot SET starts_at = ?, ends_at = ?
+				WHERE id = (SELECT court_slot_id FROM match WHERE id = ?)
+				""", Timestamp.from(startsAt), Timestamp.from(startsAt.plus(2, ChronoUnit.HOURS)), match.getId());
+		cancelMatch(host, match)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("MATCH_CANCEL_CLOSED"));
+
+		assertThat(matchStatus(match)).isEqualTo("RECRUITING");
+		assertThat(applicationStatus(applicationId)).isEqualTo("PENDING");
+	}
+
+	@Test
+	void cancelRequiresReasonAndDetailOnlyForOther() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = recruitingMatch(host, 1, 2);
+
+		cancelMatch(host, match, "{}")
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("COMMON400"));
+		cancelMatch(host, match, "{\"reason\":\"OTHER\"}")
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("MATCH_CANCEL_DETAIL_REQUIRED"));
+		cancelMatch(host, match, "{\"reason\":\"OTHER\",\"detail\":\"   \"}")
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("MATCH_CANCEL_DETAIL_REQUIRED"));
+		cancelMatch(host, match, "{\"reason\":\"OTHER\",\"detail\":\"" + "가".repeat(101) + "\"}")
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("COMMON400"));
+		assertThat(matchStatus(match)).isEqualTo("RECRUITING");
+
+		cancelMatch(host, match, "{\"reason\":\"WEATHER\",\"detail\":\"비 예보\"}")
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.cancellation.reason").value("WEATHER"))
+				.andExpect(jsonPath("$.result.cancellation.detail").value(nullValue()));
+		Map<String, Object> row = jdbcTemplate.queryForMap(
+				"SELECT cancel_reason, cancel_reason_detail FROM match WHERE id = ?", match.getId());
+		assertThat(row.get("cancel_reason")).isEqualTo("WEATHER");
+		assertThat(row.get("cancel_reason_detail")).isNull();
+	}
+
+	@Test
+	void applicantCannotChooseMatchCanceledAsCancelReason() throws Exception {
+		Match match = recruitingMatch(activeUser(Gender.MALE), 1, 2);
+		User applicant = activeUser(Gender.FEMALE);
+		long applicationId = apply(applicant, match);
+
+		mvc.perform(post("/api/v1/applications/{id}/cancel", applicationId).header("Authorization", bearer(applicant))
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"reason\":\"MATCH_CANCELED\"}"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("INVALID_CANCEL_REASON"));
+
+		assertThat(applicationStatus(applicationId)).isEqualTo("PENDING");
+	}
+
+	@Test
+	void applyWaitingOnMatchCancelSeesCanceledMatch() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = recruitingMatch(host, 1, 2);
+		User applicant = activeUser(Gender.FEMALE);
+		CountDownLatch canceled = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					matchCancellationService.cancelByHost(host.getId(), match.getId(), NOT_ENOUGH_PLAYERS_REQUEST);
+					canceled.countDown();
+					await(release);
+				}));
+		assertThat(canceled.await(30, TimeUnit.SECONDS)).isTrue();
+		Future<Throwable> applying = executor.submit(() -> catchThrowable(() -> apply(applicant, match)));
+		awaitBlockedOnLock();
+		assertThat(applying).isNotDone();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+
+		assertThat(applying.get(30, TimeUnit.SECONDS)).isInstanceOfSatisfying(GeneralException.class,
+				exception -> assertThat(exception.getCode()).isEqualTo(MatchErrorStatus.MATCH_NOT_RECRUITING));
+		assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM match_application WHERE match_id = ?",
+				Integer.class, match.getId())).isZero();
+	}
+
+	@Test
+	void matchCancelWaitingOnApplyAlsoCancelsTheNewApplication() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = recruitingMatch(host, 1, 2);
+		User applicant = activeUser(Gender.FEMALE);
+		CountDownLatch applied = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<Long> holder = executor.submit(() -> new TransactionTemplate(transactionManager).execute(status -> {
+			long applicationId = apply(applicant, match);
+			applied.countDown();
+			await(release);
+			return applicationId;
+		}));
+		assertThat(applied.await(30, TimeUnit.SECONDS)).isTrue();
+		Future<Throwable> canceling = executor.submit(
+				() -> catchThrowable(() -> matchCancellationService.cancelByHost(host.getId(), match.getId(), NOT_ENOUGH_PLAYERS_REQUEST)));
+		awaitBlockedOnLock();
+		assertThat(canceling).isNotDone();
+		release.countDown();
+		long applicationId = holder.get(30, TimeUnit.SECONDS);
+
+		assertThat(canceling.get(30, TimeUnit.SECONDS)).isNull();
+		assertThat(matchStatus(match)).isEqualTo("CANCELED");
+		assertThat(applicationRow(applicationId).get("cancel_reason")).isEqualTo("MATCH_CANCELED");
+	}
+
+	@Test
+	void acceptWaitingOnMatchCancelSeesCanceledApplication() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = recruitingMatch(host, 1, 2);
+		long applicationId = apply(activeUser(Gender.FEMALE), match);
+		CountDownLatch canceled = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					matchCancellationService.cancelByHost(host.getId(), match.getId(), NOT_ENOUGH_PLAYERS_REQUEST);
+					canceled.countDown();
+					await(release);
+				}));
+		assertThat(canceled.await(30, TimeUnit.SECONDS)).isTrue();
+		Future<Throwable> accepting = executor.submit(
+				() -> catchThrowable(() -> matchApplicationService.accept(host.getId(), match.getId(), applicationId)));
+		awaitBlockedOnLock();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+
+		assertThat(accepting.get(30, TimeUnit.SECONDS)).isInstanceOfSatisfying(GeneralException.class,
+				exception -> assertThat(exception.getCode())
+						.isEqualTo(MatchApplicationErrorStatus.APPLICATION_NOT_PENDING));
+		assertThat(applicationRow(applicationId).get("cancel_reason")).isEqualTo("MATCH_CANCELED");
+		assertThat(occupiedSeats(match)).isZero();
+	}
+
+	private ResultActions cancelMatch(User user, Match match) throws Exception {
+		return cancelMatch(user, match, NOT_ENOUGH_PLAYERS);
+	}
+
+	private ResultActions cancelMatch(User user, Match match, String body) throws Exception {
+		return mvc.perform(post("/api/v1/host/matches/{matchId}/cancel", match.getId())
+				.header("Authorization", bearer(user))
+				.contentType(MediaType.APPLICATION_JSON)
+				.content(body));
 	}
 
 	private ResultActions hostApplications(User user, Match match) throws Exception {

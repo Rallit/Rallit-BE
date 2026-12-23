@@ -162,6 +162,10 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 	@Query("select m from Match m where m.id = :id")
 	Optional<Match> findByIdForUpdate(@Param("id") Long id);
 
+	@Lock(LockModeType.PESSIMISTIC_READ)
+	@Query("select m from Match m where m.id = :id")
+	Optional<Match> findByIdForShare(@Param("id") Long id);
+
 	@Query("""
 			select count(m) > 0 from Match m
 			join m.courtSlot s

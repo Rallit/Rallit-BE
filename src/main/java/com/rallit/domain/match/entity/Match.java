@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 import com.rallit.domain.court.entity.CourtSlot;
+import com.rallit.domain.match.enums.MatchCancelReason;
 import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.match.exception.InvalidMatchNtrpException;
@@ -84,8 +85,12 @@ public class Match extends BaseEntity {
 
 	private Instant canceledAt;
 
-	@Column(length = 500)
-	private String cancelReason;
+	@Enumerated(EnumType.STRING)
+	@Column(length = 30)
+	private MatchCancelReason cancelReason;
+
+	@Column(length = 100)
+	private String cancelReasonDetail;
 
 	@ElementCollection
 	@CollectionTable(name = "match_preferred_age_group", joinColumns = @JoinColumn(name = "match_id"))
@@ -130,12 +135,20 @@ public class Match extends BaseEntity {
 		}
 	}
 
-	public void cancel(String reason, Instant canceledAt) {
+	public void cancel(MatchCancelReason reason, String detail, Instant canceledAt) {
+		String reasonDetail = reason == MatchCancelReason.OTHER && detail != null ? detail.strip() : null;
+		if (reason == MatchCancelReason.OTHER && (reasonDetail == null || reasonDetail.isEmpty())) {
+			throw new GeneralException(MatchErrorStatus.MATCH_CANCEL_DETAIL_REQUIRED);
+		}
 		if (status != MatchStatus.RECRUITING) {
 			throw new GeneralException(MatchErrorStatus.MATCH_NOT_RECRUITING);
 		}
+		if (!canceledAt.isBefore(courtSlot.getStartsAt())) {
+			throw new GeneralException(MatchErrorStatus.MATCH_CANCEL_CLOSED);
+		}
 		this.status = MatchStatus.CANCELED;
 		this.cancelReason = reason;
+		this.cancelReasonDetail = reasonDetail;
 		this.canceledAt = canceledAt;
 	}
 }
