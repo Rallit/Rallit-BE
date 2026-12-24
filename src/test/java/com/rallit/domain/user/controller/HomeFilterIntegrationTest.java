@@ -2,6 +2,7 @@ package com.rallit.domain.user.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -22,7 +23,6 @@ import com.rallit.support.IntegrationTestSupport;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
@@ -37,6 +37,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(properties = "RALLIT_ENV_FILE=.env.test-disabled")
 @AutoConfigureMockMvc
@@ -55,6 +57,7 @@ class HomeFilterIntegrationTest extends IntegrationTestSupport {
   @Autowired UserRegistrationService users;
   @Autowired TokenSessionService sessions;
   @Autowired JdbcTemplate jdbc;
+  @Autowired PlatformTransactionManager transactions;
 
   @Test
   void addsFavoriteAreasAndListsThemInCodeOrder() throws Exception {
@@ -247,27 +250,29 @@ class HomeFilterIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
-  void keepsTheLimitWhenTheLastSlotIsSavedTwiceAtOnce() throws Exception {
+  void countsTheTimeSavedByAnEarlierRequestThatIsNotCommittedYet() throws Exception {
     var member = onboardedMember();
     save(member, "06:00", "08:00").andExpect(status().isCreated());
     save(member, "09:00", "10:00").andExpect(status().isCreated());
     save(member, "11:00", "12:00").andExpect(status().isCreated());
 
-    assertThat(atOnce(
-        () -> save(member, "13:00", "14:00").andReturn().getResponse().getStatus(),
-        () -> save(member, "15:00", "16:00").andReturn().getResponse().getStatus()))
-        .containsExactlyInAnyOrder(201, 409);
+    assertThat(statusAfterEarlierRequest(member,
+        () -> insertTime(member, 780, 840),
+        () -> save(member, "15:00", "16:00"))).isEqualTo(409);
 
     send(member, get(TIMES)).andExpect(jsonPath("$.result.length()").value(4));
   }
 
   @Test
-  void acceptsTheSameFavoriteAddedTwiceAtOnce() throws Exception {
+  void acceptsTheFavoriteAddedByAnEarlierRequestThatIsNotCommittedYet() throws Exception {
     var member = onboardedMember();
-    Callable<Integer> add =
-        () -> send(member, put(FAVORITE, "11440")).andReturn().getResponse().getStatus();
 
-    assertThat(atOnce(add, add)).containsExactly(200, 200);
+    assertThat(statusAfterEarlierRequest(member,
+        () -> jdbc.update("""
+            insert into user_favorite_areas (user_id, area_id)
+            select ?, id from areas where code = '11440'
+            """, member.id()),
+        () -> send(member, put(FAVORITE, "11440")))).isEqualTo(200);
 
     send(member, get(FAVORITES)).andExpect(jsonPath("$.result[*].code", contains("11440")));
   }
@@ -374,12 +379,15 @@ class HomeFilterIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
-  void savesFirstDefaultConditionsSentTwiceAtOnce() throws Exception {
+  void replacesDefaultConditionsSavedByAnEarlierRequestThatIsNotCommittedYet() throws Exception {
     var member = onboardedMember();
-    Callable<Integer> put =
-        () -> putConditions(member, CONDITIONS_PAYLOAD).andReturn().getResponse().getStatus();
 
-    assertThat(atOnce(put, put)).containsExactly(200, 200);
+    assertThat(statusAfterEarlierRequest(member,
+        () -> jdbc.update("""
+            insert into user_default_conditions (user_id, same_gender_only, created_at, updated_at)
+            values (?, false, now(), now())
+            """, member.id()),
+        () -> putConditions(member, CONDITIONS_PAYLOAD))).isEqualTo(200);
 
     requireSaved(send(member, get(CONDITIONS)));
   }
@@ -407,15 +415,22 @@ class HomeFilterIntegrationTest extends IntegrationTestSupport {
         get(CONDITIONS), put(CONDITIONS).contentType("application/json").content(CONDITIONS_PAYLOAD));
   }
 
-  private List<Integer> atOnce(Callable<Integer> first, Callable<Integer> second) throws Exception {
-    var start = new CyclicBarrier(2);
-    try (var pool = Executors.newFixedThreadPool(2)) {
-      var results = List.of(first, second).stream()
-          .map(request -> pool.submit(() -> {
-            start.await(5, TimeUnit.SECONDS);
-            return request.call();
-          })).toList();
-      return List.of(results.get(0).get(15, TimeUnit.SECONDS), results.get(1).get(15, TimeUnit.SECONDS));
+  private int statusAfterEarlierRequest(Member member, Runnable earlier, Callable<ResultActions> request)
+      throws Exception {
+    try (var pool = Executors.newSingleThreadExecutor()) {
+      var pending = new TransactionTemplate(transactions).execute(status -> {
+        jdbc.queryForObject("select id from users where id = ? for update", Long.class, member.id());
+        earlier.run();
+        var response = pool.submit(request);
+        await().alias("request waits for the user lock").pollInSameThread().atMost(10, TimeUnit.SECONDS)
+            .until(() -> Boolean.TRUE.equals(jdbc.queryForObject("""
+                select exists (
+                    select 1 from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))
+                )
+                """, Boolean.class)));
+        return response;
+      });
+      return pending.get(15, TimeUnit.SECONDS).andReturn().getResponse().getStatus();
     }
   }
 
