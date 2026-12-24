@@ -107,7 +107,7 @@ public class HomeFilterService {
   }
 
   private RecentConditions findOrCreateRecentConditions(Long userId) {
-    return recentConditions.findById(userId).orElseGet(() -> new RecentConditions(userId));
+    return recentConditions.findByUserId(userId).orElseGet(() -> new RecentConditions(userId));
   }
 
   private void requireNtrpRange(BigDecimal minNtrp, BigDecimal maxNtrp) {

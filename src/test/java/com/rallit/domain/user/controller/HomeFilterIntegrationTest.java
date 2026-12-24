@@ -34,6 +34,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -393,6 +394,25 @@ class HomeFilterIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
+  void readsRecentConditionsAsOneSetWhileAnotherRequestReplacesThem() throws Exception {
+    var member = onboardedMember();
+    putConditions(member, CONDITIONS_PAYLOAD).andExpect(status().isOk());
+
+    String conditions = responseAfterEarlierRequest(member,
+        () -> {
+          jdbc.execute("lock table user_recent_match_type in access exclusive mode");
+          jdbc.update("update user_recent_conditions set same_gender_only = false where user_id = ?", member.id());
+          jdbc.update("delete from user_recent_match_type where user_id = ?", member.id());
+          jdbc.update("insert into user_recent_match_type (user_id, match_type) values (?, 'MIXED_DOUBLES')",
+              member.id());
+        },
+        () -> send(member, get(CONDITIONS))).getContentAsString();
+
+    assertThat(JsonPath.<List<String>>read(conditions, "$.result.matchTypes")).containsExactly("MIXED_DOUBLES");
+    assertThat(JsonPath.<Boolean>read(conditions, "$.result.sameGenderOnly")).isFalse();
+  }
+
+  @Test
   void allowsOnlyOnboardedMembers() throws Exception {
     var pending = login();
     List<MockHttpServletRequestBuilder> forbidden = requests();
@@ -417,6 +437,11 @@ class HomeFilterIntegrationTest extends IntegrationTestSupport {
 
   private int statusAfterEarlierRequest(Member member, Runnable earlier, Callable<ResultActions> request)
       throws Exception {
+    return responseAfterEarlierRequest(member, earlier, request).getStatus();
+  }
+
+  private MockHttpServletResponse responseAfterEarlierRequest(
+      Member member, Runnable earlier, Callable<ResultActions> request) throws Exception {
     try (var pool = Executors.newSingleThreadExecutor()) {
       var pending = new TransactionTemplate(transactions).execute(status -> {
         jdbc.queryForObject("select id from users where id = ? for update", Long.class, member.id());
@@ -430,7 +455,7 @@ class HomeFilterIntegrationTest extends IntegrationTestSupport {
                 """, Boolean.class)));
         return response;
       });
-      return pending.get(15, TimeUnit.SECONDS).andReturn().getResponse().getStatus();
+      return pending.get(15, TimeUnit.SECONDS).andReturn().getResponse();
     }
   }
 
