@@ -37,10 +37,13 @@ public class MatchFollowUpService {
 	@Transactional
 	public MatchConfirmResponse confirmWithCurrentPlayers(Long userId, Long matchId) {
 		Match match = lockHostedMatch(userId, matchId);
-		match.confirmWithCurrentPlayers(occupiedCount(matchId, Gender.MALE), occupiedCount(matchId, Gender.FEMALE),
-				now());
-		matchApplicationRepository.findAllByMatchIdAndStatusInForUpdate(matchId,
-				List.of(MatchApplicationStatus.PENDING)).forEach(MatchApplication::expire);
+		List<MatchApplication> activeApplications = matchApplicationRepository.findAllByMatchIdAndStatusInForUpdate(
+				matchId, MatchApplicationStatus.ACTIVE);
+		match.confirmWithCurrentPlayers(occupiedCount(activeApplications, Gender.MALE),
+				occupiedCount(activeApplications, Gender.FEMALE), now());
+		activeApplications.stream()
+				.filter(application -> application.getStatus() == MatchApplicationStatus.PENDING)
+				.forEach(MatchApplication::expire);
 		return MatchConfirmResponse.from(match);
 	}
 
@@ -57,6 +60,13 @@ public class MatchFollowUpService {
 	private int occupiedCount(Long matchId, Gender gender) {
 		return (int) matchApplicationRepository.countByMatchIdAndApplicantGenderAndStatusIn(matchId, gender,
 				MatchApplicationStatus.SEAT_OCCUPYING);
+	}
+
+	private int occupiedCount(List<MatchApplication> applications, Gender gender) {
+		return (int) applications.stream()
+				.filter(application -> application.getApplicantGender() == gender
+						&& MatchApplicationStatus.SEAT_OCCUPYING.contains(application.getStatus()))
+				.count();
 	}
 
 	private Instant now() {

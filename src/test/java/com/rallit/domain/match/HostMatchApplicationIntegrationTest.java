@@ -1173,6 +1173,37 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.containsEntry("confirmed_at", null);
 	}
 
+	@Test
+	void confirmWaitingOnParticipantCancelSeesNoParticipants() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 1);
+		User participant = activeUser(Gender.FEMALE);
+		long applicationId = apply(participant, match);
+		accept(host, match, applicationId).andExpect(status().isOk());
+		CountDownLatch canceled = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					matchApplicationService.cancel(participant.getId(), applicationId,
+							MatchApplicationCancelReason.CHANGE_OF_MIND);
+					canceled.countDown();
+					await(release);
+				}));
+		assertThat(canceled.await(30, TimeUnit.SECONDS)).isTrue();
+		Future<Throwable> confirming = executor.submit(() -> catchThrowable(
+				() -> matchFollowUpService.confirmWithCurrentPlayers(host.getId(), match.getId())));
+		awaitBlockedOnLock();
+		assertThat(confirming).isNotDone();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+
+		assertThat(confirming.get(30, TimeUnit.SECONDS)).isInstanceOfSatisfying(GeneralException.class,
+				exception -> assertThat(exception.getCode()).isEqualTo(MatchErrorStatus.MATCH_NO_PARTICIPANTS));
+		assertThat(matchStatus(match)).isEqualTo("RECRUITING");
+		assertThat(applicationStatus(applicationId)).isEqualTo("CANCELED");
+	}
+
 	private ResultActions extendRecruitment(User user, Match match) throws Exception {
 		return followUp(user, match.getId(), "extend-recruitment");
 	}
