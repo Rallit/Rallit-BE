@@ -25,8 +25,9 @@ public interface MatchApplicationSwagger {
 			summary = "매치 참가 신청",
 			description = "모집 중인 매치에 참가를 신청합니다. 신청은 호스트 수락 전 PENDING 상태이며 좌석을 점유하지 않습니다. "
 					+ "모집 마감이나 최종 마감(경기 시작 1시간 전)이 지나면 신청할 수 없고, 호스트가 거절한 매치에는 다시 신청할 수 없습니다. "
-					+ "홈에 공개하지 않은 경기 제안용 매치는 제안받은 회원이 신청하면 PROPOSAL_ONLY(403), "
-					+ "그 밖의 회원이 신청하면 MATCH_NOT_FOUND(404)입니다.",
+					+ "홈에 공개하지 않은 경기 제안용 매치에는 제안받은 회원도 신청할 수 없습니다. "
+					+ "모집 마감, 정원 마감처럼 다른 사유가 있으면 그 사유를, 없으면 PROPOSAL_ONLY(403)를 줍니다. "
+					+ "호스트와 제안받은 회원을 뺀 나머지 회원에게는 항상 MATCH_NOT_FOUND(404)입니다.",
 			security = @SecurityRequirement(name = "bearerAuth"))
 	ResponseEntity<ApiResponse<MatchApplicationCreateResponse>> apply(
 			UserDetails principal,
