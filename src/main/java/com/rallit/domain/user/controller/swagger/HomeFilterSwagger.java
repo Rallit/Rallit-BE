@@ -175,6 +175,17 @@ public interface HomeFilterSwagger {
   @io.swagger.v3.oas.annotations.responses.ApiResponse(
       responseCode = "204", description = "삭제 완료", content = @Content)
   @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "400", description = "숫자가 아닌 ID",
+      content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+          schema = @Schema(implementation = ApiResponse.class),
+          examples = @ExampleObject(value = """
+              {
+                "isSuccess": false,
+                "code": "COMMON400",
+                "message": "잘못된 요청입니다."
+              }
+              """)))
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(
       responseCode = "404", description = "이미 삭제했거나 내가 저장하지 않은 시간",
       content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
           schema = @Schema(implementation = ApiResponse.class),
@@ -235,7 +246,7 @@ public interface HomeFilterSwagger {
           - 회원당 마지막 한 벌만 저장하고 저장한 값을 반환합니다. 보낸 값으로 전체를 교체합니다.
           - 모두 선택값입니다. 생략하거나 null이면 빈 목록, `false`, null로 저장하므로, 유지할 값도 함께 보내야 합니다. 모두 비우면 저장한 적이 없는 상태와 같습니다.
           - `sameGenderOnly`가 `true`이면 `MIXED_DOUBLES`를 함께 선택할 수 없습니다.
-          - `minNtrp`, `maxNtrp`는 1.0~4.0을 0.5 단위로 보내며 하나만 보낼 수 있습니다. `4.0+`는 숫자 4.0으로 보냅니다.
+          - `minNtrp`, `maxNtrp`는 1.0~4.0을 0.5 단위로 보내며 한쪽만 보내도 됩니다. `4.0+`는 숫자 4.0으로 보냅니다.
           - 프로필의 선호 경기 조건과 따로 저장하며 서로 바꾸지 않습니다.
           """)
   @io.swagger.v3.oas.annotations.responses.ApiResponse(

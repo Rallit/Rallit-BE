@@ -369,6 +369,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
             + ".examples['이미 저장한 시간'].value.code").value("SAVED_TIME_DUPLICATED"))
         .andExpect(jsonPath(times + ".post.responses['409']" + json
             + ".examples['개수 제한'].value.code").value("SAVED_TIME_LIMIT_REACHED"))
+        .andExpect(jsonPath(time + ".delete.responses['400']" + json).exists())
         .andExpect(jsonPath(request + ".required", containsInAnyOrder("startTime", "endTime")))
         .andExpect(jsonPath(request + ".properties.length()").value(2))
         .andExpect(jsonPath(conditions + ".get.responses['200']" + json
