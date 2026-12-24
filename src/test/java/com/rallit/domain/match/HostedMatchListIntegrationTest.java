@@ -109,6 +109,20 @@ class HostedMatchListIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void keepsFullMatchesInBothListsWhileTheyAreStillRecruiting() throws Exception {
+		long full = open(match(host, court(MAPO), base));
+		confirm(full, member(Gender.MALE));
+		confirm(full, member(Gender.FEMALE));
+
+		mine(host).andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.items[0].match.matchId").value(full))
+				.andExpect(jsonPath("$.result.items[0].match.currentParticipantCount").value(3))
+				.andExpect(jsonPath("$.result.items[0].match.capacity").value(3));
+		hosted(member(Gender.FEMALE), host).andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.items[0].matchId").value(full));
+	}
+
+	@Test
 	void excludesClosedAndNotRecruitingMatchesFromBothLists() throws Exception {
 		var court = court(MAPO);
 		long recruiting = open(match(host, court, base));
