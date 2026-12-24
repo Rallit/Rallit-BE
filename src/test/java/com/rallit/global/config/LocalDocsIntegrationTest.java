@@ -338,11 +338,12 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
-  void swaggerDocumentsHomeFilterFavorites() throws Exception {
+  void swaggerDocumentsHomeFilterSettings() throws Exception {
     String favorites = "$.paths['/api/v1/users/me/favorite-areas']";
     String favorite = "$.paths['/api/v1/users/me/favorite-areas/{areaCode}']";
     String times = "$.paths['/api/v1/users/me/saved-times']";
     String time = "$.paths['/api/v1/users/me/saved-times/{savedTimeId}']";
+    String conditions = "$.paths['/api/v1/users/me/default-conditions']";
     String json = ".content['application/json']";
     String request = "$.components.schemas.SavedTimeRequest";
     mvc.perform(get("/v3/api-docs"))
@@ -370,6 +371,14 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
             + ".examples['개수 제한'].value.code").value("SAVED_TIME_LIMIT_REACHED"))
         .andExpect(jsonPath(request + ".required", containsInAnyOrder("startTime", "endTime")))
         .andExpect(jsonPath(request + ".properties.length()").value(2))
+        .andExpect(jsonPath(conditions + ".get.responses['200']" + json
+            + ".examples['저장한 적 없음'].value.result.matchTypes").isEmpty())
+        .andExpect(jsonPath(conditions + ".put.responses['200']").exists())
+        .andExpect(jsonPath(conditions + ".put.responses['400']" + json
+            + ".examples['동성만과 혼합복식'].value.code").value("COMMON400"))
+        .andExpect(jsonPath("$.components.schemas.DefaultConditionsRequest.required").doesNotExist())
+        .andExpect(jsonPath("$.components.schemas.DefaultConditionsRequest.properties.matchTypes.items.enum",
+            containsInAnyOrder("SINGLES", "RALLY", "DOUBLES", "MIXED_DOUBLES")))
         .andExpect(jsonPath(time + ".delete.responses['204'].content").doesNotExist())
         .andExpect(jsonPath(time + ".delete.responses['404']" + json + ".example.code")
             .value("SAVED_TIME_NOT_FOUND"));

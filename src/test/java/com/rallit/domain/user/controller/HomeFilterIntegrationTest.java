@@ -3,6 +3,7 @@ package com.rallit.domain.user.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -45,6 +46,10 @@ class HomeFilterIntegrationTest extends IntegrationTestSupport {
   private static final String FAVORITE = FAVORITES + "/{areaCode}";
   private static final String TIMES = ME + "/saved-times";
   private static final String TIME = TIMES + "/{savedTimeId}";
+  private static final String CONDITIONS = ME + "/default-conditions";
+  private static final String CONDITIONS_PAYLOAD = """
+      {"matchTypes": ["DOUBLES", "SINGLES"], "sameGenderOnly": true, "minNtrp": 2.5, "maxNtrp": 3.5}
+      """;
 
   @Autowired MockMvc mvc;
   @Autowired UserRegistrationService users;
@@ -283,6 +288,103 @@ class HomeFilterIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
+  void savesDefaultConditionsAndReplacesAllOfThem() throws Exception {
+    var member = onboardedMember();
+    requireEmpty(send(member, get(CONDITIONS)));
+
+    requireSaved(putConditions(member, CONDITIONS_PAYLOAD));
+    requireSaved(send(member, get(CONDITIONS)));
+    requireEmpty(send(onboardedMember(), get(CONDITIONS)));
+
+    putConditions(member, "{\"matchTypes\": [\"MIXED_DOUBLES\", \"RALLY\", \"RALLY\"], \"maxNtrp\": 4.0}")
+        .andExpect(status().isOk());
+    send(member, get(CONDITIONS))
+        .andExpect(jsonPath("$.result.matchTypes", contains("RALLY", "MIXED_DOUBLES")))
+        .andExpect(jsonPath("$.result.sameGenderOnly").value(false))
+        .andExpect(jsonPath("$.result.minNtrp").value(nullValue()))
+        .andExpect(jsonPath("$.result.maxNtrp").value(4.0));
+
+    putConditions(member, "{\"minNtrp\": 1}").andExpect(status().isOk());
+    send(member, get(CONDITIONS))
+        .andExpect(jsonPath("$.result.matchTypes").isEmpty())
+        .andExpect(jsonPath("$.result.minNtrp").value(1.0))
+        .andExpect(jsonPath("$.result.maxNtrp").value(nullValue()));
+
+    requireEmpty(putConditions(member,
+        "{\"matchTypes\": null, \"sameGenderOnly\": null, \"minNtrp\": null, \"maxNtrp\": null}"));
+    requireEmpty(send(member, get(CONDITIONS)));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "{\"matchTypes\": [\"SINGLES\", \"MIXED_DOUBLES\"], \"sameGenderOnly\": true}",
+      "{\"minNtrp\": 0.5}", "{\"maxNtrp\": 4.5}", "{\"minNtrp\": 2.3}", "{\"minNtrp\": 3.5, \"maxNtrp\": 3.0}",
+      "{\"matchTypes\": [\"MENS_DOUBLES\"]}", "{\"matchTypes\": [null]}", "{\"sameGenderOnly\": 1}",
+      "{\"maxNtrp\": \"4.0+\"}", ""})
+  void rejectsInvalidDefaultConditionsWithoutChangingSavedOnes(String body) throws Exception {
+    var member = onboardedMember();
+    putConditions(member, CONDITIONS_PAYLOAD).andExpect(status().isOk());
+
+    putConditions(member, body)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON400"));
+
+    requireSaved(send(member, get(CONDITIONS)));
+  }
+
+  @Test
+  void keepsDefaultConditionsAndProfilePreferencesSeparate() throws Exception {
+    var member = onboardedMember();
+    send(member, put(ME + "/preferences").contentType("application/json")
+        .content("{\"preferredMatchTypes\": [\"RALLY\"]}")).andExpect(status().isOk());
+
+    requireEmpty(send(member, get(CONDITIONS)));
+    putConditions(member, CONDITIONS_PAYLOAD).andExpect(status().isOk());
+    send(member, get(ME))
+        .andExpect(jsonPath("$.result.profile.preferredMatchTypes", contains("RALLY")))
+        .andExpect(jsonPath("$.result.profile.sameGenderOnly").value(false))
+        .andExpect(jsonPath("$.result.profile.ntrp").value("4.0+"));
+
+    send(member, put(ME + "/preferences").contentType("application/json").content("{}"))
+        .andExpect(status().isOk());
+    requireSaved(send(member, get(CONDITIONS)));
+  }
+
+  @Test
+  void acceptsSavedValuesInTheMatchListFilter() throws Exception {
+    var member = onboardedMember();
+    putConditions(member, CONDITIONS_PAYLOAD).andExpect(status().isOk());
+    save(member, "21:00", "24:00").andExpect(status().isCreated());
+    send(member, put(FAVORITE, "11440")).andExpect(status().isOk());
+
+    String conditions = body(send(member, get(CONDITIONS)));
+    String times = body(send(member, get(TIMES)));
+    String favorites = body(send(member, get(FAVORITES)));
+
+    send(member, get("/api/v1/matches")
+        .param("matchTypes", JsonPath.<List<String>>read(conditions, "$.result.matchTypes").toArray(String[]::new))
+        .param("sameGenderOnly", JsonPath.read(conditions, "$.result.sameGenderOnly").toString())
+        .param("minNtrp", JsonPath.read(conditions, "$.result.minNtrp").toString())
+        .param("maxNtrp", JsonPath.read(conditions, "$.result.maxNtrp").toString())
+        .param("startTimeFrom", JsonPath.<String>read(times, "$.result[0].startTime"))
+        .param("startTimeTo", JsonPath.<String>read(times, "$.result[0].endTime"))
+        .param("areaCodes", JsonPath.<String>read(favorites, "$.result[0].code")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").value("COMMON200"));
+  }
+
+  @Test
+  void savesFirstDefaultConditionsSentTwiceAtOnce() throws Exception {
+    var member = onboardedMember();
+    Callable<Integer> put =
+        () -> putConditions(member, CONDITIONS_PAYLOAD).andReturn().getResponse().getStatus();
+
+    assertThat(atOnce(put, put)).containsExactly(200, 200);
+
+    requireSaved(send(member, get(CONDITIONS)));
+  }
+
+  @Test
   void allowsOnlyOnboardedMembers() throws Exception {
     var pending = login();
     List<MockHttpServletRequestBuilder> forbidden = requests();
@@ -301,7 +403,8 @@ class HomeFilterIntegrationTest extends IntegrationTestSupport {
     return List.of(
         get(FAVORITES), put(FAVORITE, "11440"), delete(FAVORITE, "11440"),
         get(TIMES), post(TIMES).contentType("application/json").content(body("16:00", "19:00")),
-        delete(TIME, 1));
+        delete(TIME, 1),
+        get(CONDITIONS), put(CONDITIONS).contentType("application/json").content(CONDITIONS_PAYLOAD));
   }
 
   private List<Integer> atOnce(Callable<Integer> first, Callable<Integer> second) throws Exception {
@@ -314,6 +417,30 @@ class HomeFilterIntegrationTest extends IntegrationTestSupport {
           })).toList();
       return List.of(results.get(0).get(15, TimeUnit.SECONDS), results.get(1).get(15, TimeUnit.SECONDS));
     }
+  }
+
+  private void requireSaved(ResultActions response) throws Exception {
+    response.andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").value("COMMON200"))
+        .andExpect(jsonPath("$.result.matchTypes", contains("SINGLES", "DOUBLES")))
+        .andExpect(jsonPath("$.result.sameGenderOnly").value(true))
+        .andExpect(jsonPath("$.result.minNtrp").value(2.5))
+        .andExpect(jsonPath("$.result.maxNtrp").value(3.5));
+  }
+
+  private void requireEmpty(ResultActions response) throws Exception {
+    response.andExpect(status().isOk())
+        .andExpect(content().json("""
+            {"result": {"matchTypes": [], "sameGenderOnly": false, "minNtrp": null, "maxNtrp": null}}
+            """));
+  }
+
+  private ResultActions putConditions(Member member, String body) throws Exception {
+    return send(member, put(CONDITIONS).contentType("application/json").content(body));
+  }
+
+  private String body(ResultActions response) throws Exception {
+    return response.andReturn().getResponse().getContentAsString();
   }
 
   private void insertTime(Member member, int startMinute, int endMinute) {

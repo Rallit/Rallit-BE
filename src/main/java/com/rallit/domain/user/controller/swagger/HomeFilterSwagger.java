@@ -1,6 +1,8 @@
 package com.rallit.domain.user.controller.swagger;
 
 import com.rallit.domain.region.dto.RegionResponse;
+import com.rallit.domain.user.dto.DefaultConditionsRequest;
+import com.rallit.domain.user.dto.DefaultConditionsResponse;
 import com.rallit.domain.user.dto.SavedTimeRequest;
 import com.rallit.domain.user.dto.SavedTimeResponse;
 import com.rallit.global.apiPayload.ApiResponse;
@@ -186,4 +188,78 @@ public interface HomeFilterSwagger {
   ResponseEntity<Void> deleteSavedTime(
       @Parameter(hidden = true) UserDetails principal,
       @Parameter(description = "저장한 시간의 ID", example = "7") Long savedTimeId);
+
+  @Operation(
+      summary = "조건 기본값 조회",
+      description = """
+          - 조건 시트의 [기본값 설정]으로 저장한 조건을 반환합니다. 저장한 적이 없으면 `matchTypes`는 빈 목록, `sameGenderOnly`는 `false`, `minNtrp`와 `maxNtrp`는 null입니다.
+          - 필드 이름과 값이 매치 목록 필터와 같습니다. null인 값은 빼고 그대로 보낼 수 있습니다. 매치 목록에 자동으로 적용하지는 않습니다.
+          """)
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "200", description = "조회 성공", useReturnTypeSchema = true,
+      content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, examples = {
+          @ExampleObject(name = "저장한 조건", value = """
+              {
+                "isSuccess": true,
+                "code": "COMMON200",
+                "message": "성공입니다.",
+                "result": {
+                  "matchTypes": ["SINGLES", "DOUBLES"],
+                  "sameGenderOnly": true,
+                  "minNtrp": 2.5,
+                  "maxNtrp": 3.5
+                }
+              }
+              """),
+          @ExampleObject(name = "저장한 적 없음", value = """
+              {
+                "isSuccess": true,
+                "code": "COMMON200",
+                "message": "성공입니다.",
+                "result": {
+                  "matchTypes": [],
+                  "sameGenderOnly": false,
+                  "minNtrp": null,
+                  "maxNtrp": null
+                }
+              }
+              """)
+      }))
+  ResponseEntity<ApiResponse<DefaultConditionsResponse>> getDefaultConditions(
+      @Parameter(hidden = true) UserDetails principal);
+
+  @Operation(
+      summary = "조건 기본값 저장",
+      description = """
+          - 회원당 한 벌을 저장하고 저장한 값을 반환합니다. 보낸 값으로 전체를 교체합니다.
+          - 모두 선택값입니다. 생략하거나 null이면 빈 목록, `false`, null로 저장하므로, 유지할 값도 함께 보내야 합니다. 모두 비우면 저장한 적이 없는 상태와 같습니다.
+          - `sameGenderOnly`가 `true`이면 `MIXED_DOUBLES`를 함께 선택할 수 없습니다.
+          - `minNtrp`, `maxNtrp`는 1.0~4.0을 0.5 단위로 보내며 하나만 보낼 수 있습니다. `4.0+`는 숫자 4.0으로 보냅니다.
+          - 프로필의 선호 경기 조건과 따로 저장하며 서로 바꾸지 않습니다.
+          """)
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "200", description = "저장 완료", useReturnTypeSchema = true)
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "400", description = "형식 오류, 함께 선택할 수 없는 조건 또는 잘못된 NTRP 범위",
+      content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+          schema = @Schema(implementation = ApiResponse.class),
+          examples = {
+              @ExampleObject(name = "동성만과 혼합복식", value = """
+                  {
+                    "isSuccess": false,
+                    "code": "COMMON400",
+                    "message": "동성만 매칭과 혼합복식은 함께 선택할 수 없습니다."
+                  }
+                  """),
+              @ExampleObject(name = "잘못된 NTRP 범위", value = """
+                  {
+                    "isSuccess": false,
+                    "code": "COMMON400",
+                    "message": "NTRP는 1.0부터 4.0까지 0.5 단위로, 최솟값이 최댓값보다 크지 않게 입력해 주세요."
+                  }
+                  """)
+          }))
+  ResponseEntity<ApiResponse<DefaultConditionsResponse>> saveDefaultConditions(
+      @Parameter(hidden = true) UserDetails principal,
+      @Valid DefaultConditionsRequest request);
 }

@@ -245,9 +245,10 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.DELETE, "/api/v1/users/me/profile-image")
                 .authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/users/me/favorite-areas",
-                    "/api/v1/users/me/saved-times")
+                    "/api/v1/users/me/saved-times", "/api/v1/users/me/default-conditions")
                 .authenticated()
-                .requestMatchers(HttpMethod.PUT, "/api/v1/users/me/favorite-areas/{areaCode}")
+                .requestMatchers(HttpMethod.PUT, "/api/v1/users/me/favorite-areas/{areaCode}",
+                    "/api/v1/users/me/default-conditions")
                 .authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/users/me/saved-times")
                 .authenticated()
