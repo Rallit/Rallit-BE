@@ -103,6 +103,12 @@ public class User extends BaseEntity {
 	@Column(name = "time_slot", nullable = false, length = 30)
 	private Set<PreferredTimeSlot> preferredTimeSlots = new HashSet<>();
 
+	@ManyToMany
+	@JoinTable(name = "user_favorite_areas",
+			joinColumns = @JoinColumn(name = "user_id"),
+			inverseJoinColumns = @JoinColumn(name = "area_id"))
+	private Set<Area> favoriteAreas = new HashSet<>();
+
 	public static User signUp() {
 		User user = new User();
 		user.role = UserRole.USER;
@@ -177,6 +183,16 @@ public class User extends BaseEntity {
 	public void changeProposalEnabled(boolean enabled) {
 		requireActive();
 		proposalEnabled = enabled;
+	}
+
+	public void addFavoriteArea(Area area) {
+		requireActive();
+		favoriteAreas.add(area);
+	}
+
+	public void removeFavoriteArea(String areaCode) {
+		requireActive();
+		favoriteAreas.removeIf(area -> area.getCode().equals(areaCode));
 	}
 
 	public boolean canReceiveProposals() {

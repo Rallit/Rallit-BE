@@ -33,7 +33,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
     mvc.perform(get("/v3/api-docs"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.tags[*].name",
-            containsInAnyOrder("인증", "회원", "플레이어", "매치 조회", "코트", "이미지 업로드", "매치 추천", "매치 참가 신청", "호스트 - 참가 신청자 관리", "호스트 - 매치 관리", "운영자", "매치 개설")))
+            containsInAnyOrder("인증", "회원", "플레이어", "홈 필터", "매치 조회", "코트", "이미지 업로드", "매치 추천", "매치 참가 신청", "호스트 - 참가 신청자 관리", "호스트 - 매치 관리", "운영자", "매치 개설")))
         .andExpect(jsonPath("$.paths['/api/v1/auth/kakao'].get.tags[0]").value("인증"))
         .andExpect(jsonPath("$.paths['/api/v1/auth/kakao'].get.responses['302']").exists())
         .andExpect(jsonPath("$.paths['/api/v1/auth/kakao'].get.parameters[*].name",
@@ -335,6 +335,54 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
             .value("boolean"))
         .andExpect(jsonPath(recentMatchDate + ".type[*]", containsInAnyOrder("string", "null")))
         .andExpect(jsonPath(recentMatchDate + ".format").value("date"));
+  }
+
+  @Test
+  void swaggerDocumentsHomeFilterSettings() throws Exception {
+    String favorites = "$.paths['/api/v1/users/me/favorite-areas']";
+    String favorite = "$.paths['/api/v1/users/me/favorite-areas/{areaCode}']";
+    String times = "$.paths['/api/v1/users/me/saved-times']";
+    String time = "$.paths['/api/v1/users/me/saved-times/{savedTimeId}']";
+    String conditions = "$.paths['/api/v1/users/me/recent-conditions']";
+    String json = ".content['application/json']";
+    String request = "$.components.schemas.SavedTimeRequest";
+    mvc.perform(get("/v3/api-docs"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(favorites + ".get.tags[0]").value("홈 필터"))
+        .andExpect(jsonPath(favorites + ".get.security[0].bearerAuth").exists())
+        .andExpect(jsonPath(favorites + ".get.parameters").doesNotExist())
+        .andExpect(jsonPath(favorites + ".get.responses['200']" + json
+            + ".examples['즐겨찾기 지역'].value.result[0].code").value("11410"))
+        .andExpect(jsonPath(favorite + ".put.requestBody").doesNotExist())
+        .andExpect(jsonPath(favorite + ".put.parameters[*].name", containsInAnyOrder("areaCode")))
+        .andExpect(jsonPath(favorite + ".put.responses['200']").exists())
+        .andExpect(jsonPath(favorite + ".put.responses['400']" + json).exists())
+        .andExpect(jsonPath(favorite + ".delete.responses['204']").exists())
+        .andExpect(jsonPath(favorite + ".delete.responses['204'].content").doesNotExist())
+        .andExpect(jsonPath(favorite + ".delete.responses['200']").doesNotExist())
+        .andExpect(jsonPath(times + ".get.responses['200']" + json
+            + ".examples['저장한 시간'].value.result[1].endTime").value("24:00"))
+        .andExpect(jsonPath(times + ".get.responses['403']" + json).exists())
+        .andExpect(jsonPath(times + ".post.responses['201']").exists())
+        .andExpect(jsonPath(times + ".post.responses['200']").doesNotExist())
+        .andExpect(jsonPath(times + ".post.responses['409']" + json
+            + ".examples['이미 저장한 시간'].value.code").value("SAVED_TIME_DUPLICATED"))
+        .andExpect(jsonPath(times + ".post.responses['409']" + json
+            + ".examples['개수 제한'].value.code").value("SAVED_TIME_LIMIT_REACHED"))
+        .andExpect(jsonPath(time + ".delete.responses['400']" + json).exists())
+        .andExpect(jsonPath(request + ".required", containsInAnyOrder("startTime", "endTime")))
+        .andExpect(jsonPath(request + ".properties.length()").value(2))
+        .andExpect(jsonPath(conditions + ".get.responses['200']" + json
+            + ".examples['저장한 적 없음'].value.result.matchTypes").isEmpty())
+        .andExpect(jsonPath(conditions + ".put.responses['200']").exists())
+        .andExpect(jsonPath(conditions + ".put.responses['400']" + json
+            + ".examples['동성만과 혼합복식'].value.code").value("COMMON400"))
+        .andExpect(jsonPath("$.components.schemas.RecentConditionsRequest.required").doesNotExist())
+        .andExpect(jsonPath("$.components.schemas.RecentConditionsRequest.properties.matchTypes.items.enum",
+            containsInAnyOrder("SINGLES", "RALLY", "DOUBLES", "MIXED_DOUBLES")))
+        .andExpect(jsonPath(time + ".delete.responses['204'].content").doesNotExist())
+        .andExpect(jsonPath(time + ".delete.responses['404']" + json + ".example.code")
+            .value("SAVED_TIME_NOT_FOUND"));
   }
 
   @Test
