@@ -140,8 +140,10 @@ public class MatchProposalService {
 	}
 
 	private Match lockHostedMatch(Long userId, Long matchId) {
-		return matches.findHostIdById(matchId).filter(userId::equals)
-				.flatMap(hostId -> matches.findByIdForUpdate(matchId))
+		if (!matches.existsByIdAndHostId(matchId, userId)) {
+			throw new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND);
+		}
+		return matches.findByIdForUpdate(matchId)
 				.orElseThrow(() -> new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND));
 	}
 
