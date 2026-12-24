@@ -1,6 +1,7 @@
 package com.rallit.domain.match;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -41,7 +42,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -103,8 +103,7 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 				.containsEntry("recipient_user_id", recipient.getId())
 				.containsEntry("message", "캔볼 포함입니다")
 				.containsEntry("status", "PENDING");
-		assertThat(jdbc.queryForMap("select hidden, ranked from match where id = ?", matchId))
-				.containsEntry("hidden", false).containsEntry("ranked", false);
+		assertThat(jdbc.queryForObject("select ranked from match where id = ?", Boolean.class, matchId)).isFalse();
 	}
 
 	@ParameterizedTest
@@ -129,27 +128,66 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void createsAHiddenMatchFromNewInput() throws Exception {
-		String created = proposeNew(host, recipient, newMatch -> newMatch.put("ranked", true))
-				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.result.proposalStatus").value("PENDING"))
-				.andReturn().getResponse().getContentAsString();
-		long matchId = ((Number) JsonPath.read(created, "$.result.matchId")).longValue();
+	void opensAPublicMatchFromNewInput() throws Exception {
+		long matchId = newMatchId(proposeNew(host, recipient, newMatch -> newMatch.put("ranked", true))
+				.andExpect(jsonPath("$.result.proposalStatus").value("PENDING")));
 
 		assertThat(jdbc.queryForMap("select * from match where id = ?", matchId))
 				.containsEntry("host_user_id", host.getId()).containsEntry("status", "RECRUITING")
-				.containsEntry("hidden", true).containsEntry("ranked", true)
+				.containsEntry("ranked", true)
 				.containsEntry("male_recruit_count", 0).containsEntry("female_recruit_count", 1)
 				.containsEntry("same_gender_only", false).containsEntry("participation_fee", 10000)
 				.containsEntry("min_ntrp", null).containsEntry("max_ntrp", null);
-		mvc.perform(get("/api/v1/matches/{matchId}", matchId).header("Authorization", bearer(recipient)))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.result.applicationBlockReason").value("PROPOSAL_ONLY"));
-		mvc.perform(get("/api/v1/matches/{matchId}", matchId).header("Authorization", bearer(member(Gender.FEMALE))))
-				.andExpect(status().isNotFound());
+		var stranger = member(Gender.FEMALE);
+		homeMatches(stranger)
+				.andExpect(jsonPath("$.result.items[?(@.matchId == " + matchId + ")].ranked").value(true));
+		for (User viewer : List.of(recipient, stranger)) {
+			mvc.perform(get("/api/v1/matches/{matchId}", matchId).header("Authorization", bearer(viewer)))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.result.ranked").value(true))
+					.andExpect(jsonPath("$.result.canApply").value(true));
+		}
+		apply(stranger, matchId).andExpect(status().isCreated());
 		mvc.perform(get("/api/v1/host/matches").header("Authorization", bearer(host)))
-				.andExpect(jsonPath("$.result.items[0].match.matchId").value(matchId))
-				.andExpect(jsonPath("$.result.items[0].hidden").value(true));
+				.andExpect(jsonPath("$.result.items[0].matchId").value(matchId));
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void keepsRecruitingAfterTheProposalIsRejectedOrExpires(boolean rejected) throws Exception {
+		var proposed = proposeNew(host, recipient, newMatch -> { });
+		long matchId = newMatchId(proposed);
+		if (rejected) {
+			reject(recipient, proposalId(proposed)).andExpect(status().isOk());
+		} else {
+			now.updateAndGet(time -> time.plus(24, ChronoUnit.HOURS));
+		}
+
+		var stranger = member(Gender.FEMALE);
+		homeMatches(stranger).andExpect(jsonPath("$.result.items[*].matchId", hasItem((int) matchId)));
+		apply(stranger, matchId).andExpect(status().isCreated());
+		propose(host, member(Gender.FEMALE), matchId, null).andExpect(status().isCreated());
+	}
+
+	@Test
+	void rejectsNewInputThatOverlapsAMatchIOpenedUntilItIsCanceled() throws Exception {
+		long matchId = newMatchId(proposeNew(host, recipient, newMatch -> { }));
+		var another = member(Gender.FEMALE);
+
+		for (int day = 0; day < 2; day++) {
+			proposeNew(host, another, newMatch -> { }).andExpect(status().isConflict())
+					.andExpect(jsonPath("$.code").value("MATCH_DUPLICATED"));
+			createMatch(host).andExpect(status().isConflict())
+					.andExpect(jsonPath("$.code").value("MATCH_DUPLICATED"));
+			now.updateAndGet(time -> time.plus(24, ChronoUnit.HOURS));
+		}
+		proposeNew(host, another, newMatch -> reservation(newMatch).put("courtNumber", "4"))
+				.andExpect(status().isCreated());
+
+		mvc.perform(post("/api/v1/host/matches/{matchId}/cancel", matchId).header("Authorization", bearer(host))
+						.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"WEATHER\"}"))
+				.andExpect(status().isOk());
+		proposeNew(host, another, newMatch -> { }).andExpect(status().isCreated());
 	}
 
 	@Test
@@ -241,7 +279,7 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 	@Test
 	void proposesOnlyMyOwnRecruitingMatches() throws Exception {
 		var other = member(Gender.MALE);
-		for (long notMine : new long[] {open(match(other)), open(match(other).hidden(true)), Long.MAX_VALUE}) {
+		for (long notMine : new long[] {open(match(other)), Long.MAX_VALUE}) {
 			propose(host, recipient, notMine, null).andExpect(status().isNotFound())
 					.andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"));
 		}
@@ -340,60 +378,6 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 
 		propose(host, recipient, matchId, null).andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("PROPOSAL_REJECTED"));
-	}
-
-	@Test
-	void replacesAnAbandonedHiddenMatchOnlyWhenItOverlapsTheNewOne() throws Exception {
-		long abandoned = newMatchId(proposeNew(host, recipient, newMatch -> { }));
-		long otherCourt = newMatchId(proposeNew(host, recipient, newMatch -> reservation(newMatch).put("courtNumber", "4")));
-		proposeNew(host, member(Gender.FEMALE), newMatch -> { }).andExpect(status().isConflict())
-				.andExpect(jsonPath("$.code").value("MATCH_DUPLICATED"));
-
-		now.updateAndGet(time -> time.plus(24, ChronoUnit.HOURS));
-		long replaced = newMatchId(proposeNew(host, member(Gender.FEMALE), newMatch -> { }));
-
-		assertThat(matchStatus(abandoned)).isEqualTo("CANCELED NOT_ENOUGH_PLAYERS");
-		assertThat(proposalStatus(abandoned)).isEqualTo("EXPIRED");
-		assertThat(matchStatus(otherCourt)).isEqualTo("RECRUITING");
-		assertThat(matchStatus(replaced)).isEqualTo("RECRUITING");
-	}
-
-	@Test
-	void keepsAHiddenMatchWhileARejectionCanStillBeUndone() throws Exception {
-		long hidden = newMatchId(proposeNew(host, recipient, newMatch -> { }));
-		setStatus(hidden, "REJECTED");
-
-		openPublic(host).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MATCH_DUPLICATED"));
-		assertThat(matchStatus(hidden)).isEqualTo("RECRUITING");
-
-		now.updateAndGet(time -> time.plus(24, ChronoUnit.HOURS));
-		openPublic(host).andExpect(status().isCreated());
-		assertThat(matchStatus(hidden)).isEqualTo("CANCELED NOT_ENOUGH_PLAYERS");
-		assertThat(proposalStatus(hidden)).isEqualTo("REJECTED");
-	}
-
-	@ParameterizedTest
-	@EnumSource(value = MatchApplicationStatus.class, names = {"PAYMENT_PENDING", "CONFIRMED"})
-	void keepsAHiddenMatchThatHasParticipants(MatchApplicationStatus applicationStatus) throws Exception {
-		long hidden = newMatchId(proposeNew(host, recipient, newMatch -> { }));
-		setStatus(hidden, "ACCEPTED");
-		participate(hidden, recipient, applicationStatus);
-		now.updateAndGet(time -> time.plus(24, ChronoUnit.HOURS));
-
-		openPublic(host).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("MATCH_DUPLICATED"));
-
-		assertThat(matchStatus(hidden)).isEqualTo("RECRUITING");
-	}
-
-	@Test
-	void keepsAnAbandonedHiddenMatchForProposingAgain() throws Exception {
-		long hidden = newMatchId(proposeNew(host, recipient, newMatch -> { }));
-		now.updateAndGet(time -> time.plus(24, ChronoUnit.HOURS));
-
-		propose(host, member(Gender.FEMALE), hidden, null).andExpect(status().isCreated());
-		propose(host, recipient, hidden, null).andExpect(status().isCreated());
-
-		assertThat(matchStatus(hidden)).isEqualTo("RECRUITING");
 	}
 
 	@Test
@@ -568,12 +552,23 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 		return (Map<String, Object>) newMatch.get("reservation");
 	}
 
-	private ResultActions openPublic(User opener) throws Exception {
+	private ResultActions createMatch(User opener) throws Exception {
 		var recruitment = Map.of("matchTypes", List.of("SINGLES"), "sameGenderOnly", false, "maleRecruitCount", 0,
 				"femaleRecruitCount", 1, "participationFee", 10000);
 		return mvc.perform(post("/api/v1/matches").header("Authorization", bearer(opener))
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(json.writeValueAsString(Map.of("reservation", reservation(), "recruitment", recruitment))));
+	}
+
+	private ResultActions homeMatches(User viewer) throws Exception {
+		return mvc.perform(get("/api/v1/matches").header("Authorization", bearer(viewer)))
+				.andExpect(status().isOk());
+	}
+
+	private ResultActions apply(User applicant, long matchId) throws Exception {
+		return mvc.perform(post("/api/v1/matches/{matchId}/applications", matchId)
+				.header("Authorization", bearer(applicant))
+				.contentType(MediaType.APPLICATION_JSON).content("{\"refundPolicyAgreed\": true}"));
 	}
 
 	private ResultActions reject(User user, long proposalId) throws Exception {
@@ -613,12 +608,6 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 	private void setStatus(long matchId, String status) {
 		entityManager.flush();
 		jdbc.update("update match_proposal set status = ? where match_id = ?", status, matchId);
-	}
-
-	private String matchStatus(long matchId) {
-		entityManager.flush();
-		return jdbc.queryForObject("select concat_ws(' ', status, cancel_reason) from match where id = ?", String.class,
-				matchId);
 	}
 
 	private String proposalStatus(long matchId) {

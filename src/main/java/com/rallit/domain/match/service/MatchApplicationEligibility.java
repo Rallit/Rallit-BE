@@ -11,7 +11,6 @@ import com.rallit.domain.match.exception.MatchApplicationErrorStatus;
 import com.rallit.domain.match.exception.MatchErrorStatus;
 import com.rallit.domain.match.exception.MatchProposalErrorStatus;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
-import com.rallit.domain.match.repository.MatchProposalRepository;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
 import com.rallit.global.apiPayload.code.BaseErrorCode;
@@ -25,19 +24,13 @@ class MatchApplicationEligibility {
 	private static final Duration FINAL_DEADLINE_BEFORE_START = Duration.ofHours(1);
 
 	private final MatchApplicationRepository applications;
-	private final MatchProposalRepository proposals;
 
 	Optional<BaseErrorCode> blockReason(Match match, User applicant, Instant now) {
-		boolean host = match.getHost().getId().equals(applicant.getId());
-		if (match.isHidden() && !host
-				&& !proposals.existsByMatchIdAndRecipientId(match.getId(), applicant.getId())) {
-			return Optional.of(MatchErrorStatus.MATCH_NOT_FOUND);
-		}
 		var closedReason = closedReason(match, now);
 		if (closedReason.isPresent()) {
 			return closedReason;
 		}
-		if (host) {
+		if (match.getHost().getId().equals(applicant.getId())) {
 			return Optional.of(MatchApplicationErrorStatus.HOST_NOT_ALLOWED);
 		}
 		if (!recruitsGender(match, applicant.getGender())) {
@@ -53,9 +46,6 @@ class MatchApplicationEligibility {
 		}
 		if (isFull(match, applicant.getGender())) {
 			return Optional.of(MatchApplicationErrorStatus.RECRUITMENT_FULL);
-		}
-		if (match.isHidden()) {
-			return Optional.of(MatchApplicationErrorStatus.PROPOSAL_ONLY);
 		}
 		return Optional.empty();
 	}

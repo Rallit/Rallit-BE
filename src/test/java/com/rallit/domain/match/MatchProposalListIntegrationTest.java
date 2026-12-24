@@ -79,7 +79,7 @@ class MatchProposalListIntegrationTest extends IntegrationTestSupport {
 	@Test
 	void showsWhoProposedWhichMatchWithItsParticipants() throws Exception {
 		jdbc.update("update users set profile_image_key = 'profiles/host' where id = ?", host.getId());
-		long matchId = open(match().maleRecruitCount(2).ranked(true).hidden(true));
+		long matchId = open(match().maleRecruitCount(2).ranked(true));
 		var paying = participate(matchId, "PAYMENT_PENDING");
 		participate(matchId, "PENDING");
 		var confirmed = participate(matchId, "CONFIRMED");

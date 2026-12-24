@@ -108,7 +108,7 @@ class MatchProposalConcurrencyTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void createsOnlyOneHiddenMatchForTheSameNewInput() throws Exception {
+	void opensOnlyOneMatchForTheSameNewInput() throws Exception {
 		assertThat(race(this::proposeNewMatch, this::proposeNewMatch))
 				.containsExactlyInAnyOrder("DONE", "MATCH_DUPLICATED");
 

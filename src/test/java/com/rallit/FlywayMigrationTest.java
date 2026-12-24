@@ -186,7 +186,7 @@ class FlywayMigrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void keepsExistingMatchesPublicAndUnranked() {
+	void keepsExistingMatchesUnranked() {
 		try (var postgres = new PostgreSQLContainer(PG.getDockerImageName())) {
 			postgres.start();
 			var dataSource = new DriverManagerDataSource(
@@ -217,8 +217,8 @@ class FlywayMigrationTest extends IntegrationTestSupport {
 
 			Flyway.configure().dataSource(dataSource).load().migrate();
 
-			assertThat(jdbc.queryForList("SELECT hidden || ':' || ranked FROM match", String.class))
-					.containsExactly("false:false");
+			assertThat(jdbc.queryForList("SELECT ranked FROM match", Boolean.class))
+					.containsExactly(false);
 		}
 	}
 }

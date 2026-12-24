@@ -1,7 +1,6 @@
 package com.rallit.domain.match.repository;
 
 import java.time.Instant;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -30,11 +29,6 @@ public interface MatchProposalRepository extends JpaRepository<MatchProposal, Lo
 
 	String SENT_FILTER = "where m.host.id = :hostId and (" + CLOSED_AT + " > :closedAfter "
 			+ "or p.status = com.rallit.domain.match.enums.MatchProposalStatus.ACCEPTED) ";
-
-	boolean existsByMatchIdAndRecipientId(Long matchId, Long recipientId);
-
-	boolean existsByMatchIdAndStatusInAndReplyDueAtAfter(Long matchId, Collection<MatchProposalStatus> statuses,
-			Instant now);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("""

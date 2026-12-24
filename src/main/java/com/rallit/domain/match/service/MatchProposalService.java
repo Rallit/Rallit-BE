@@ -63,7 +63,7 @@ public class MatchProposalService {
 		}
 		User recipient = findRecipient(userId, request.recipientUserId());
 		Match match = request.newMatch() == null
-				? lockHostedMatch(userId, request.matchId()) : createHiddenMatch(host, request.newMatch());
+				? lockHostedMatch(userId, request.matchId()) : openMatch(host, request.newMatch());
 		Instant now = now();
 		eligibility.proposalBlockReason(match, recipient, now).ifPresent(reason -> {
 			throw new GeneralException(reason);
@@ -147,8 +147,8 @@ public class MatchProposalService {
 				.orElseThrow(() -> new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND));
 	}
 
-	private Match createHiddenMatch(User host, NewMatch newMatch) {
-		return creation.createForProposal(host.getId(), newMatch.reservation(),
+	private Match openMatch(User host, NewMatch newMatch) {
+		return creation.open(host.getId(), newMatch.reservation(),
 				MatchCreationRules.proposalRecruitment(newMatch, host.getGender()), newMatch.ranked());
 	}
 

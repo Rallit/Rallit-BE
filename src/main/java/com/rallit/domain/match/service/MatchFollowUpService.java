@@ -54,7 +54,7 @@ public class MatchFollowUpService {
 	}
 
 	private Match lockHostedMatch(Long userId, Long matchId) {
-		Long hostId = matchRepository.findVisibleHostId(matchId, userId)
+		Long hostId = matchRepository.findHostIdById(matchId)
 				.orElseThrow(() -> new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND));
 		if (!hostId.equals(userId)) {
 			throw new GeneralException(MatchErrorStatus.MATCH_FOLLOW_UP_NOT_HOST);

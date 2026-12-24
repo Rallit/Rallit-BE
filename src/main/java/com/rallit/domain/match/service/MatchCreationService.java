@@ -31,32 +31,24 @@ public class MatchCreationService {
 	private final CourtRepository courts;
 	private final CourtSlotRepository courtSlots;
 	private final MatchRepository matches;
-	private final MatchCancellationService cancellation;
 	private final Clock clock;
 
 	@Transactional
 	public MatchCreateResponse create(Long userId, MatchCreateRequest request) {
-		return MatchCreateResponse.from(open(userId, request.reservation(), request.recruitment(), false, false));
+		return MatchCreateResponse.from(open(userId, request.reservation(), request.recruitment(), false));
 	}
 
 	@Transactional
-	public Match createForProposal(Long userId, Reservation reservation, Recruitment recruitment, boolean ranked) {
-		return open(userId, reservation, recruitment, true, ranked);
-	}
-
-	private Match open(Long userId, Reservation reservation, Recruitment recruitment, boolean hidden, boolean ranked) {
+	public Match open(Long userId, Reservation reservation, Recruitment recruitment, boolean ranked) {
 		var host = users.findByIdForUpdate(userId).orElseThrow(() -> new GeneralException(ErrorStatus._UNAUTHORIZED));
 		if (!host.isOnboardingCompleted()) {
 			throw new GeneralException(MatchErrorStatus.MATCH_CREATE_ONBOARDING_REQUIRED);
 		}
-		var now = now();
-		var schedule = MatchCreationRules.schedule(reservation, now);
+		var schedule = MatchCreationRules.schedule(reservation, now());
 		MatchCreationRules.validateRecruitment(recruitment, host.getGender());
 		var court = courts.findById(reservation.courtId())
 				.orElseThrow(() -> new GeneralException(CourtErrorStatus.COURT_NOT_FOUND));
 		var courtNumber = reservation.courtNumber().strip();
-		cancellation.cancelAbandonedHiddenMatches(userId, court.getId(), courtNumber, schedule.startsAt(),
-				schedule.endsAt(), now);
 		if (matches.existsOverlappingHostedMatch(userId, court.getId(), courtNumber, schedule.startsAt(),
 				schedule.endsAt(), MatchStatus.CANCELED)) {
 			throw new GeneralException(MatchErrorStatus.MATCH_DUPLICATED);
@@ -80,7 +72,6 @@ public class MatchCreationService {
 				.preferredAgeGroups(recruitment.preferredAgeGroups())
 				.participationFee(recruitment.participationFee())
 				.recruitmentDeadline(schedule.recruitmentDeadline())
-				.hidden(hidden)
 				.ranked(ranked)
 				.build());
 	}
