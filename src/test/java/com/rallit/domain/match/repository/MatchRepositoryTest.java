@@ -91,27 +91,24 @@ class MatchRepositoryTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void matchesArePublicAndUnrankedUnlessSpecified() {
-		CourtSlot publicSlot = courtSlotRepository.save(EntityFixtures.courtSlot(court, host, "3", MATCH_STARTS_AT));
-		CourtSlot hiddenSlot = courtSlotRepository.save(EntityFixtures.courtSlot(court, host, "4", MATCH_STARTS_AT));
-		Long publicId = matchRepository.saveAndFlush(EntityFixtures.match(publicSlot, host)).getId();
-		Long hiddenId = matchRepository.saveAndFlush(Match.builder()
-				.courtSlot(hiddenSlot)
+	void matchesAreUnrankedUnlessSpecified() {
+		CourtSlot unrankedSlot = courtSlotRepository.save(EntityFixtures.courtSlot(court, host, "3", MATCH_STARTS_AT));
+		CourtSlot rankedSlot = courtSlotRepository.save(EntityFixtures.courtSlot(court, host, "4", MATCH_STARTS_AT));
+		Long unrankedId = matchRepository.saveAndFlush(EntityFixtures.match(unrankedSlot, host)).getId();
+		Long rankedId = matchRepository.saveAndFlush(Match.builder()
+				.courtSlot(rankedSlot)
 				.host(host)
 				.matchTypes(Set.of(MatchType.SINGLES))
 				.maleRecruitCount(1)
 				.femaleRecruitCount(0)
 				.participationFee(7000)
 				.recruitmentDeadline(MATCH_STARTS_AT)
-				.hidden(true)
 				.ranked(true)
 				.build()).getId();
 		entityManager.clear();
 
-		assertThat(matchRepository.findById(publicId)).get()
-				.returns(false, Match::isHidden).returns(false, Match::isRanked);
-		assertThat(matchRepository.findById(hiddenId)).get()
-				.returns(true, Match::isHidden).returns(true, Match::isRanked);
+		assertThat(matchRepository.findById(unrankedId)).get().returns(false, Match::isRanked);
+		assertThat(matchRepository.findById(rankedId)).get().returns(true, Match::isRanked);
 	}
 
 	@Test

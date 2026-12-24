@@ -1,9 +1,9 @@
 package com.rallit.domain.match.controller.swagger;
 
 import com.rallit.domain.match.dto.request.MatchCancelRequest;
-import com.rallit.domain.match.dto.response.HostMatchListItemResponse;
 import com.rallit.domain.match.dto.response.MatchCancelResponse;
 import com.rallit.domain.match.dto.response.MatchConfirmResponse;
+import com.rallit.domain.match.dto.response.MatchListItemResponse;
 import com.rallit.domain.match.dto.response.MatchRecruitmentExtendResponse;
 import com.rallit.global.apiPayload.ApiResponse;
 import com.rallit.global.apiPayload.PageResponse;
@@ -32,8 +32,7 @@ public interface HostMatchSwagger {
 
 					- 내가 연 매치 중 모집 중(`RECRUITING`)이고 모집 마감과 최종 마감(경기 시작 1시간 전)이 모두 지나지 않은 매치만 나옵니다. 하나도 없으면 빈 목록입니다.
 					- 경기 시작 시각이 빠른 순이고, 같으면 매치 ID가 작은 순입니다.
-					- 카드에 필요한 값은 `result.items[].match`에 있고 홈의 매치 목록과 같은 형식입니다.
-					- 경기 제안용으로 만들어 홈에 공개하지 않은 매치도 나오며 `hidden`이 `true`입니다. 남은 자리를 추가 제안으로 채울 때 다시 고를 수 있습니다.
+					- 항목은 홈의 매치 목록과 같은 형식입니다.
 					- 자리가 모두 찬 매치도 나옵니다. `currentParticipantCount`와 `capacity`로 구분합니다.
 					""")
 	@ApiResponses({
@@ -55,7 +54,7 @@ public interface HostMatchSwagger {
 							schema = @Schema(implementation = ApiResponse.class),
 							examples = @ExampleObject(name = "인증 필요", value = HostMatchApplicationExamples.UNAUTHORIZED)))
 	})
-	ResponseEntity<ApiResponse<PageResponse<HostMatchListItemResponse>>> list(
+	ResponseEntity<ApiResponse<PageResponse<MatchListItemResponse>>> list(
 			@Parameter(hidden = true) UserDetails principal,
 			@Parameter(description = "0부터 시작하는 페이지. 첫 페이지 이후 결과 범위를 벗어나면 400입니다.")
 			@Min(0) @Max(10000) int page,

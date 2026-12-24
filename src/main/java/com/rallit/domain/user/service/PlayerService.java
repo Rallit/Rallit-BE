@@ -81,7 +81,7 @@ public class PlayerService {
   }
 
   public PageResponse<MatchListItemResponse> hostedMatches(Long userId, int page, int size) {
-    return matches.publicRecruitingMatchesOf(findPlayer(userId).getId(), page, size);
+    return matches.hostedBy(findPlayer(userId).getId(), page, size);
   }
 
   private User findPlayer(Long userId) {

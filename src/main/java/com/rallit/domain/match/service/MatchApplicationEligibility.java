@@ -10,7 +10,6 @@ import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.exception.MatchApplicationErrorStatus;
 import com.rallit.domain.match.exception.MatchErrorStatus;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
-import com.rallit.domain.match.repository.MatchProposalRepository;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
 import com.rallit.global.apiPayload.code.BaseErrorCode;
@@ -24,21 +23,15 @@ class MatchApplicationEligibility {
 	private static final Duration FINAL_DEADLINE_BEFORE_START = Duration.ofHours(1);
 
 	private final MatchApplicationRepository applications;
-	private final MatchProposalRepository proposals;
 
 	Optional<BaseErrorCode> blockReason(Match match, User applicant, Instant now) {
-		boolean host = match.getHost().getId().equals(applicant.getId());
-		if (match.isHidden() && !host
-				&& !proposals.existsByMatchIdAndRecipientId(match.getId(), applicant.getId())) {
-			return Optional.of(MatchErrorStatus.MATCH_NOT_FOUND);
-		}
 		if (match.getStatus() != MatchStatus.RECRUITING) {
 			return Optional.of(MatchErrorStatus.MATCH_NOT_RECRUITING);
 		}
 		if (!isWithinRecruitmentWindow(match, now)) {
 			return Optional.of(MatchErrorStatus.MATCH_RECRUITMENT_CLOSED);
 		}
-		if (host) {
+		if (match.getHost().getId().equals(applicant.getId())) {
 			return Optional.of(MatchApplicationErrorStatus.HOST_NOT_ALLOWED);
 		}
 		int recruitCount = applicant.getGender() == Gender.MALE
@@ -57,9 +50,6 @@ class MatchApplicationEligibility {
 		if (applications.countByMatchIdAndApplicantGenderAndStatusIn(match.getId(),
 				applicant.getGender(), MatchApplicationStatus.SEAT_OCCUPYING) >= recruitCount) {
 			return Optional.of(MatchApplicationErrorStatus.RECRUITMENT_FULL);
-		}
-		if (match.isHidden()) {
-			return Optional.of(MatchApplicationErrorStatus.PROPOSAL_ONLY);
 		}
 		return Optional.empty();
 	}

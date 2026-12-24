@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import java.util.Map;
 
 import com.rallit.domain.match.exception.MatchErrorStatus;
@@ -386,10 +387,9 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
-  void swaggerDocumentsHostedMatchListsAndHiddenMatches() throws Exception {
+  void swaggerDocumentsHostedMatchLists() throws Exception {
     String mine = "$.paths['/api/v1/host/matches'].get";
     String hosted = "$.paths['/api/v1/users/{userId}/hosted-matches'].get";
-    String blockReason = "$.components.schemas.MatchDetailResponse.properties.applicationBlockReason";
     var docs = mvc.perform(get("/v3/api-docs"))
         .andExpect(status().isOk())
         .andExpect(jsonPath(mine + ".tags[0]").value("호스트 - 매치 관리"))
@@ -397,7 +397,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath(mine + ".parameters[*].name", containsInAnyOrder("page", "size")))
         .andExpect(jsonPath(mine + ".parameters[?(@.name == 'size')].schema.maximum").value(50))
         .andExpect(jsonPath(mine + ".responses['200'].content['application/json']"
-            + ".examples['내가 연 모집 중 매치'].value.result.items[0].hidden").value(false))
+            + ".examples['내가 연 모집 중 매치'].value.result.items[0].currentParticipantCount").value(2))
         .andExpect(jsonPath(mine + ".responses['400'].content['application/json']"
             + ".examples['페이지 범위 초과'].value.code").value("MATCH_PAGE_OUT_OF_RANGE"))
         .andExpect(jsonPath(hosted + ".tags[0]").value("플레이어"))
@@ -406,15 +406,13 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath(hosted + ".responses['400'].content['application/json']").exists())
         .andExpect(jsonPath(hosted + ".responses['403'].content['application/json']").exists())
         .andExpect(jsonPath(hosted + ".responses['404'].content['application/json']").exists())
-        .andExpect(jsonPath("$.components.schemas.HostMatchListItemResponse.properties.hidden.type").value("boolean"))
-        .andExpect(jsonPath(blockReason + ".description", containsString("PROPOSAL_ONLY")))
         .andReturn().getResponse();
     JsonNode openApi = json.readTree(docs.getContentAsString());
 
-    assertThat(paginationSchema(openApi, "/api/v1/host/matches").at("/properties/items/items/$ref").asText())
-        .isEqualTo("#/components/schemas/HostMatchListItemResponse");
-    assertThat(paginationSchema(openApi, "/api/v1/users/{userId}/hosted-matches")
-        .at("/properties/items/items/$ref").asText()).isEqualTo("#/components/schemas/MatchListItemResponse");
+    for (String path : List.of("/api/v1/host/matches", "/api/v1/users/{userId}/hosted-matches")) {
+      assertThat(paginationSchema(openApi, path).at("/properties/items/items/$ref").asText())
+          .isEqualTo("#/components/schemas/MatchListItemResponse");
+    }
   }
 
   private JsonNode paginationSchema(JsonNode openApi, String path) {

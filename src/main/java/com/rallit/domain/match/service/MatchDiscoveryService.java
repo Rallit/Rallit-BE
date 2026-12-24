@@ -11,11 +11,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 
 import com.rallit.domain.match.dto.request.MatchListFilter;
-import com.rallit.domain.match.dto.response.HostMatchListItemResponse;
 import com.rallit.domain.match.dto.response.MatchDetailResponse;
 import com.rallit.domain.match.dto.response.MatchListItemResponse;
 import com.rallit.domain.match.entity.Match;
@@ -75,22 +73,17 @@ public class MatchDiscoveryService {
 				filter.sameGenderOnly(), filter.applicableOnly(), userId, viewer.getGender(),
 				MatchApplicationStatus.REAPPLY_BLOCKING, recommended, activityAreaCodes, viewer.getNtrp(),
 				PageRequest.of(page, size));
-		return respond(result, MatchListItemResponse::from);
+		return listItems(result);
 	}
 
-	public PageResponse<HostMatchListItemResponse> myRecruitingMatches(Long hostId, int page, int size) {
-		return respond(matches.findRecruitingMatchesByHostId(hostId, true, MatchStatus.RECRUITING, now(),
-				PageRequest.of(page, size)), HostMatchListItemResponse::from);
-	}
-
-	public PageResponse<MatchListItemResponse> publicRecruitingMatchesOf(Long hostId, int page, int size) {
-		return respond(matches.findRecruitingMatchesByHostId(hostId, false, MatchStatus.RECRUITING, now(),
-				PageRequest.of(page, size)), MatchListItemResponse::from);
+	public PageResponse<MatchListItemResponse> hostedBy(Long hostId, int page, int size) {
+		return listItems(matches.findRecruitingMatchesByHostId(hostId, MatchStatus.RECRUITING, now(),
+				PageRequest.of(page, size)));
 	}
 
 	public MatchDetailResponse detail(Long matchId, Long userId) {
 		var now = now();
-		var match = matches.findDiscoveryDetail(matchId, userId, MatchStatus.RECRUITING, now)
+		var match = matches.findDiscoveryDetail(matchId, MatchStatus.RECRUITING, now)
 				.orElseThrow(() -> new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND));
 		var applicant = users.findById(userId).orElseThrow(() -> new GeneralException(ErrorStatus._UNAUTHORIZED));
 		var reason = eligibility.blockReason(match, applicant, now);
@@ -122,10 +115,11 @@ public class MatchDiscoveryService {
 		}
 	}
 
-	private <T> PageResponse<T> respond(Page<Match> page, BiFunction<Match, Long, T> view) {
+	private PageResponse<MatchListItemResponse> listItems(Page<Match> page) {
 		MatchPageRange.requireInRange(page);
 		var counts = occupiedSeats(page.stream().map(Match::getId).toList());
-		return PageResponse.from(page.map(match -> view.apply(match, counts.getOrDefault(match.getId(), 0L))));
+		return PageResponse.from(page.map(match -> MatchListItemResponse.from(match,
+				counts.getOrDefault(match.getId(), 0L))));
 	}
 
 	private Map<Long, Long> occupiedSeats(List<Long> ids) {

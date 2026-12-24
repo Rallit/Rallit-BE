@@ -65,23 +65,21 @@ class HostedMatchListIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void listsMyRecruitingMatchesFromTheEarliestIncludingHiddenOnes() throws Exception {
+	void listsMyRecruitingMatchesFromTheEarliest() throws Exception {
 		var mapo = court(MAPO);
 		long latest = open(match(host, mapo, base.plus(5, ChronoUnit.HOURS)));
-		long hidden = open(match(host, mapo, base.plus(1, ChronoUnit.HOURS)).hidden(true));
+		long middle = open(match(host, mapo, base.plus(1, ChronoUnit.HOURS)));
 		long earliest = open(match(host, court(null), base));
 		long sameTime = open(match(host, mapo, base.plus(5, ChronoUnit.HOURS)));
 		open(match(member(Gender.FEMALE), mapo, base));
 
 		String body = mine(host).andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(4))
-				.andExpect(jsonPath("$.result.items[0].match.areaName").value(nullValue()))
+				.andExpect(jsonPath("$.result.items[0].areaName").value(nullValue()))
 				.andReturn().getResponse().getContentAsString();
 
-		assertThat(JsonPath.<List<Number>>read(body, "$.result.items[*].match.matchId"))
-				.extracting(Number::longValue).containsExactly(earliest, hidden, latest, sameTime);
-		assertThat(JsonPath.<List<Boolean>>read(body, "$.result.items[*].hidden"))
-				.containsExactly(false, true, false, false);
+		assertThat(JsonPath.<List<Number>>read(body, "$.result.items[*].matchId"))
+				.extracting(Number::longValue).containsExactly(earliest, middle, latest, sameTime);
 	}
 
 	@Test
@@ -94,18 +92,18 @@ class HostedMatchListIntegrationTest extends IntegrationTestSupport {
 				entityManager.find(Match.class, matchId), member(Gender.FEMALE)));
 
 		mine(host).andExpect(status().isOk())
-				.andExpect(jsonPath("$.result.items[0].match.matchId").value(matchId))
-				.andExpect(jsonPath("$.result.items[0].match.matchStatus").value("RECRUITING"))
-				.andExpect(jsonPath("$.result.items[0].match.matchTypes[0]").value("MIXED_DOUBLES"))
-				.andExpect(jsonPath("$.result.items[0].match.startsAt").value(base.toString()))
-				.andExpect(jsonPath("$.result.items[0].match.endsAt").value(base.plus(2, ChronoUnit.HOURS).toString()))
-				.andExpect(jsonPath("$.result.items[0].match.courtName").value("내 매치 테스트 코트"))
-				.andExpect(jsonPath("$.result.items[0].match.areaName").value("중구"))
-				.andExpect(jsonPath("$.result.items[0].match.participationFee").value(10000))
-				.andExpect(jsonPath("$.result.items[0].match.minNtrp").value(2.5))
-				.andExpect(jsonPath("$.result.items[0].match.maxNtrp").value(3.5))
-				.andExpect(jsonPath("$.result.items[0].match.currentParticipantCount").value(2))
-				.andExpect(jsonPath("$.result.items[0].match.capacity").value(4));
+				.andExpect(jsonPath("$.result.items[0].matchId").value(matchId))
+				.andExpect(jsonPath("$.result.items[0].matchStatus").value("RECRUITING"))
+				.andExpect(jsonPath("$.result.items[0].matchTypes[0]").value("MIXED_DOUBLES"))
+				.andExpect(jsonPath("$.result.items[0].startsAt").value(base.toString()))
+				.andExpect(jsonPath("$.result.items[0].endsAt").value(base.plus(2, ChronoUnit.HOURS).toString()))
+				.andExpect(jsonPath("$.result.items[0].courtName").value("내 매치 테스트 코트"))
+				.andExpect(jsonPath("$.result.items[0].areaName").value("중구"))
+				.andExpect(jsonPath("$.result.items[0].participationFee").value(10000))
+				.andExpect(jsonPath("$.result.items[0].minNtrp").value(2.5))
+				.andExpect(jsonPath("$.result.items[0].maxNtrp").value(3.5))
+				.andExpect(jsonPath("$.result.items[0].currentParticipantCount").value(2))
+				.andExpect(jsonPath("$.result.items[0].capacity").value(4));
 	}
 
 	@Test
@@ -115,9 +113,9 @@ class HostedMatchListIntegrationTest extends IntegrationTestSupport {
 		confirm(full, member(Gender.FEMALE));
 
 		mine(host).andExpect(status().isOk())
-				.andExpect(jsonPath("$.result.items[0].match.matchId").value(full))
-				.andExpect(jsonPath("$.result.items[0].match.currentParticipantCount").value(3))
-				.andExpect(jsonPath("$.result.items[0].match.capacity").value(3));
+				.andExpect(jsonPath("$.result.items[0].matchId").value(full))
+				.andExpect(jsonPath("$.result.items[0].currentParticipantCount").value(3))
+				.andExpect(jsonPath("$.result.items[0].capacity").value(3));
 		hosted(member(Gender.FEMALE), host).andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.items[0].matchId").value(full));
 	}
@@ -137,16 +135,15 @@ class HostedMatchListIntegrationTest extends IntegrationTestSupport {
 
 		mine(host).andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(1))
-				.andExpect(jsonPath("$.result.items[0].match.matchId").value(recruiting));
+				.andExpect(jsonPath("$.result.items[0].matchId").value(recruiting));
 		hosted(member(Gender.FEMALE), host).andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(1))
 				.andExpect(jsonPath("$.result.items[0].matchId").value(recruiting));
 	}
 
 	@Test
-	void showsOnlyPublicMatchesOnTheProfileEvenToTheHost() throws Exception {
+	void showsHostedMatchesOnTheProfileToVisitorsAndTheHost() throws Exception {
 		var court = court(MAPO);
-		open(match(host, court, base).hidden(true));
 		long later = open(match(host, court, base.plus(2, ChronoUnit.HOURS)));
 		long earlier = open(match(host, court, base.plus(1, ChronoUnit.HOURS)));
 		var visitor = member(Gender.FEMALE);
@@ -183,7 +180,7 @@ class HostedMatchListIntegrationTest extends IntegrationTestSupport {
 		long second = open(match(host, court, base.plus(1, ChronoUnit.HOURS)));
 
 		mine(host, "size", "1", "page", "1").andExpect(status().isOk())
-				.andExpect(jsonPath("$.result.items[0].match.matchId").value(second))
+				.andExpect(jsonPath("$.result.items[0].matchId").value(second))
 				.andExpect(jsonPath("$.result.hasNext").value(false));
 		hosted(host, host, "size", "1", "page", "1").andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.items[0].matchId").value(second));
