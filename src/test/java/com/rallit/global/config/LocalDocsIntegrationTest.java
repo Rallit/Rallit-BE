@@ -189,8 +189,20 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
     String accept = "$.paths['/api/v1/host/matches/{matchId}/applications/{applicationId}/accept'].post";
     String reject = "$.paths['/api/v1/host/matches/{matchId}/applications/{applicationId}/reject'].post";
     String cancel = "$.paths['/api/v1/host/matches/{matchId}/cancel'].post";
+    String extend = "$.paths['/api/v1/host/matches/{matchId}/extend-recruitment'].post";
+    String confirm = "$.paths['/api/v1/host/matches/{matchId}/confirm'].post";
     mvc.perform(get("/v3/api-docs"))
         .andExpect(status().isOk())
+        .andExpect(jsonPath(extend + ".tags[0]").value("호스트 - 매치 관리"))
+        .andExpect(jsonPath(confirm + ".tags[0]").value("호스트 - 매치 관리"))
+        .andExpect(jsonPath(extend + ".requestBody").doesNotExist())
+        .andExpect(jsonPath(confirm + ".requestBody").doesNotExist())
+        .andExpect(jsonPath(extend + ".responses['409'].content['application/json']"
+            + ".examples['후속 조치 대상 아님'].value.code").value("MATCH_NOT_UNDER_CAPACITY"))
+        .andExpect(jsonPath(confirm + ".responses['409'].content['application/json']"
+            + ".examples['참가자 없음'].value.code").value("MATCH_NO_PARTICIPANTS"))
+        .andExpect(jsonPath(cancel + ".responses['409'].content['application/json']"
+            + ".examples['취소할 수 없는 매치'].value.code").value("MATCH_NOT_CANCELABLE"))
         .andExpect(jsonPath(list + ".tags[0]").value("호스트 - 참가 신청자 관리"))
         .andExpect(jsonPath(accept + ".tags[0]").value("호스트 - 참가 신청자 관리"))
         .andExpect(jsonPath(reject + ".tags[0]").value("호스트 - 참가 신청자 관리"))

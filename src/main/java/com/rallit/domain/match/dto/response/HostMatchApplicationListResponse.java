@@ -23,7 +23,7 @@ public record HostMatchApplicationListResponse(MatchInfo match, RecruitmentInfo 
 		List<PendingApplicationInfo> pendingApplications, List<ParticipantInfo> participants) {
 
 	public static HostMatchApplicationListResponse of(Match match, List<MatchApplication> activeApplications,
-			YearMonth currentMonth) {
+			YearMonth currentMonth, Instant now) {
 		List<MatchApplication> occupying = activeApplications.stream()
 				.filter(application -> MatchApplicationStatus.SEAT_OCCUPYING.contains(application.getStatus())
 						|| application.isParticipantOfCanceledMatch())
@@ -36,7 +36,7 @@ public record HostMatchApplicationListResponse(MatchInfo match, RecruitmentInfo 
 				Stream.of(ParticipantInfo.host(match.getHost(), currentMonth)),
 				occupying.stream().map(application -> ParticipantInfo.applicant(application, currentMonth))).toList();
 		return new HostMatchApplicationListResponse(MatchInfo.from(match),
-				RecruitmentInfo.of(match, occupying, pendingApplications.size()), pendingApplications, participants);
+				RecruitmentInfo.of(match, occupying, pendingApplications.size(), now), pendingApplications, participants);
 	}
 
 	private static String profileImageUrlOf(User user) {
@@ -64,14 +64,17 @@ public record HostMatchApplicationListResponse(MatchInfo match, RecruitmentInfo 
 			@Schema(description = "새 신청 수", example = "3") int pendingCount,
 			@Schema(description = "남성 자리") SeatInfo male,
 			@Schema(description = "여성 자리") SeatInfo female,
-			@Schema(description = "모든 자리가 찼는지 여부") boolean recruitmentFilled) {
+			@Schema(description = "모든 자리가 찼는지 여부") boolean recruitmentFilled,
+			@Schema(description = "인원 미달 후속 조치 화면(MCH-02-06)을 보여 줄지 여부. 모집 중이고 경기 시작 24시간 전이 지났는데 "
+					+ "자리가 남았고 후속 조치를 아직 고르지 않았으면 true입니다.") boolean underCapacityFollowUpRequired) {
 
-		private static RecruitmentInfo of(Match match, List<MatchApplication> occupying, int pendingCount) {
+		private static RecruitmentInfo of(Match match, List<MatchApplication> occupying, int pendingCount, Instant now) {
 			SeatInfo male = SeatInfo.of(match.getMaleRecruitCount(), occupying, Gender.MALE);
 			SeatInfo female = SeatInfo.of(match.getFemaleRecruitCount(), occupying, Gender.FEMALE);
 			return new RecruitmentInfo(1 + male.recruitCount() + female.recruitCount(),
 					1 + occupying.size(), pendingCount, male, female,
-					male.remainingCount() == 0 && female.remainingCount() == 0);
+					male.remainingCount() == 0 && female.remainingCount() == 0,
+					match.requiresUnderCapacityFollowUp(male.occupiedCount(), female.occupiedCount(), now));
 		}
 	}
 

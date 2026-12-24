@@ -1,6 +1,7 @@
 package com.rallit.domain.match.entity;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
@@ -42,6 +43,8 @@ import org.hibernate.annotations.BatchSize;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Match extends BaseEntity {
 
+	private static final Duration UNDER_CAPACITY_FOLLOW_UP_BEFORE_START = Duration.ofHours(24);
+
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
@@ -78,6 +81,8 @@ public class Match extends BaseEntity {
 
 	@Column(nullable = false)
 	private Instant recruitmentDeadline;
+
+	private Instant recruitmentExtendedAt;
 
 	private Instant confirmedAt;
 
@@ -135,9 +140,42 @@ public class Match extends BaseEntity {
 		}
 	}
 
-	public void cancel(MatchCancelReason reason, String detail, Instant canceledAt) {
+	public boolean requiresUnderCapacityFollowUp(int maleOccupiedCount, int femaleOccupiedCount, Instant now) {
+		Instant startsAt = courtSlot.getStartsAt();
+		boolean recruitmentFilled = maleOccupiedCount >= maleRecruitCount && femaleOccupiedCount >= femaleRecruitCount;
+		return status == MatchStatus.RECRUITING && recruitmentExtendedAt == null && !recruitmentFilled
+				&& !now.isBefore(startsAt.minus(UNDER_CAPACITY_FOLLOW_UP_BEFORE_START)) && now.isBefore(startsAt);
+	}
+
+	public void extendRecruitment(int maleOccupiedCount, int femaleOccupiedCount, Instant extendedAt) {
+		validateUnderCapacityFollowUp(maleOccupiedCount, femaleOccupiedCount, extendedAt);
+		if (!extendedAt.isBefore(recruitmentDeadline)) {
+			throw new GeneralException(MatchErrorStatus.MATCH_RECRUITMENT_CLOSED);
+		}
+		this.recruitmentExtendedAt = extendedAt;
+	}
+
+	public void confirmWithCurrentPlayers(int maleOccupiedCount, int femaleOccupiedCount, Instant confirmedAt) {
+		validateUnderCapacityFollowUp(maleOccupiedCount, femaleOccupiedCount, confirmedAt);
+		if (maleOccupiedCount + femaleOccupiedCount == 0) {
+			throw new GeneralException(MatchErrorStatus.MATCH_NO_PARTICIPANTS);
+		}
+		this.status = MatchStatus.CONFIRMED;
+		this.confirmedAt = confirmedAt;
+	}
+
+	private void validateUnderCapacityFollowUp(int maleOccupiedCount, int femaleOccupiedCount, Instant now) {
 		if (status != MatchStatus.RECRUITING) {
 			throw new GeneralException(MatchErrorStatus.MATCH_NOT_RECRUITING);
+		}
+		if (!requiresUnderCapacityFollowUp(maleOccupiedCount, femaleOccupiedCount, now)) {
+			throw new GeneralException(MatchErrorStatus.MATCH_NOT_UNDER_CAPACITY);
+		}
+	}
+
+	public void cancel(MatchCancelReason reason, String detail, Instant canceledAt) {
+		if (status != MatchStatus.RECRUITING && status != MatchStatus.CONFIRMED) {
+			throw new GeneralException(MatchErrorStatus.MATCH_NOT_CANCELABLE);
 		}
 		if (!canceledAt.isBefore(courtSlot.getStartsAt())) {
 			throw new GeneralException(MatchErrorStatus.MATCH_CANCEL_CLOSED);

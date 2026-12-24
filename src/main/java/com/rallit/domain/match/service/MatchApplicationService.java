@@ -124,11 +124,12 @@ public class MatchApplicationService {
 		Match match = matchRepository.findDetailById(matchId)
 				.orElseThrow(() -> new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND));
 		validateHost(match.getHost().getId(), userId);
+		Instant now = clock.instant();
 		return HostMatchApplicationListResponse.of(match,
 				matchApplicationRepository.findAllWithApplicantByMatchIdAndStatusIn(matchId,
 						match.getStatus() == MatchStatus.CANCELED
 								? List.of(MatchApplicationStatus.CANCELED) : MatchApplicationStatus.ACTIVE),
-				YearMonth.from(clock.instant().atZone(TimeConfig.SERVICE_ZONE)));
+				YearMonth.from(now.atZone(TimeConfig.SERVICE_ZONE)), now);
 	}
 
 	@Transactional

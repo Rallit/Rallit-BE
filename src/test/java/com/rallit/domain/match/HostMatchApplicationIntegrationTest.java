@@ -47,6 +47,7 @@ import com.rallit.domain.match.exception.MatchErrorStatus;
 import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.match.service.MatchApplicationService;
 import com.rallit.domain.match.service.MatchCancellationService;
+import com.rallit.domain.match.service.MatchFollowUpService;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.AgeGroup;
 import com.rallit.domain.user.enums.Gender;
@@ -102,6 +103,9 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 	@Autowired
 	private MatchCancellationService matchCancellationService;
+
+	@Autowired
+	private MatchFollowUpService matchFollowUpService;
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
@@ -698,7 +702,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 						.isEqualTo(MatchErrorStatus.MATCH_NOT_RECRUITING));
 		cancelMatch(host, match)
 				.andExpect(status().isConflict())
-				.andExpect(jsonPath("$.code").value("MATCH_NOT_RECRUITING"));
+				.andExpect(jsonPath("$.code").value("MATCH_NOT_CANCELABLE"));
 	}
 
 	@Test
@@ -860,6 +864,359 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		assertThat(occupiedSeats(match)).isZero();
 	}
 
+	@Test
+	void underCapacityFollowUpIsRequiredFromTwentyFourHoursBeforeStartUntilSeatsFill() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match farMatch = recruitingMatch(host, 0, 1);
+		Match nearMatch = underCapacityMatch(host, 0, 1);
+
+		hostApplications(host, farMatch)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.recruitment.underCapacityFollowUpRequired").value(false));
+		hostApplications(host, nearMatch)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.match.status").value("RECRUITING"))
+				.andExpect(jsonPath("$.result.recruitment.recruitmentFilled").value(false))
+				.andExpect(jsonPath("$.result.recruitment.underCapacityFollowUpRequired").value(true));
+
+		accept(host, nearMatch, apply(activeUser(Gender.FEMALE), nearMatch)).andExpect(status().isOk());
+
+		hostApplications(host, nearMatch)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.recruitment.recruitmentFilled").value(true))
+				.andExpect(jsonPath("$.result.recruitment.underCapacityFollowUpRequired").value(false));
+		extendRecruitment(host, nearMatch)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("MATCH_NOT_UNDER_CAPACITY"));
+		confirmMatch(host, farMatch)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("MATCH_NOT_UNDER_CAPACITY"));
+	}
+
+	@Test
+	void extendRecruitmentKeepsDeadlineAndRecruitingAndHidesFollowUp() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 1);
+		accept(host, match, apply(activeUser(Gender.FEMALE), match)).andExpect(status().isOk());
+		Instant before = clock.instant().truncatedTo(ChronoUnit.MICROS);
+
+		String body = extendRecruitment(host, match)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.matchId").value(match.getId()))
+				.andExpect(jsonPath("$.result.status").value("RECRUITING"))
+				.andExpect(jsonPath("$.result.recruitmentDeadline").value(match.getRecruitmentDeadline().toString()))
+				.andReturn().getResponse().getContentAsString();
+
+		Instant extendedAt = Instant.parse(JsonPath.read(body, "$.result.recruitmentExtendedAt"));
+		assertThat(extendedAt).isAfterOrEqualTo(before).isBeforeOrEqualTo(clock.instant());
+		Map<String, Object> row = jdbcTemplate.queryForMap(
+				"SELECT status, recruitment_deadline, recruitment_extended_at FROM match WHERE id = ?", match.getId());
+		assertThat(row.get("status")).isEqualTo("RECRUITING");
+		assertThat(((Timestamp) row.get("recruitment_deadline")).toInstant()).isEqualTo(match.getRecruitmentDeadline());
+		assertThat(((Timestamp) row.get("recruitment_extended_at")).toInstant()).isEqualTo(extendedAt);
+		hostApplications(host, match)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.recruitment.underCapacityFollowUpRequired").value(false));
+		extendRecruitment(host, match)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("MATCH_NOT_UNDER_CAPACITY"));
+		confirmMatch(host, match)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("MATCH_NOT_UNDER_CAPACITY"));
+		accept(host, match, apply(activeUser(Gender.MALE), match)).andExpect(status().isOk());
+		assertThat(occupiedSeats(match)).isEqualTo(2);
+	}
+
+	@Test
+	void onlyHostCanChooseFollowUpForExistingMatch() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 1);
+		User stranger = activeUser(Gender.FEMALE);
+
+		for (String action : List.of("extend-recruitment", "confirm")) {
+			followUp(stranger, match.getId(), action)
+					.andExpect(status().isForbidden())
+					.andExpect(jsonPath("$.code").value("MATCH_NOT_HOST"))
+					.andExpect(jsonPath("$.message").value("매치를 개설한 호스트만 인원 미달 후속 조치를 선택할 수 있습니다."));
+			followUp(host, Long.MAX_VALUE, action)
+					.andExpect(status().isNotFound())
+					.andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"));
+			mvc.perform(post("/api/v1/host/matches/{matchId}/" + action, match.getId()))
+					.andExpect(status().isUnauthorized());
+		}
+
+		assertThat(jdbcTemplate.queryForMap("SELECT status, recruitment_extended_at FROM match WHERE id = ?",
+				match.getId())).containsEntry("status", "RECRUITING").containsEntry("recruitment_extended_at", null);
+	}
+
+	@Test
+	void extendRecruitmentIsClosedAfterDeadlineButConfirmIsAllowedUntilStart() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 1);
+		accept(host, match, apply(activeUser(Gender.FEMALE), match)).andExpect(status().isOk());
+		jdbcTemplate.update("UPDATE match SET recruitment_deadline = ? WHERE id = ?",
+				Timestamp.from(clock.instant().minus(1, ChronoUnit.MINUTES)), match.getId());
+
+		hostApplications(host, match)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.recruitment.underCapacityFollowUpRequired").value(true));
+		extendRecruitment(host, match)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("MATCH_RECRUITMENT_CLOSED"));
+		confirmMatch(host, match)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.status").value("CONFIRMED"));
+	}
+
+	@Test
+	void confirmWithCurrentPlayersConfirmsMatchAndExpiresPendingApplications() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 2);
+		User confirmedApplicant = activeUser(Gender.FEMALE);
+		long confirmedId = apply(confirmedApplicant, match);
+		accept(host, match, confirmedId).andExpect(status().isOk());
+		User pendingApplicant = activeUser(Gender.MALE);
+		long pendingId = apply(pendingApplicant, match);
+		long otherPendingId = apply(activeUser(Gender.FEMALE), match);
+		long rejectedId = apply(activeUser(Gender.FEMALE), match);
+		reject(host, match, rejectedId).andExpect(status().isOk());
+		Instant before = clock.instant().truncatedTo(ChronoUnit.MICROS);
+
+		String body = confirmMatch(host, match)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.matchId").value(match.getId()))
+				.andExpect(jsonPath("$.result.status").value("CONFIRMED"))
+				.andReturn().getResponse().getContentAsString();
+
+		Instant confirmedAt = Instant.parse(JsonPath.read(body, "$.result.confirmedAt"));
+		assertThat(confirmedAt).isAfterOrEqualTo(before).isBeforeOrEqualTo(clock.instant());
+		Map<String, Object> row = jdbcTemplate.queryForMap("SELECT status, confirmed_at FROM match WHERE id = ?",
+				match.getId());
+		assertThat(row.get("status")).isEqualTo("CONFIRMED");
+		assertThat(((Timestamp) row.get("confirmed_at")).toInstant()).isEqualTo(confirmedAt);
+		assertThat(applicationStatus(confirmedId)).isEqualTo("CONFIRMED");
+		assertThat(applicationStatus(pendingId)).isEqualTo("EXPIRED");
+		assertThat(applicationStatus(otherPendingId)).isEqualTo("EXPIRED");
+		assertThat(applicationStatus(rejectedId)).isEqualTo("REJECTED");
+		hostApplications(host, match)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.match.status").value("CONFIRMED"))
+				.andExpect(jsonPath("$.result.recruitment.underCapacityFollowUpRequired").value(false))
+				.andExpect(jsonPath("$.result.pendingApplications.length()").value(0))
+				.andExpect(jsonPath("$.result.participants.length()").value(2))
+				.andExpect(jsonPath("$.result.participants[1].applicationId").value(confirmedId));
+		mvc.perform(get("/api/v1/users/me/applications/closed").header("Authorization", bearer(pendingApplicant)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.items[0].applicationId").value(pendingId))
+				.andExpect(jsonPath("$.result.items[0].applicationStatus").value("EXPIRED"));
+		assertThat(catchThrowable(() -> apply(activeUser(Gender.MALE), match)))
+				.isInstanceOfSatisfying(GeneralException.class, exception -> assertThat(exception.getCode())
+						.isEqualTo(MatchErrorStatus.MATCH_NOT_RECRUITING));
+		confirmMatch(host, match)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("MATCH_NOT_RECRUITING"));
+		extendRecruitment(host, match)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("MATCH_NOT_RECRUITING"));
+
+		cancelMatch(host, match)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.status").value("CANCELED"));
+		assertThat(applicationRow(confirmedId).get("cancel_reason")).isEqualTo("MATCH_CANCELED");
+		assertThat(applicationStatus(pendingId)).isEqualTo("EXPIRED");
+	}
+
+	@Test
+	void confirmRequiresAtLeastOneAcceptedParticipant() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 1);
+		long pendingId = apply(activeUser(Gender.FEMALE), match);
+
+		confirmMatch(host, match)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("MATCH_NO_PARTICIPANTS"));
+
+		assertThat(matchStatus(match)).isEqualTo("RECRUITING");
+		assertThat(applicationStatus(pendingId)).isEqualTo("PENDING");
+	}
+
+	@Test
+	void concurrentExtendAndConfirmAllowOnlyOneFollowUp() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 1);
+		accept(host, match, apply(activeUser(Gender.FEMALE), match)).andExpect(status().isOk());
+		CountDownLatch start = new CountDownLatch(1);
+		List<Future<Throwable>> results = new ArrayList<>();
+		for (int i = 0; i < 2; i++) {
+			results.add(executor.submit(() -> {
+				start.await();
+				return catchThrowable(() -> matchFollowUpService.extendRecruitment(host.getId(), match.getId()));
+			}));
+			results.add(executor.submit(() -> {
+				start.await();
+				return catchThrowable(() -> matchFollowUpService.confirmWithCurrentPlayers(host.getId(), match.getId()));
+			}));
+		}
+		start.countDown();
+
+		List<Throwable> failures = new ArrayList<>();
+		for (Future<Throwable> result : results) {
+			Throwable failure = result.get(30, TimeUnit.SECONDS);
+			if (failure != null) {
+				failures.add(failure);
+			}
+		}
+
+		assertThat(failures).hasSize(3).allSatisfy(failure -> assertThat(failure)
+				.isInstanceOfSatisfying(GeneralException.class, exception -> assertThat(exception.getCode())
+						.isIn(MatchErrorStatus.MATCH_NOT_RECRUITING, MatchErrorStatus.MATCH_NOT_UNDER_CAPACITY)));
+		Map<String, Object> row = jdbcTemplate.queryForMap(
+				"SELECT status, recruitment_extended_at, confirmed_at FROM match WHERE id = ?", match.getId());
+		if ("CONFIRMED".equals(row.get("status"))) {
+			assertThat(row.get("recruitment_extended_at")).isNull();
+			assertThat(row.get("confirmed_at")).isNotNull();
+		} else {
+			assertThat(row.get("status")).isEqualTo("RECRUITING");
+			assertThat(row.get("recruitment_extended_at")).isNotNull();
+			assertThat(row.get("confirmed_at")).isNull();
+		}
+	}
+
+	@Test
+	void confirmWaitingOnAcceptCountsTheNewParticipant() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 1);
+		long applicationId = apply(activeUser(Gender.FEMALE), match);
+		CountDownLatch accepted = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					matchApplicationService.accept(host.getId(), match.getId(), applicationId);
+					accepted.countDown();
+					await(release);
+				}));
+		assertThat(accepted.await(30, TimeUnit.SECONDS)).isTrue();
+		Future<Throwable> confirming = executor.submit(() -> catchThrowable(
+				() -> matchFollowUpService.confirmWithCurrentPlayers(host.getId(), match.getId())));
+		awaitBlockedOnLock();
+		assertThat(confirming).isNotDone();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+
+		assertThat(confirming.get(30, TimeUnit.SECONDS)).isNull();
+		assertThat(matchStatus(match)).isEqualTo("CONFIRMED");
+		assertThat(applicationStatus(applicationId)).isEqualTo("CONFIRMED");
+	}
+
+	@Test
+	void acceptAndApplyWaitingOnConfirmSeeConfirmedMatch() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 2);
+		accept(host, match, apply(activeUser(Gender.FEMALE), match)).andExpect(status().isOk());
+		long pendingId = apply(activeUser(Gender.MALE), match);
+		User lateApplicant = activeUser(Gender.FEMALE);
+		CountDownLatch confirmed = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					matchFollowUpService.confirmWithCurrentPlayers(host.getId(), match.getId());
+					confirmed.countDown();
+					await(release);
+				}));
+		assertThat(confirmed.await(30, TimeUnit.SECONDS)).isTrue();
+		Future<Throwable> accepting = executor.submit(
+				() -> catchThrowable(() -> matchApplicationService.accept(host.getId(), match.getId(), pendingId)));
+		Future<Throwable> applying = executor.submit(() -> catchThrowable(() -> apply(lateApplicant, match)));
+		awaitBlockedOnLock();
+		assertThat(accepting).isNotDone();
+		assertThat(applying).isNotDone();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+
+		assertThat(accepting.get(30, TimeUnit.SECONDS)).isInstanceOfSatisfying(GeneralException.class,
+				exception -> assertThat(exception.getCode())
+						.isEqualTo(MatchApplicationErrorStatus.APPLICATION_NOT_PENDING));
+		assertThat(applying.get(30, TimeUnit.SECONDS)).isInstanceOfSatisfying(GeneralException.class,
+				exception -> assertThat(exception.getCode()).isEqualTo(MatchErrorStatus.MATCH_NOT_RECRUITING));
+		assertThat(applicationStatus(pendingId)).isEqualTo("EXPIRED");
+		assertThat(occupiedSeats(match)).isEqualTo(1);
+	}
+
+	@Test
+	void confirmWaitingOnMatchCancelSeesCanceledMatch() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 1);
+		accept(host, match, apply(activeUser(Gender.FEMALE), match)).andExpect(status().isOk());
+		CountDownLatch canceled = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					matchCancellationService.cancelByHost(host.getId(), match.getId(), NOT_ENOUGH_PLAYERS_REQUEST);
+					canceled.countDown();
+					await(release);
+				}));
+		assertThat(canceled.await(30, TimeUnit.SECONDS)).isTrue();
+		Future<Throwable> confirming = executor.submit(() -> catchThrowable(
+				() -> matchFollowUpService.confirmWithCurrentPlayers(host.getId(), match.getId())));
+		awaitBlockedOnLock();
+		assertThat(confirming).isNotDone();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+
+		assertThat(confirming.get(30, TimeUnit.SECONDS)).isInstanceOfSatisfying(GeneralException.class,
+				exception -> assertThat(exception.getCode()).isEqualTo(MatchErrorStatus.MATCH_NOT_RECRUITING));
+		assertThat(jdbcTemplate.queryForMap("SELECT status, cancel_reason, confirmed_at FROM match WHERE id = ?",
+				match.getId())).containsEntry("status", "CANCELED").containsEntry("cancel_reason", "NOT_ENOUGH_PLAYERS")
+				.containsEntry("confirmed_at", null);
+	}
+
+	@Test
+	void confirmWaitingOnParticipantCancelSeesNoParticipants() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 1);
+		User participant = activeUser(Gender.FEMALE);
+		long applicationId = apply(participant, match);
+		accept(host, match, applicationId).andExpect(status().isOk());
+		CountDownLatch canceled = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					matchApplicationService.cancel(participant.getId(), applicationId,
+							MatchApplicationCancelReason.CHANGE_OF_MIND);
+					canceled.countDown();
+					await(release);
+				}));
+		assertThat(canceled.await(30, TimeUnit.SECONDS)).isTrue();
+		Future<Throwable> confirming = executor.submit(() -> catchThrowable(
+				() -> matchFollowUpService.confirmWithCurrentPlayers(host.getId(), match.getId())));
+		awaitBlockedOnLock();
+		assertThat(confirming).isNotDone();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+
+		assertThat(confirming.get(30, TimeUnit.SECONDS)).isInstanceOfSatisfying(GeneralException.class,
+				exception -> assertThat(exception.getCode()).isEqualTo(MatchErrorStatus.MATCH_NO_PARTICIPANTS));
+		assertThat(matchStatus(match)).isEqualTo("RECRUITING");
+		assertThat(applicationStatus(applicationId)).isEqualTo("CANCELED");
+	}
+
+	private ResultActions extendRecruitment(User user, Match match) throws Exception {
+		return followUp(user, match.getId(), "extend-recruitment");
+	}
+
+	private ResultActions confirmMatch(User user, Match match) throws Exception {
+		return followUp(user, match.getId(), "confirm");
+	}
+
+	private ResultActions followUp(User user, Long matchId, String action) throws Exception {
+		return mvc.perform(post("/api/v1/host/matches/{matchId}/" + action, matchId)
+				.header("Authorization", bearer(user)));
+	}
+
 	private ResultActions cancelMatch(User user, Match match) throws Exception {
 		return cancelMatch(user, match, NOT_ENOUGH_PLAYERS);
 	}
@@ -912,6 +1269,13 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	private Match recruitingMatch(User host, int maleRecruitCount, int femaleRecruitCount) {
 		Match match = match(host, maleRecruitCount, femaleRecruitCount, clock.instant().plus(1, ChronoUnit.DAYS),
 				clock.instant().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.HOURS));
+		recruit(match);
+		return match;
+	}
+
+	private Match underCapacityMatch(User host, int maleRecruitCount, int femaleRecruitCount) {
+		Instant startsAt = clock.instant().plus(12, ChronoUnit.HOURS).truncatedTo(ChronoUnit.HOURS);
+		Match match = match(host, maleRecruitCount, femaleRecruitCount, startsAt.minus(1, ChronoUnit.HOURS), startsAt);
 		recruit(match);
 		return match;
 	}
