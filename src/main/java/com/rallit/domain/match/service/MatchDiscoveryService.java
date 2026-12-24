@@ -70,7 +70,7 @@ public class MatchDiscoveryService {
 				filter.areaCodes().isEmpty(), filter.areaCodes(),
 				Objects.requireNonNullElse(filter.minNtrp(), Ntrp.LOWEST),
 				Objects.requireNonNullElse(filter.maxNtrp(), Ntrp.HIGHEST),
-				filter.sameGenderOnly(), filter.applicableOnly(), userId, viewer.getGender(),
+				filter.sameGenderOnly(), filter.applicableOnly(), filter.rankedOnly(), userId, viewer.getGender(),
 				MatchApplicationStatus.REAPPLY_BLOCKING, recommended, activityAreaCodes, viewer.getNtrp(),
 				PageRequest.of(page, size));
 		return listItems(result);
