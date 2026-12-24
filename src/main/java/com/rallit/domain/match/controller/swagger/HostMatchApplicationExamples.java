@@ -133,7 +133,8 @@ final class HostMatchApplicationExamples {
 			      "currentParticipantCount": 2,
 			      "capacity": 4,
 			      "sameGenderOnly": false,
-			      "hostGender": null
+			      "hostGender": null,
+			      "ranked": false
 			    }],
 			    "page": 0,
 			    "size": 20,

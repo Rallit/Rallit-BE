@@ -152,6 +152,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
             .value("2026-11-15T04:00:00Z"))
         .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.startsAt.format").value("date-time"))
         .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.sameGenderOnly.type").value("boolean"))
+        .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.ranked.type").value("boolean"))
         .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.hostGender.enum",
             containsInAnyOrder("MALE", "FEMALE")))
         .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.hostGender.type[*]",
@@ -166,6 +167,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath("$.components.schemas.CourtInfo.properties.kakaoPlaceId.type[*]",
             containsInAnyOrder("string", "null")))
         .andExpect(jsonPath("$.components.schemas.MatchDetailResponse.properties.sameGenderOnly.type").value("boolean"))
+        .andExpect(jsonPath("$.components.schemas.MatchDetailResponse.properties.ranked.type").value("boolean"))
         .andExpect(jsonPath("$.components.schemas.MatchDetailResponse.properties.hostGender.enum",
             containsInAnyOrder("MALE", "FEMALE")))
         .andExpect(jsonPath("$.components.schemas.MatchDetailResponse.properties.hostGender.type[*]",

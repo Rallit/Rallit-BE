@@ -85,7 +85,7 @@ class HostedMatchListIntegrationTest extends IntegrationTestSupport {
 	@Test
 	void showsTheCardValuesWithTheHostAndOccupiedSeatsCounted() throws Exception {
 		var match = match(host, court(JUNG), base).matchTypes(Set.of(MatchType.MIXED_DOUBLES)).femaleRecruitCount(2)
-				.minNtrp(new BigDecimal("2.5")).maxNtrp(new BigDecimal("3.5"));
+				.minNtrp(new BigDecimal("2.5")).maxNtrp(new BigDecimal("3.5")).ranked(true);
 		long matchId = open(match);
 		confirm(matchId, member(Gender.FEMALE));
 		entityManager.persist(EntityFixtures.matchApplication(
@@ -102,6 +102,7 @@ class HostedMatchListIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.items[0].participationFee").value(10000))
 				.andExpect(jsonPath("$.result.items[0].minNtrp").value(2.5))
 				.andExpect(jsonPath("$.result.items[0].maxNtrp").value(3.5))
+				.andExpect(jsonPath("$.result.items[0].ranked").value(true))
 				.andExpect(jsonPath("$.result.items[0].currentParticipantCount").value(2))
 				.andExpect(jsonPath("$.result.items[0].capacity").value(4));
 	}

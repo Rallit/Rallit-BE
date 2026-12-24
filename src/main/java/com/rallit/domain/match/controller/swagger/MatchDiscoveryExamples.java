@@ -26,7 +26,8 @@ final class MatchDiscoveryExamples {
 			      "currentParticipantCount": 1,
 			      "capacity": 2,
 			      "sameGenderOnly": true,
-			      "hostGender": "FEMALE"
+			      "hostGender": "FEMALE",
+			      "ranked": false
 			    }],
 			    "page": 0,
 			    "size": 20,
@@ -63,6 +64,7 @@ final class MatchDiscoveryExamples {
 			    "capacity": 2,
 			    "sameGenderOnly": true,
 			    "hostGender": "FEMALE",
+			    "ranked": false,
 			    "recruitmentDeadline": "2026-11-15T04:00:00Z",
 			    "recruitmentOpen": true,
 			    "canApply": true,

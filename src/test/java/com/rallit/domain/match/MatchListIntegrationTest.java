@@ -164,6 +164,23 @@ class MatchListIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void showsWhetherTheMatchIsRankedInListAndDetail() throws Exception {
+		var court = court(MAPO);
+		long ranked = open(match(court, date, "10:00").ranked(true));
+		long unranked = open(match(court, date, "11:00"));
+		String auth = bearer(member(Gender.FEMALE));
+
+		list(auth, "sort", "EARLIEST")
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.items[0].matchId").value(ranked))
+				.andExpect(jsonPath("$.result.items[0].ranked").value(true))
+				.andExpect(jsonPath("$.result.items[1].matchId").value(unranked))
+				.andExpect(jsonPath("$.result.items[1].ranked").value(false));
+		detail(auth, ranked).andExpect(jsonPath("$.result.ranked").value(true));
+		detail(auth, unranked).andExpect(jsonPath("$.result.ranked").value(false));
+	}
+
+	@Test
 	void runsTheSameNumberOfQueriesRegardlessOfTheNumberOfCourtsAndHosts() throws Exception {
 		open(match(court(MAPO), date, "10:00").sameGenderOnly(true));
 		String auth = bearer(member(Gender.FEMALE));
