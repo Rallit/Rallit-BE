@@ -41,6 +41,8 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			and s.startsAt > timestampadd(hour, 1, :now) and m.recruitmentDeadline > :now
 			""";
 
+	String PUBLIC_RECRUITING_FILTER = RECRUITING_FILTER + "and m.hidden = false ";
+
 	String MATCH_TYPE_EXISTS = """
 			exists (
 				select t from Match candidate join candidate.matchTypes t
@@ -92,7 +94,7 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 	String LIST_ORDER = "order by case when :recommended = true and area.code in :activityAreaCodes then 0 else 1 end, "
 			+ "case when :recommended = true and " + NTRP_FIT + " then 0 else 1 end, " + START_ORDER;
 
-	String LIST_FILTER = RECRUITING_FILTER + MATCH_TYPE_FILTER + SAME_GENDER_FILTER + NTRP_OVERLAP_FILTER
+	String LIST_FILTER = PUBLIC_RECRUITING_FILTER + MATCH_TYPE_FILTER + SAME_GENDER_FILTER + NTRP_OVERLAP_FILTER
 			+ "and (:allAreas = true or area.code in :areaCodes) "
 			+ "and (:allDates = true or (s.startsAt >= :from and s.startsAt < :before and " + LOCAL_START_DATE
 			+ " in :dates)) "
@@ -101,7 +103,7 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			+ " <= timestampadd(minute, :endMinute, cast(" + LOCAL_START_DATE + " as LocalDateTime))) "
 			+ "and (:applicableOnly = false or (" + APPLICABLE_CONDITION + ")) ";
 
-	String HOME_RECOMMENDATION_FILTER = RECRUITING_FILTER + MATCH_TYPE_FILTER + APPLICANT_FILTER
+	String HOME_RECOMMENDATION_FILTER = PUBLIC_RECRUITING_FILTER + MATCH_TYPE_FILTER + APPLICANT_FILTER
 			+ SAME_GENDER_PREFERENCE_FILTER + """
 			and area.code in :areaCodes
 			""" + "and (case when extract(day of week from " + LOCAL_STARTS_AT + ") in (1, 7)"
@@ -153,7 +155,7 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			join fetch m.courtSlot s
 			join fetch s.court c
 			join fetch c.area
-			""" + RECRUITING_FILTER + "and " + MATCH_TYPE_EXISTS + APPLICANT_FILTER + SAME_GENDER_PREFERENCE_FILTER + """
+			""" + PUBLIC_RECRUITING_FILTER + "and " + MATCH_TYPE_EXISTS + APPLICANT_FILTER + SAME_GENDER_PREFERENCE_FILTER + """
 			and s.startsAt >= :from and s.startsAt < :before
 			""" + "and " + LOCAL_START_DATE + " in :dates "
 			+ "and cast(" + LOCAL_STARTS_AT + " as LocalTime) >= :startTime "
@@ -172,8 +174,11 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			left join fetch c.area
 			join fetch m.host
 			where m.id = :id and m.status = :matchStatus and s.startsAt > :now
+			and (m.hidden = false or m.host.id = :viewerId or exists (
+				select p.id from MatchProposal p where p.match.id = m.id and p.recipient.id = :viewerId
+			))
 			""")
-	Optional<Match> findDiscoveryDetail(Long id, MatchStatus matchStatus, Instant now);
+	Optional<Match> findDiscoveryDetail(Long id, Long viewerId, MatchStatus matchStatus, Instant now);
 
 	@Query("select m.host.id from Match m where m.id = :id")
 	Optional<Long> findHostIdById(@Param("id") Long id);

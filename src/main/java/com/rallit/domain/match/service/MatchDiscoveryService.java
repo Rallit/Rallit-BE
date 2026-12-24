@@ -80,7 +80,7 @@ public class MatchDiscoveryService {
 
 	public MatchDetailResponse detail(Long matchId, Long userId) {
 		var now = now();
-		var match = matches.findDiscoveryDetail(matchId, MatchStatus.RECRUITING, now)
+		var match = matches.findDiscoveryDetail(matchId, userId, MatchStatus.RECRUITING, now)
 				.orElseThrow(() -> new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND));
 		var applicant = users.findById(userId).orElseThrow(() -> new GeneralException(ErrorStatus._UNAUTHORIZED));
 		var reason = eligibility.blockReason(match, applicant, now);

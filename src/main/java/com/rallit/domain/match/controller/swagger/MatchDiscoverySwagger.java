@@ -36,7 +36,7 @@ public interface MatchDiscoverySwagger {
 
 	@Operation(summary = "모집 중 매치 목록",
 			description = """
-					모집 중인 매치 중 모집 마감과 최종 마감(경기 시작 1시간 전)이 모두 지나지 않은 매치를 조회합니다.
+					모집 중인 매치 중 모집 마감과 최종 마감(경기 시작 1시간 전)이 모두 지나지 않은 매치를 조회합니다. 경기 제안용으로 만들어 홈에 공개하지 않은 매치는 나오지 않습니다.
 
 					**정렬**
 
@@ -130,6 +130,11 @@ public interface MatchDiscoverySwagger {
 					- 조회 시점에 현재 회원이 신청할 수 있으면 `canApply` 값이 `true`입니다. 신청할 수 없는 이유는 `applicationBlockReason` 필드에 표시됩니다.
 
 					참가 신청은 같은 매치 ID로 `POST /api/v1/matches/{matchId}/applications`를 호출합니다.
+
+					**경기 제안용 매치**
+
+					- 홈에 공개하지 않은 매치는 호스트와 제안받은 회원만 조회할 수 있고, 나머지 회원에게는 404입니다.
+					- 제안받은 회원도 일반 신청은 할 수 없어 `canApply` 값이 `false`입니다. 다른 사유가 없으면 `applicationBlockReason`은 `PROPOSAL_ONLY`입니다.
 					""")
 	@ApiResponses({
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
@@ -142,7 +147,7 @@ public interface MatchDiscoverySwagger {
 							schema = @Schema(implementation = ApiResponse.class),
 							examples = @ExampleObject(name = "잘못된 입력", value = MatchDiscoveryExamples.BAD_REQUEST))),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
-					description = "매치가 없거나 모집 중인 매치가 아니거나 이미 경기가 시작됐습니다.",
+					description = "매치가 없거나 모집 중인 매치가 아니거나 이미 경기가 시작됐거나, 제안받지 않은 비공개 매치입니다.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ApiResponse.class),
 							examples = @ExampleObject(name = "조회 불가", value = MatchDiscoveryExamples.MATCH_NOT_FOUND)))
