@@ -89,6 +89,65 @@ public interface MatchProposalSwagger {
 			@Parameter(hidden = true) UserDetails principal,
 			@Valid MatchProposalCreateRequest request);
 
+	@Operation(summary = "받은 제안 거절",
+			description = """
+					제안 확인 시트(PLY-03-01)의 [거절하기]에서 씁니다. 제안받은 회원만 할 수 있습니다.
+
+					- 응답 대기 중이고 답장 기한이 지나지 않은 제안만 거절할 수 있습니다.
+					- 거절한 뒤에는 답장 기한 `replyDueAt`까지 되돌릴 수 있습니다.
+					- 호스트는 거절한 회원에게 같은 매치로 다시 제안할 수 없습니다.
+					""")
+	@ApiResponses({
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "거절 성공",
+					useReturnTypeSchema = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							examples = @ExampleObject(name = "거절", value = MatchProposalExamples.REJECTED))),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+					description = "없는 제안이거나 내가 받은 제안이 아닙니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class),
+							examples = @ExampleObject(name = "받은 제안 아님",
+									value = MatchProposalExamples.PROPOSAL_NOT_FOUND))),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+					description = "이미 수락하거나 거절한 제안이거나, 답장 기한이 지났거나 매치가 취소되어 만료된 제안입니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class), examples = {
+									@ExampleObject(name = "이미 답장함", value = MatchProposalExamples.PROPOSAL_NOT_PENDING),
+									@ExampleObject(name = "만료", value = MatchProposalExamples.PROPOSAL_EXPIRED)
+							}))
+	})
+	ResponseEntity<ApiResponse<MatchProposalResponse>> reject(
+			@Parameter(hidden = true) UserDetails principal, @Parameter(description = "제안 ID") Long proposalId);
+
+	@Operation(summary = "거절 되돌리기",
+			description = """
+					거절한 직후 스낵바(PLY-03-02)의 [취소]에서 씁니다. 제안받은 회원만 할 수 있습니다.
+
+					- 거절한 제안을 응답 대기(`PENDING`)로 되돌립니다. 답장 기한은 처음 제안받았을 때 그대로입니다.
+					- 답장 기한 안이고 매치가 모집 중일 때만 되돌릴 수 있습니다.
+					""")
+	@ApiResponses({
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "거절 되돌리기 성공",
+					useReturnTypeSchema = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							examples = @ExampleObject(name = "거절 되돌리기", value = MatchProposalExamples.REJECTION_CANCELED))),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+					description = "없는 제안이거나 내가 받은 제안이 아닙니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class),
+							examples = @ExampleObject(name = "받은 제안 아님",
+									value = MatchProposalExamples.PROPOSAL_NOT_FOUND))),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+					description = "거절한 제안이 아니거나, 답장 기한이 지났거나, 매치의 모집이 끝났습니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class), examples = {
+									@ExampleObject(name = "거절한 제안 아님", value = MatchProposalExamples.PROPOSAL_NOT_REJECTED),
+									@ExampleObject(name = "만료", value = MatchProposalExamples.PROPOSAL_EXPIRED),
+									@ExampleObject(name = "모집 중 아님", value = HostMatchApplicationExamples.MATCH_NOT_RECRUITING),
+									@ExampleObject(name = "모집 마감", value = HostMatchApplicationExamples.MATCH_RECRUITMENT_CLOSED)
+							}))
+	})
+	ResponseEntity<ApiResponse<MatchProposalResponse>> cancelRejection(
+			@Parameter(hidden = true) UserDetails principal, @Parameter(description = "제안 ID") Long proposalId);
+
 	@Operation(summary = "받은 제안 목록",
 			description = """
 					받은 제안 화면(PLY-01-03)과 소셜 홈의 받은 제안 건수(PLY-01-01)에 씁니다. 건수는 `totalElements`입니다.

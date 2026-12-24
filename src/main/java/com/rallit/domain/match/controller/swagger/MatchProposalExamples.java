@@ -17,6 +17,32 @@ final class MatchProposalExamples {
 			  }
 			}
 			""";
+	static final String REJECTED = """
+			{
+			  "isSuccess": true,
+			  "code": "COMMON200",
+			  "message": "성공입니다.",
+			  "result": {
+			    "proposalId": 71,
+			    "matchId": 42,
+			    "proposalStatus": "REJECTED",
+			    "replyDueAt": "2026-12-25T07:30:00Z"
+			  }
+			}
+			""";
+	static final String REJECTION_CANCELED = """
+			{
+			  "isSuccess": true,
+			  "code": "COMMON200",
+			  "message": "성공입니다.",
+			  "result": {
+			    "proposalId": 71,
+			    "matchId": 42,
+			    "proposalStatus": "PENDING",
+			    "replyDueAt": "2026-12-25T07:30:00Z"
+			  }
+			}
+			""";
 	static final String RECEIVED = """
 			{
 			  "isSuccess": true,
@@ -128,6 +154,14 @@ final class MatchProposalExamples {
 			"{\"isSuccess\":false,\"code\":\"PROPOSAL_DUPLICATED\",\"message\":\"이미 이 매치로 제안한 회원입니다.\"}";
 	static final String PROPOSAL_REJECTED =
 			"{\"isSuccess\":false,\"code\":\"PROPOSAL_REJECTED\",\"message\":\"제안을 거절한 회원에게는 같은 매치로 다시 제안할 수 없습니다.\"}";
+	static final String PROPOSAL_NOT_FOUND =
+			"{\"isSuccess\":false,\"code\":\"PROPOSAL_NOT_FOUND\",\"message\":\"받은 제안을 찾을 수 없습니다.\"}";
+	static final String PROPOSAL_EXPIRED =
+			"{\"isSuccess\":false,\"code\":\"PROPOSAL_EXPIRED\",\"message\":\"이미 만료된 제안입니다.\"}";
+	static final String PROPOSAL_NOT_PENDING =
+			"{\"isSuccess\":false,\"code\":\"PROPOSAL_NOT_PENDING\",\"message\":\"이미 답장한 제안입니다.\"}";
+	static final String PROPOSAL_NOT_REJECTED =
+			"{\"isSuccess\":false,\"code\":\"PROPOSAL_NOT_REJECTED\",\"message\":\"거절한 제안만 되돌릴 수 있습니다.\"}";
 	static final String RECIPIENT_ALREADY_APPLIED =
 			"{\"isSuccess\":false,\"code\":\"RECIPIENT_ALREADY_APPLIED\",\"message\":\"이 매치에 이미 신청했거나 참가 중인 회원입니다.\"}";
 	static final String RECRUITMENT_FULL =

@@ -15,7 +15,11 @@ public enum MatchProposalErrorStatus implements BaseErrorCode {
 	RECIPIENT_NOT_ACCEPTING_PROPOSALS(HttpStatus.CONFLICT, "지금 경기 제안을 받지 않는 회원입니다."),
 	RECIPIENT_ALREADY_APPLIED(HttpStatus.CONFLICT, "이 매치에 이미 신청했거나 참가 중인 회원입니다."),
 	PROPOSAL_DUPLICATED(HttpStatus.CONFLICT, "이미 이 매치로 제안한 회원입니다."),
-	PROPOSAL_REJECTED(HttpStatus.CONFLICT, "제안을 거절한 회원에게는 같은 매치로 다시 제안할 수 없습니다.");
+	PROPOSAL_REJECTED(HttpStatus.CONFLICT, "제안을 거절한 회원에게는 같은 매치로 다시 제안할 수 없습니다."),
+	PROPOSAL_NOT_FOUND(HttpStatus.NOT_FOUND, "받은 제안을 찾을 수 없습니다."),
+	PROPOSAL_EXPIRED(HttpStatus.CONFLICT, "이미 만료된 제안입니다."),
+	PROPOSAL_NOT_PENDING(HttpStatus.CONFLICT, "이미 답장한 제안입니다."),
+	PROPOSAL_NOT_REJECTED(HttpStatus.CONFLICT, "거절한 제안만 되돌릴 수 있습니다.");
 
 	private final HttpStatus httpStatus;
 	private final String message;

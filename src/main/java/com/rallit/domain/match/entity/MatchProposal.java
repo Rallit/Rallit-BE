@@ -3,7 +3,9 @@ package com.rallit.domain.match.entity;
 import java.time.Instant;
 
 import com.rallit.domain.match.enums.MatchProposalStatus;
+import com.rallit.domain.match.exception.MatchProposalErrorStatus;
 import com.rallit.domain.user.entity.User;
+import com.rallit.global.apiPayload.exception.GeneralException;
 import com.rallit.global.entity.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -64,6 +66,29 @@ public class MatchProposal extends BaseEntity {
 
 	public MatchProposalStatus statusAt(Instant now) {
 		return status == MatchProposalStatus.PENDING && !now.isBefore(replyDueAt) ? MatchProposalStatus.EXPIRED : status;
+	}
+
+	public void reject(Instant now) {
+		MatchProposalStatus current = statusAt(now);
+		if (current == MatchProposalStatus.EXPIRED) {
+			throw new GeneralException(MatchProposalErrorStatus.PROPOSAL_EXPIRED);
+		}
+		if (current != MatchProposalStatus.PENDING) {
+			throw new GeneralException(MatchProposalErrorStatus.PROPOSAL_NOT_PENDING);
+		}
+		this.status = MatchProposalStatus.REJECTED;
+		this.respondedAt = now;
+	}
+
+	public void cancelRejection(Instant now) {
+		if (status != MatchProposalStatus.REJECTED) {
+			throw new GeneralException(MatchProposalErrorStatus.PROPOSAL_NOT_REJECTED);
+		}
+		if (!now.isBefore(replyDueAt)) {
+			throw new GeneralException(MatchProposalErrorStatus.PROPOSAL_EXPIRED);
+		}
+		this.status = MatchProposalStatus.PENDING;
+		this.respondedAt = null;
 	}
 
 	public void expire(Instant now) {

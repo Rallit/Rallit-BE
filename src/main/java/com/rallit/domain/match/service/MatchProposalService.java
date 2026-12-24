@@ -73,6 +73,26 @@ public class MatchProposalService {
 				MatchProposal.create(match, recipient, messageOf(request), replyDueAt(match, now))));
 	}
 
+	@Transactional
+	public MatchProposalResponse reject(Long userId, Long proposalId) {
+		MatchProposal proposal = lockReceived(userId, proposalId);
+		proposal.reject(now());
+		return MatchProposalResponse.from(proposal);
+	}
+
+	@Transactional
+	public MatchProposalResponse cancelRejection(Long userId, Long proposalId) {
+		Match match = proposals.findMatchIdByIdAndRecipientId(proposalId, userId).flatMap(matches::findByIdForShare)
+				.orElseThrow(() -> new GeneralException(MatchProposalErrorStatus.PROPOSAL_NOT_FOUND));
+		MatchProposal proposal = lockReceived(userId, proposalId);
+		Instant now = now();
+		proposal.cancelRejection(now);
+		MatchApplicationEligibility.closedReason(match, now).ifPresent(reason -> {
+			throw new GeneralException(reason);
+		});
+		return MatchProposalResponse.from(proposal);
+	}
+
 	@Transactional(readOnly = true)
 	public PageResponse<ReceivedProposalResponse> received(Long userId, int page, int size) {
 		Instant now = now();
@@ -89,6 +109,11 @@ public class MatchProposalService {
 		Map<Long, List<User>> participants = findParticipants(sent);
 		return PageResponse.from(sent.map(proposal -> SentProposalResponse.from(proposal,
 				participants.getOrDefault(proposal.getMatch().getId(), List.of()).size(), monthOf(now), now)));
+	}
+
+	private MatchProposal lockReceived(Long userId, Long proposalId) {
+		return proposals.findByIdAndRecipientIdForUpdate(proposalId, userId)
+				.orElseThrow(() -> new GeneralException(MatchProposalErrorStatus.PROPOSAL_NOT_FOUND));
 	}
 
 	private Map<Long, List<User>> findParticipants(Page<MatchProposal> page) {

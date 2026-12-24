@@ -57,4 +57,11 @@ public interface MatchProposalRepository extends JpaRepository<MatchProposal, Lo
 			+ "order by p.id desc",
 			countQuery = "select count(p) from MatchProposal p join p.match m " + SENT_FILTER)
 	Page<MatchProposal> findSent(Long hostId, Instant closedAfter, Pageable pageable);
+
+	@Query("select p.match.id from MatchProposal p where p.id = :id and p.recipient.id = :recipientId")
+	Optional<Long> findMatchIdByIdAndRecipientId(Long id, Long recipientId);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select p from MatchProposal p where p.id = :id and p.recipient.id = :recipientId")
+	Optional<MatchProposal> findByIdAndRecipientIdForUpdate(Long id, Long recipientId);
 }

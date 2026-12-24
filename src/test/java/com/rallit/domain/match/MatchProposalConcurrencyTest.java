@@ -18,12 +18,15 @@ import java.util.concurrent.TimeUnit;
 import com.rallit.domain.court.entity.Court;
 import com.rallit.domain.court.repository.CourtRepository;
 import com.rallit.domain.court.repository.CourtSlotRepository;
+import com.rallit.domain.match.dto.request.MatchCancelRequest;
 import com.rallit.domain.match.dto.request.MatchCreateRequest.Reservation;
 import com.rallit.domain.match.dto.request.MatchProposalCreateRequest;
 import com.rallit.domain.match.dto.request.MatchProposalCreateRequest.NewMatch;
 import com.rallit.domain.match.entity.Match;
+import com.rallit.domain.match.enums.MatchCancelReason;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.match.repository.MatchRepository;
+import com.rallit.domain.match.service.MatchCancellationService;
 import com.rallit.domain.match.service.MatchProposalService;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
@@ -46,6 +49,7 @@ class MatchProposalConcurrencyTest extends IntegrationTestSupport {
 	private static final int ROUNDS = 5;
 
 	@Autowired private MatchProposalService proposals;
+	@Autowired private MatchCancellationService cancellation;
 	@Autowired private UserRepository users;
 	@Autowired private CourtRepository courts;
 	@Autowired private CourtSlotRepository courtSlots;
@@ -84,7 +88,7 @@ class MatchProposalConcurrencyTest extends IntegrationTestSupport {
 			long matchId = open(host);
 
 			assertThat(race(() -> propose(host, recipient, matchId), () -> propose(host, recipient, matchId)))
-					.containsExactlyInAnyOrder("CREATED", "PROPOSAL_DUPLICATED");
+					.containsExactlyInAnyOrder("DONE", "PROPOSAL_DUPLICATED");
 			assertThat(proposalStatuses(matchId)).containsExactly("PENDING");
 		}
 	}
@@ -98,7 +102,7 @@ class MatchProposalConcurrencyTest extends IntegrationTestSupport {
 					Timestamp.from(Instant.now().minusSeconds(1)), matchId);
 
 			assertThat(race(() -> propose(host, recipient, matchId), () -> propose(host, recipient, matchId)))
-					.containsExactlyInAnyOrder("CREATED", "PROPOSAL_DUPLICATED");
+					.containsExactlyInAnyOrder("DONE", "PROPOSAL_DUPLICATED");
 			assertThat(proposalStatuses(matchId)).containsExactly("EXPIRED", "PENDING");
 		}
 	}
@@ -106,7 +110,7 @@ class MatchProposalConcurrencyTest extends IntegrationTestSupport {
 	@Test
 	void createsOnlyOneHiddenMatchForTheSameNewInput() throws Exception {
 		assertThat(race(this::proposeNewMatch, this::proposeNewMatch))
-				.containsExactlyInAnyOrder("CREATED", "MATCH_DUPLICATED");
+				.containsExactlyInAnyOrder("DONE", "MATCH_DUPLICATED");
 
 		assertThat(jdbc.queryForObject("select count(*) from court_slot where court_id = ?", Long.class, court.getId()))
 				.isEqualTo(1);
@@ -119,7 +123,37 @@ class MatchProposalConcurrencyTest extends IntegrationTestSupport {
 			long theirs = open(recipient);
 
 			assertThat(race(() -> propose(host, recipient, mine), () -> propose(recipient, host, theirs)))
-					.containsExactly("CREATED", "CREATED");
+					.containsExactly("DONE", "DONE");
+		}
+	}
+
+	@Test
+	void rejectsOnlyOnce() throws Exception {
+		for (int round = 0; round < ROUNDS; round++) {
+			long proposalId = proposalId(open(host));
+
+			assertThat(race(() -> attempt(() -> proposals.reject(recipient.getId(), proposalId)),
+					() -> attempt(() -> proposals.reject(recipient.getId(), proposalId))))
+					.containsExactlyInAnyOrder("DONE", "PROPOSAL_NOT_PENDING");
+		}
+	}
+
+	@Test
+	void neverLeavesAWaitingProposalOnACanceledMatch() throws Exception {
+		for (int round = 0; round < ROUNDS; round++) {
+			long matchId = open(host);
+			long proposalId = proposalId(matchId);
+			proposals.reject(recipient.getId(), proposalId);
+
+			assertThat(race(() -> attempt(() -> proposals.cancelRejection(recipient.getId(), proposalId)),
+					() -> attempt(() -> cancellation.cancelByHost(host.getId(), matchId,
+							new MatchCancelRequest(MatchCancelReason.WEATHER, null)))))
+					.satisfies(results -> {
+						assertThat(results.get(0)).isIn("DONE", "MATCH_NOT_RECRUITING");
+						assertThat(results.get(1)).isEqualTo("DONE");
+						assertThat(proposalStatuses(matchId))
+								.containsExactly(results.get(0).equals("DONE") ? "EXPIRED" : "REJECTED");
+					});
 		}
 	}
 
@@ -168,10 +202,15 @@ class MatchProposalConcurrencyTest extends IntegrationTestSupport {
 				maleRecruitCount, femaleRecruitCount, 10000, false);
 	}
 
-	private static String attempt(Runnable proposal) {
+	private long proposalId(long matchId) {
+		return proposals.propose(host.getId(),
+				new MatchProposalCreateRequest(recipient.getId(), matchId, null, null)).proposalId();
+	}
+
+	private static String attempt(Runnable action) {
 		try {
-			proposal.run();
-			return "CREATED";
+			action.run();
+			return "DONE";
 		} catch (GeneralException failure) {
 			return failure.getErrorReason().getCode();
 		}

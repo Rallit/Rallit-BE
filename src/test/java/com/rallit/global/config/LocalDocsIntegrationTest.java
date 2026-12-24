@@ -421,6 +421,8 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
   void swaggerDocumentsProposals() throws Exception {
     String json = ".content['application/json']";
     String propose = "$.paths['/api/v1/proposals'].post";
+    String reject = "$.paths['/api/v1/proposals/{proposalId}/reject'].post";
+    String undo = "$.paths['/api/v1/proposals/{proposalId}/cancel-rejection'].post";
     String received = "$.paths['/api/v1/users/me/proposals/received'].get";
     String sent = "$.paths['/api/v1/users/me/proposals/sent'].get";
     var docs = mvc.perform(get("/v3/api-docs"))
@@ -439,6 +441,16 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath("$.components.schemas.MatchProposalCreateRequest.required",
             containsInAnyOrder("recipientUserId")))
         .andExpect(jsonPath("$.components.schemas.MatchProposalCreateRequest.properties.message.maxLength").value(100))
+        .andExpect(jsonPath(reject + ".responses['200']" + json
+            + ".examples['거절'].value.result.proposalStatus").value("REJECTED"))
+        .andExpect(jsonPath(reject + ".responses['401']" + json).exists())
+        .andExpect(jsonPath(reject + ".responses['404']" + json).exists())
+        .andExpect(jsonPath(reject + ".responses['409']" + json
+            + ".examples['만료'].value.code").value("PROPOSAL_EXPIRED"))
+        .andExpect(jsonPath(undo + ".responses['200']" + json
+            + ".examples['거절 되돌리기'].value.result.proposalStatus").value("PENDING"))
+        .andExpect(jsonPath(undo + ".responses['409']" + json
+            + ".examples['모집 중 아님'].value.code").value("MATCH_NOT_RECRUITING"))
         .andExpect(jsonPath(received + ".parameters[*].name", containsInAnyOrder("page", "size")))
         .andExpect(jsonPath(received + ".responses['200']" + json
             + ".examples['받은 제안'].value.result.items[0].proposer.nickname").exists())

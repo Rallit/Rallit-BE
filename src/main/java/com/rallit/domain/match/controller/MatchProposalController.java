@@ -16,6 +16,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -35,6 +36,20 @@ public class MatchProposalController implements MatchProposalSwagger {
 			@AuthenticationPrincipal UserDetails principal, @RequestBody MatchProposalCreateRequest request) {
 		return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.of(SuccessStatus._CREATED,
 				proposals.propose(principal.userId(), request)));
+	}
+
+	@Override
+	@PostMapping("/proposals/{proposalId}/reject")
+	public ResponseEntity<ApiResponse<MatchProposalResponse>> reject(
+			@AuthenticationPrincipal UserDetails principal, @PathVariable Long proposalId) {
+		return ResponseEntity.ok(ApiResponse.onSuccess(proposals.reject(principal.userId(), proposalId)));
+	}
+
+	@Override
+	@PostMapping("/proposals/{proposalId}/cancel-rejection")
+	public ResponseEntity<ApiResponse<MatchProposalResponse>> cancelRejection(
+			@AuthenticationPrincipal UserDetails principal, @PathVariable Long proposalId) {
+		return ResponseEntity.ok(ApiResponse.onSuccess(proposals.cancelRejection(principal.userId(), proposalId)));
 	}
 
 	@Override

@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -413,7 +414,7 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 		assertThat(jdbc.queryForObject("select status from match_proposal where recipient_user_id = ?", String.class,
 				recipient.getId())).isEqualTo("EXPIRED");
 		assertThat(jdbc.queryForObject("select reply_due_at from match_proposal where recipient_user_id = ?",
-				java.sql.Timestamp.class, recipient.getId()).toInstant()).isEqualTo(now.get());
+				Timestamp.class, recipient.getId()).toInstant()).isEqualTo(now.get());
 		assertThat(jdbc.queryForObject("select status from match_proposal where recipient_user_id = ?", String.class,
 				rejected.getId())).isEqualTo("REJECTED");
 	}
@@ -432,9 +433,92 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void rejectsAProposalAndUndoesItUntilTheDeadline() throws Exception {
+		long matchId = open(match());
+		long proposalId = proposalId(propose(host, recipient, matchId, null));
+		Instant replyDueAt = now.get().plus(24, ChronoUnit.HOURS);
+		now.updateAndGet(time -> time.plus(1, ChronoUnit.HOURS));
+
+		reject(recipient, proposalId).andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.proposalId").value(proposalId))
+				.andExpect(jsonPath("$.result.matchId").value(matchId))
+				.andExpect(jsonPath("$.result.proposalStatus").value("REJECTED"))
+				.andExpect(jsonPath("$.result.replyDueAt").value(replyDueAt.toString()));
+		assertThat(respondedAt(proposalId)).isEqualTo(now.get());
+		reject(recipient, proposalId).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("PROPOSAL_NOT_PENDING"));
+
+		now.set(replyDueAt.minusMillis(1));
+		cancelRejection(recipient, proposalId).andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.proposalStatus").value("PENDING"))
+				.andExpect(jsonPath("$.result.replyDueAt").value(replyDueAt.toString()));
+		assertThat(respondedAt(proposalId)).isNull();
+		cancelRejection(recipient, proposalId).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("PROPOSAL_NOT_REJECTED"));
+
+		reject(recipient, proposalId).andExpect(status().isOk());
+		now.set(replyDueAt);
+		cancelRejection(recipient, proposalId).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("PROPOSAL_EXPIRED"));
+		assertThat(proposalStatus(matchId)).isEqualTo("REJECTED");
+	}
+
+	@Test
+	void rejectsOnlyWaitingProposals() throws Exception {
+		long accepted = proposalId(propose(host, recipient, open(match()), null));
+		jdbc.update("update match_proposal set status = 'ACCEPTED' where id = ?", accepted);
+		long expired = proposalId(propose(host, recipient, open(match()), null));
+		now.updateAndGet(time -> time.plus(24, ChronoUnit.HOURS));
+
+		reject(recipient, accepted).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("PROPOSAL_NOT_PENDING"));
+		reject(recipient, expired).andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("PROPOSAL_EXPIRED"));
+	}
+
+	@Test
+	void repliesOnlyToProposalsIReceived() throws Exception {
+		long proposalId = proposalId(propose(host, recipient, open(match()), null));
+
+		for (User other : List.of(host, member(Gender.FEMALE))) {
+			reject(other, proposalId).andExpect(status().isNotFound())
+					.andExpect(jsonPath("$.code").value("PROPOSAL_NOT_FOUND"));
+			cancelRejection(other, proposalId).andExpect(status().isNotFound())
+					.andExpect(jsonPath("$.code").value("PROPOSAL_NOT_FOUND"));
+		}
+		reject(recipient, Long.MAX_VALUE).andExpect(status().isNotFound());
+	}
+
+	@Test
+	void undoesARejectionOnlyWhileTheMatchIsRecruiting() throws Exception {
+		long canceled = open(match());
+		long confirmed = open(match());
+		long closed = open(match().recruitmentDeadline(now.get().plus(1, ChronoUnit.HOURS)));
+		var codes = Map.of(canceled, "MATCH_NOT_RECRUITING", confirmed, "MATCH_NOT_RECRUITING",
+				closed, "MATCH_RECRUITMENT_CLOSED");
+		var proposalIds = new LinkedHashMap<Long, Long>();
+		for (long matchId : codes.keySet()) {
+			long proposalId = proposalId(propose(host, recipient, matchId, null));
+			reject(recipient, proposalId).andExpect(status().isOk());
+			proposalIds.put(matchId, proposalId);
+		}
+		entityManager.flush();
+		jdbc.update("update match set status = 'CANCELED' where id = ?", canceled);
+		jdbc.update("update match set status = 'CONFIRMED' where id = ?", confirmed);
+		now.updateAndGet(time -> time.plus(1, ChronoUnit.HOURS));
+
+		for (var expected : codes.entrySet()) {
+			cancelRejection(recipient, proposalIds.get(expected.getKey())).andExpect(status().isConflict())
+					.andExpect(jsonPath("$.code").value(expected.getValue()));
+		}
+	}
+
+	@Test
 	void requiresAuthentication() throws Exception {
-		mvc.perform(post("/api/v1/proposals").contentType(MediaType.APPLICATION_JSON).content("{}"))
-				.andExpect(status().isUnauthorized());
+		for (String path : List.of("/api/v1/proposals", "/api/v1/proposals/1/reject", "/api/v1/proposals/1/cancel-rejection")) {
+			mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content("{}"))
+					.andExpect(status().isUnauthorized());
+		}
 	}
 
 	private ResultActions propose(User sender, User to, long matchId, String message) throws Exception {
@@ -490,6 +574,27 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 		return mvc.perform(post("/api/v1/matches").header("Authorization", bearer(opener))
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(json.writeValueAsString(Map.of("reservation", reservation(), "recruitment", recruitment))));
+	}
+
+	private ResultActions reject(User user, long proposalId) throws Exception {
+		return mvc.perform(post("/api/v1/proposals/{proposalId}/reject", proposalId).header("Authorization", bearer(user)));
+	}
+
+	private ResultActions cancelRejection(User user, long proposalId) throws Exception {
+		return mvc.perform(post("/api/v1/proposals/{proposalId}/cancel-rejection", proposalId)
+				.header("Authorization", bearer(user)));
+	}
+
+	private Instant respondedAt(long proposalId) {
+		entityManager.flush();
+		var respondedAt = jdbc.queryForObject("select responded_at from match_proposal where id = ?", Timestamp.class,
+				proposalId);
+		return respondedAt == null ? null : respondedAt.toInstant();
+	}
+
+	private static long proposalId(ResultActions proposed) throws Exception {
+		String body = proposed.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+		return ((Number) JsonPath.read(body, "$.result.proposalId")).longValue();
 	}
 
 	private static long newMatchId(ResultActions proposed) throws Exception {
