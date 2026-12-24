@@ -141,6 +141,8 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 		var stranger = member(Gender.FEMALE);
 		homeMatches(stranger)
 				.andExpect(jsonPath("$.result.items[?(@.matchId == " + matchId + ")].ranked").value(true));
+		homeMatches(stranger, "rankedOnly", "true")
+				.andExpect(jsonPath("$.result.items[*].matchId", hasItem((int) matchId)));
 		for (User viewer : List.of(recipient, stranger)) {
 			mvc.perform(get("/api/v1/matches/{matchId}", matchId).header("Authorization", bearer(viewer)))
 					.andExpect(status().isOk())
@@ -559,9 +561,12 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 				.content(json.writeValueAsString(Map.of("reservation", reservation(), "recruitment", recruitment))));
 	}
 
-	private ResultActions homeMatches(User viewer) throws Exception {
-		return mvc.perform(get("/api/v1/matches").header("Authorization", bearer(viewer)))
-				.andExpect(status().isOk());
+	private ResultActions homeMatches(User viewer, String... filter) throws Exception {
+		var request = get("/api/v1/matches").header("Authorization", bearer(viewer));
+		for (int i = 0; i < filter.length; i += 2) {
+			request.param(filter[i], filter[i + 1]);
+		}
+		return mvc.perform(request).andExpect(status().isOk());
 	}
 
 	private ResultActions apply(User applicant, long matchId) throws Exception {
