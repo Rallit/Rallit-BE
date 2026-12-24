@@ -113,6 +113,8 @@ public interface MatchDiscoverySwagger {
 					+ "내가 신청할 수 있는 매치만 목록과 전체 건수에 포함합니다. "
 					+ "결제 대기 중인 참가자도 자리를 차지한 것으로 셉니다.")
 			boolean applicableOnly,
+			@Parameter(description = "true이면 랭킹 매치만 조회합니다.")
+			boolean rankedOnly,
 			@Parameter(description = "0부터 시작하는 페이지. 첫 페이지 이후 결과 범위를 벗어나면 400입니다.")
 			@Min(0) @Max(10000) int page,
 			@Parameter(description = "페이지당 요청할 최대 항목 수")

@@ -261,8 +261,8 @@ class MatchRepositoryTest extends IntegrationTestSupport {
 
 	private List<Long> recruitingMatchIds(Instant now) {
 		return matchRepository.findRecruitingMatches(MatchStatus.RECRUITING, now, true, Set.of(), true, now, now,
-				Set.of(), LocalTime.MIDNIGHT, true, 0, true, Set.of(), Ntrp.LOWEST, Ntrp.HIGHEST, false, false, host.getId(),
-				host.getGender(), Set.of(), false, Set.of(), host.getNtrp(), PageRequest.of(0, 100))
+				Set.of(), LocalTime.MIDNIGHT, true, 0, true, Set.of(), Ntrp.LOWEST, Ntrp.HIGHEST, false, false, false,
+				host.getId(), host.getGender(), Set.of(), false, Set.of(), host.getNtrp(), PageRequest.of(0, 100))
 				.map(Match::getId).getContent();
 	}
 }

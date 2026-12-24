@@ -101,7 +101,8 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			+ "and cast(" + LOCAL_STARTS_AT + " as LocalTime) >= :startTime "
 			+ "and (:anyEndTime = true or " + LOCAL_ENDS_AT
 			+ " <= timestampadd(minute, :endMinute, cast(" + LOCAL_START_DATE + " as LocalDateTime))) "
-			+ "and (:applicableOnly = false or (" + APPLICABLE_CONDITION + ")) ";
+			+ "and (:applicableOnly = false or (" + APPLICABLE_CONDITION + ")) "
+			+ "and (:rankedOnly = false or m.ranked = true) ";
 
 	String HOME_RECOMMENDATION_FILTER = RECRUITING_FILTER + MATCH_TYPE_FILTER + APPLICANT_FILTER
 			+ SAME_GENDER_PREFERENCE_FILTER + """
@@ -130,7 +131,7 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			boolean allTypes, Collection<MatchType> types, boolean allDates, Instant from, Instant before,
 			Collection<LocalDate> dates, LocalTime startTime, boolean anyEndTime, long endMinute,
 			boolean allAreas, Collection<String> areaCodes, BigDecimal minimumNtrp, BigDecimal maximumNtrp,
-			boolean sameGenderOnly, boolean applicableOnly, Long applicantId, Gender gender,
+			boolean sameGenderOnly, boolean applicableOnly, boolean rankedOnly, Long applicantId, Gender gender,
 			Collection<MatchApplicationStatus> blockingStatuses, boolean recommended,
 			Collection<String> activityAreaCodes, BigDecimal ntrp, Pageable pageable);
 
