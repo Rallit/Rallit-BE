@@ -1,0 +1,368 @@
+package com.rallit.domain.user.controller;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.contains;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.jayway.jsonpath.JsonPath;
+import com.rallit.domain.auth.dto.internal.SocialIdentity;
+import com.rallit.domain.auth.model.LoginTarget;
+import com.rallit.domain.auth.model.OAuthProvider;
+import com.rallit.domain.auth.service.TokenSessionService;
+import com.rallit.domain.user.service.UserRegistrationService;
+import com.rallit.support.IntegrationTestSupport;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+@SpringBootTest(properties = "RALLIT_ENV_FILE=.env.test-disabled")
+@AutoConfigureMockMvc
+class HomeFilterIntegrationTest extends IntegrationTestSupport {
+  private static final String ME = "/api/v1/users/me";
+  private static final String FAVORITES = ME + "/favorite-areas";
+  private static final String FAVORITE = FAVORITES + "/{areaCode}";
+  private static final String TIMES = ME + "/saved-times";
+  private static final String TIME = TIMES + "/{savedTimeId}";
+
+  @Autowired MockMvc mvc;
+  @Autowired UserRegistrationService users;
+  @Autowired TokenSessionService sessions;
+  @Autowired JdbcTemplate jdbc;
+
+  @Test
+  void addsFavoriteAreasAndListsThemInCodeOrder() throws Exception {
+    var member = onboardedMember();
+    send(member, get(FAVORITES))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").value("COMMON200"))
+        .andExpect(jsonPath("$.result").isEmpty());
+
+    send(member, put(FAVORITE, "11680"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").value("COMMON200"))
+        .andExpect(jsonPath("$.result.code").value("11680"))
+        .andExpect(jsonPath("$.result.name").value("강남구"));
+    send(member, put(FAVORITE, "11440")).andExpect(status().isOk());
+    send(member, put(FAVORITE, "11410")).andExpect(status().isOk());
+    send(member, put(FAVORITE, "11110")).andExpect(status().isOk());
+
+    send(member, get(FAVORITES))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result[*].code", contains("11110", "11410", "11440", "11680")))
+        .andExpect(jsonPath("$.result[*].name", contains("종로구", "서대문구", "마포구", "강남구")));
+  }
+
+  @Test
+  void keepsOneFavoriteWhenTheSameAreaIsAddedAgain() throws Exception {
+    var member = onboardedMember();
+    send(member, put(FAVORITE, "11440")).andExpect(status().isOk());
+
+    send(member, put(FAVORITE, "11440"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result.code").value("11440"));
+
+    send(member, get(FAVORITES)).andExpect(jsonPath("$.result[*].code", contains("11440")));
+  }
+
+  @Test
+  void removesOnlyTheRequestedFavoriteAndAcceptsMissingOnes() throws Exception {
+    var member = onboardedMember();
+    var other = onboardedMember();
+    send(member, put(FAVORITE, "11440")).andExpect(status().isOk());
+    send(member, put(FAVORITE, "11680")).andExpect(status().isOk());
+    send(other, put(FAVORITE, "11440")).andExpect(status().isOk());
+
+    send(member, delete(FAVORITE, "11440"))
+        .andExpect(status().isNoContent())
+        .andExpect(content().string(""));
+    send(member, delete(FAVORITE, "11440")).andExpect(status().isNoContent());
+    send(member, delete(FAVORITE, "99999")).andExpect(status().isNoContent());
+
+    send(member, get(FAVORITES)).andExpect(jsonPath("$.result[*].code", contains("11680")));
+    send(other, get(FAVORITES)).andExpect(jsonPath("$.result[*].code", contains("11440")));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"99999", "1144", "mapo"})
+  void rejectsUnknownFavoriteAreas(String areaCode) throws Exception {
+    var member = onboardedMember();
+
+    send(member, put(FAVORITE, areaCode))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON400"))
+        .andExpect(jsonPath("$.message").value("즐겨찾기할 지역을 확인해 주세요."));
+
+    send(member, get(FAVORITES)).andExpect(jsonPath("$.result").isEmpty());
+  }
+
+  @Test
+  void keepsFavoritesAndActivityAreasSeparate() throws Exception {
+    var member = onboardedMember();
+    send(member, put(ME + "/preferences").contentType("application/json")
+        .content("{\"activityAreaCodes\": [\"11410\"]}")).andExpect(status().isOk());
+
+    send(member, get(FAVORITES)).andExpect(jsonPath("$.result").isEmpty());
+    send(member, put(FAVORITE, "11440")).andExpect(status().isOk());
+    send(member, get(ME))
+        .andExpect(jsonPath("$.result.profile.activityAreaCodes", contains("11410")));
+
+    send(member, put(ME + "/preferences").contentType("application/json").content("{}"))
+        .andExpect(status().isOk());
+    send(member, get(FAVORITES)).andExpect(jsonPath("$.result[*].code", contains("11440")));
+  }
+
+  @Test
+  void savesTimesAndListsThemInSavedOrder() throws Exception {
+    var member = onboardedMember();
+    send(member, get(TIMES))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.code").value("COMMON200"))
+        .andExpect(jsonPath("$.result").isEmpty());
+
+    save(member, "21:00", "24:00")
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.code").value("COMMON201"))
+        .andExpect(jsonPath("$.result.id").isNumber())
+        .andExpect(jsonPath("$.result.startTime").value("21:00"))
+        .andExpect(jsonPath("$.result.endTime").value("24:00"));
+    save(member, "00:00", "01:00").andExpect(status().isCreated());
+    save(member, "16:00", "19:00").andExpect(status().isCreated());
+
+    send(member, get(TIMES))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result[*].startTime", contains("21:00", "00:00", "16:00")))
+        .andExpect(jsonPath("$.result[*].endTime", contains("24:00", "01:00", "19:00")));
+  }
+
+  @Test
+  void savesUpToFourTimesAndReportsDuplicatesBeforeTheLimit() throws Exception {
+    var member = onboardedMember();
+    save(member, "06:00", "08:00").andExpect(status().isCreated());
+    save(member, "06:00", "08:00")
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("SAVED_TIME_DUPLICATED"));
+    save(member, "06:00", "09:00").andExpect(status().isCreated());
+    save(member, "07:00", "08:00").andExpect(status().isCreated());
+    save(member, "19:00", "22:00").andExpect(status().isCreated());
+
+    save(member, "20:00", "22:00")
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("SAVED_TIME_LIMIT_REACHED"))
+        .andExpect(jsonPath("$.message").value("자주 쓰는 시간은 최대 4개까지 저장할 수 있습니다."));
+    save(member, "19:00", "22:00")
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("SAVED_TIME_DUPLICATED"));
+    send(member, get(TIMES)).andExpect(jsonPath("$.result.length()").value(4));
+
+    save(onboardedMember(), "06:00", "08:00").andExpect(status().isCreated());
+  }
+
+  @Test
+  void savesAnotherTimeAfterDeletingOne() throws Exception {
+    var member = onboardedMember();
+    long first = savedId(member, "06:00", "08:00");
+    save(member, "09:00", "10:00").andExpect(status().isCreated());
+    save(member, "11:00", "12:00").andExpect(status().isCreated());
+    save(member, "13:00", "14:00").andExpect(status().isCreated());
+
+    send(member, delete(TIME, first))
+        .andExpect(status().isNoContent())
+        .andExpect(content().string(""));
+    send(member, get(TIMES))
+        .andExpect(jsonPath("$.result[*].startTime", contains("09:00", "11:00", "13:00")));
+
+    save(member, "06:00", "08:00").andExpect(status().isCreated());
+    send(member, get(TIMES))
+        .andExpect(jsonPath("$.result[*].startTime", contains("09:00", "11:00", "13:00", "06:00")));
+  }
+
+  @Test
+  void deletesOnlyMyOwnSavedTime() throws Exception {
+    var member = onboardedMember();
+    var other = onboardedMember();
+    long mine = savedId(member, "06:00", "08:00");
+
+    send(other, get(TIMES)).andExpect(jsonPath("$.result").isEmpty());
+    send(other, delete(TIME, mine))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("SAVED_TIME_NOT_FOUND"));
+    send(member, get(TIMES)).andExpect(jsonPath("$.result.length()").value(1));
+
+    send(member, delete(TIME, mine)).andExpect(status().isNoContent());
+    send(member, delete(TIME, mine))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("SAVED_TIME_NOT_FOUND"));
+    send(member, delete(TIME, "abc")).andExpect(status().isBadRequest());
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+      "16:30, 19:00", "16:00, 19:30", "16:00:00, 19:00", "9:00, 11:00", "24:00, 24:00",
+      "16:00, 25:00", "16:00, 24:30", "16:00, 16:00", "19:00, 16:00", "'', 19:00", "16:00, ''"})
+  void rejectsInvalidTimes(String startTime, String endTime) throws Exception {
+    var member = onboardedMember();
+
+    save(member, startTime, endTime)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON400"));
+
+    send(member, get(TIMES)).andExpect(jsonPath("$.result").isEmpty());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+      "{}", "{\"startTime\": \"16:00\"}", "{\"endTime\": \"19:00\"}",
+      "{\"startTime\": null, \"endTime\": \"19:00\"}", "{\"startTime\": 16, \"endTime\": 19}", ""})
+  void rejectsIncompleteTimeRequests(String body) throws Exception {
+    send(onboardedMember(), post(TIMES).contentType("application/json").content(body))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON400"));
+  }
+
+  @Test
+  void keepsTheLimitWhenTheLastSlotIsSavedTwiceAtOnce() throws Exception {
+    var member = onboardedMember();
+    save(member, "06:00", "08:00").andExpect(status().isCreated());
+    save(member, "09:00", "10:00").andExpect(status().isCreated());
+    save(member, "11:00", "12:00").andExpect(status().isCreated());
+
+    assertThat(atOnce(
+        () -> save(member, "13:00", "14:00").andReturn().getResponse().getStatus(),
+        () -> save(member, "15:00", "16:00").andReturn().getResponse().getStatus()))
+        .containsExactlyInAnyOrder(201, 409);
+
+    send(member, get(TIMES)).andExpect(jsonPath("$.result.length()").value(4));
+  }
+
+  @Test
+  void acceptsTheSameFavoriteAddedTwiceAtOnce() throws Exception {
+    var member = onboardedMember();
+    Callable<Integer> add =
+        () -> send(member, put(FAVORITE, "11440")).andReturn().getResponse().getStatus();
+
+    assertThat(atOnce(add, add)).containsExactly(200, 200);
+
+    send(member, get(FAVORITES)).andExpect(jsonPath("$.result[*].code", contains("11440")));
+  }
+
+  @Test
+  void databaseRejectsDuplicateAndInvalidTimes() throws Exception {
+    var member = onboardedMember();
+    save(member, "16:00", "19:00").andExpect(status().isCreated());
+
+    assertThatThrownBy(() -> insertTime(member, 960, 1140))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("uk_user_saved_time_range");
+    for (var range : List.of(List.of(-60, 60), List.of(600, 600), List.of(1380, 1500))) {
+      assertThatThrownBy(() -> insertTime(member, range.get(0), range.get(1)))
+          .isInstanceOf(DataIntegrityViolationException.class)
+          .hasMessageContaining("ck_user_saved_time_range");
+    }
+  }
+
+  @Test
+  void allowsOnlyOnboardedMembers() throws Exception {
+    var pending = login();
+    List<MockHttpServletRequestBuilder> forbidden = requests();
+    for (var request : forbidden) {
+      send(pending, request)
+          .andExpect(status().isForbidden())
+          .andExpect(jsonPath("$.code").value("COMMON403"))
+          .andExpect(jsonPath("$.message").value("온보딩을 완료한 회원만 이용할 수 있습니다."));
+    }
+    for (var request : requests()) {
+      mvc.perform(request).andExpect(status().isUnauthorized());
+    }
+  }
+
+  private List<MockHttpServletRequestBuilder> requests() {
+    return List.of(
+        get(FAVORITES), put(FAVORITE, "11440"), delete(FAVORITE, "11440"),
+        get(TIMES), post(TIMES).contentType("application/json").content(body("16:00", "19:00")),
+        delete(TIME, 1));
+  }
+
+  private List<Integer> atOnce(Callable<Integer> first, Callable<Integer> second) throws Exception {
+    var start = new CyclicBarrier(2);
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      var results = List.of(first, second).stream()
+          .map(request -> pool.submit(() -> {
+            start.await(5, TimeUnit.SECONDS);
+            return request.call();
+          })).toList();
+      return List.of(results.get(0).get(15, TimeUnit.SECONDS), results.get(1).get(15, TimeUnit.SECONDS));
+    }
+  }
+
+  private void insertTime(Member member, int startMinute, int endMinute) {
+    jdbc.update("""
+        insert into user_saved_time (user_id, start_minute, end_minute, created_at, updated_at)
+        values (?, ?, ?, now(), now())
+        """, member.id(), startMinute, endMinute);
+  }
+
+  private long savedId(Member member, String startTime, String endTime) throws Exception {
+    String body = save(member, startTime, endTime).andExpect(status().isCreated())
+        .andReturn().getResponse().getContentAsString();
+    return JsonPath.<Number>read(body, "$.result.id").longValue();
+  }
+
+  private ResultActions save(Member member, String startTime, String endTime) throws Exception {
+    return send(member, post(TIMES).contentType("application/json").content(body(startTime, endTime)));
+  }
+
+  private String body(String startTime, String endTime) {
+    return "{\"startTime\": \"%s\", \"endTime\": \"%s\"}".formatted(startTime, endTime);
+  }
+
+  private ResultActions send(Member member, MockHttpServletRequestBuilder request) throws Exception {
+    return mvc.perform(request.header("Authorization", member.bearer()));
+  }
+
+  private Member onboardedMember() throws Exception {
+    var member = login();
+    send(member, post(ME + "/onboarding").contentType("application/json").content("""
+        {
+          "nickname": "%s",
+          "gender": "FEMALE",
+          "ageGroup": "TWENTIES",
+          "tennisStartedOn": "2024-11",
+          "ntrp": "4.0+"
+        }
+        """.formatted(member.nickname())))
+        .andExpect(status().isOk());
+    return member;
+  }
+
+  private Member login() {
+    String subject = UUID.randomUUID().toString();
+    var user = users.getOrCreateUser(
+        new SocialIdentity(OAuthProvider.KAKAO, subject, subject + "@example.test", true, null));
+    return new Member(user.getId(), user.getNickname(),
+        "Bearer " + sessions.login(user.getId(), LoginTarget.SERVICE).accessToken());
+  }
+
+  private record Member(long id, String nickname, String bearer) {}
+}
