@@ -1,5 +1,7 @@
 package com.rallit.domain.user.service;
 
+import com.rallit.domain.match.dto.response.MatchListItemResponse;
+import com.rallit.domain.match.service.MatchDiscoveryService;
 import com.rallit.domain.match.service.PlayedMatchService;
 import com.rallit.domain.region.repository.AreaRepository;
 import com.rallit.domain.user.dto.PlayerResponse;
@@ -36,6 +38,7 @@ public class PlayerService {
   private final UserRepository users;
   private final AreaRepository areas;
   private final PlayedMatchService playedMatches;
+  private final MatchDiscoveryService matches;
   private final Clock clock;
 
   public PageResponse<PlayerResponse> list(
@@ -73,10 +76,17 @@ public class PlayerService {
   }
 
   public PublicProfileResponse profile(Long userId) {
-    User user = users.findById(userId).filter(User::isOnboardingCompleted)
-        .orElseThrow(() -> new GeneralException(UserErrorStatus.USER_NOT_FOUND));
     return PublicProfileResponse.from(
-        user, currentMonth(), playedMatches.latestMatchDate(userId).orElse(null));
+        findPlayer(userId), currentMonth(), playedMatches.latestMatchDate(userId).orElse(null));
+  }
+
+  public PageResponse<MatchListItemResponse> hostedMatches(Long userId, int page, int size) {
+    return matches.publicRecruitingMatchesOf(findPlayer(userId).getId(), page, size);
+  }
+
+  private User findPlayer(Long userId) {
+    return users.findById(userId).filter(User::isOnboardingCompleted)
+        .orElseThrow(() -> new GeneralException(UserErrorStatus.USER_NOT_FOUND));
   }
 
   private Map<Long, User> findWithPreferences(List<Long> ids) {

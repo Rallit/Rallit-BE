@@ -1,5 +1,6 @@
 package com.rallit.domain.user.controller;
 
+import com.rallit.domain.match.dto.response.MatchListItemResponse;
 import com.rallit.domain.user.controller.swagger.PlayerSwagger;
 import com.rallit.domain.user.dto.PlayerResponse;
 import com.rallit.domain.user.dto.PublicProfileResponse;
@@ -58,6 +59,17 @@ public class PlayerController implements PlayerSwagger {
       @AuthenticationPrincipal UserDetails principal, @PathVariable Long userId) {
     requireOnboarding(principal);
     return ResponseEntity.ok(ApiResponse.onSuccess(players.profile(userId)));
+  }
+
+  @Override
+  @GetMapping(value = "/{userId}/hosted-matches", produces = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<ApiResponse<PageResponse<MatchListItemResponse>>> hostedMatches(
+      @AuthenticationPrincipal UserDetails principal,
+      @PathVariable Long userId,
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "20") int size) {
+    requireOnboarding(principal);
+    return ResponseEntity.ok(ApiResponse.onSuccess(players.hostedMatches(userId, page, size)));
   }
 
   private void requireOnboarding(UserDetails principal) {

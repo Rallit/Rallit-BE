@@ -11,9 +11,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 
 import com.rallit.domain.match.dto.request.MatchListFilter;
+import com.rallit.domain.match.dto.response.HostMatchListItemResponse;
 import com.rallit.domain.match.dto.response.MatchDetailResponse;
 import com.rallit.domain.match.dto.response.MatchListItemResponse;
 import com.rallit.domain.match.entity.Match;
@@ -33,6 +35,7 @@ import com.rallit.global.apiPayload.code.status.ErrorStatus;
 import com.rallit.global.apiPayload.exception.GeneralException;
 import com.rallit.global.config.TimeConfig;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -72,10 +75,17 @@ public class MatchDiscoveryService {
 				filter.sameGenderOnly(), filter.applicableOnly(), userId, viewer.getGender(),
 				MatchApplicationStatus.REAPPLY_BLOCKING, recommended, activityAreaCodes, viewer.getNtrp(),
 				PageRequest.of(page, size));
-		MatchPageRange.requireInRange(result);
-		var counts = occupiedSeats(result.stream().map(Match::getId).toList());
-		return PageResponse.from(result.map(match -> MatchListItemResponse.from(match,
-				counts.getOrDefault(match.getId(), 0L))));
+		return respond(result, MatchListItemResponse::from);
+	}
+
+	public PageResponse<HostMatchListItemResponse> myRecruitingMatches(Long hostId, int page, int size) {
+		return respond(matches.findRecruitingMatchesByHostId(hostId, true, MatchStatus.RECRUITING, now(),
+				PageRequest.of(page, size)), HostMatchListItemResponse::from);
+	}
+
+	public PageResponse<MatchListItemResponse> publicRecruitingMatchesOf(Long hostId, int page, int size) {
+		return respond(matches.findRecruitingMatchesByHostId(hostId, false, MatchStatus.RECRUITING, now(),
+				PageRequest.of(page, size)), MatchListItemResponse::from);
 	}
 
 	public MatchDetailResponse detail(Long matchId, Long userId) {
@@ -110,6 +120,12 @@ public class MatchDiscoveryService {
 		if (!areaCodes.isEmpty() && areas.findAllByCodeIn(areaCodes).size() != areaCodes.size()) {
 			throw new GeneralException(MatchErrorStatus.MATCH_INVALID_SEARCH_AREA);
 		}
+	}
+
+	private <T> PageResponse<T> respond(Page<Match> page, BiFunction<Match, Long, T> view) {
+		MatchPageRange.requireInRange(page);
+		var counts = occupiedSeats(page.stream().map(Match::getId).toList());
+		return PageResponse.from(page.map(match -> view.apply(match, counts.getOrDefault(match.getId(), 0L))));
 	}
 
 	private Map<Long, Long> occupiedSeats(List<Long> ids) {

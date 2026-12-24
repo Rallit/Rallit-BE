@@ -111,6 +111,40 @@ final class HostMatchApplicationExamples {
 			"{\"isSuccess\":false,\"code\":\"SEAT_UNAVAILABLE\",\"message\":\"해당 성별의 잔여석이 없습니다.\"}";
 	static final String MATCH_NOT_RECRUITING =
 			"{\"isSuccess\":false,\"code\":\"MATCH_NOT_RECRUITING\",\"message\":\"모집 중인 매치가 아닙니다.\"}";
+	static final String HOST_MATCHES = """
+			{
+			  "isSuccess": true,
+			  "code": "COMMON200",
+			  "message": "성공입니다.",
+			  "result": {
+			    "items": [{
+			      "match": {
+			        "matchId": 42,
+			        "matchStatus": "RECRUITING",
+			        "matchTypes": ["MIXED_DOUBLES"],
+			        "startsAt": "2026-11-14T05:00:00Z",
+			        "endsAt": "2026-11-14T07:00:00Z",
+			        "courtName": "장충테니스장",
+			        "areaCode": "11140",
+			        "areaName": "중구",
+			        "courtThumbnailUrl": "/api/v1/courts/1/thumbnail",
+			        "participationFee": 3500,
+			        "minNtrp": 2.5,
+			        "maxNtrp": 3.5,
+			        "currentParticipantCount": 2,
+			        "capacity": 4,
+			        "sameGenderOnly": false,
+			        "hostGender": null
+			      },
+			      "hidden": false
+			    }],
+			    "page": 0,
+			    "size": 20,
+			    "hasNext": false,
+			    "totalElements": 1
+			  }
+			}
+			""";
 	static final String CANCEL = """
 			{
 			  "isSuccess": true,
