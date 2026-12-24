@@ -184,4 +184,41 @@ class FlywayMigrationTest extends IntegrationTestSupport {
 							"NewMember:true");
 		}
 	}
+
+	@Test
+	void keepsExistingMatchesPublicAndUnranked() {
+		try (var postgres = new PostgreSQLContainer(PG.getDockerImageName())) {
+			postgres.start();
+			var dataSource = new DriverManagerDataSource(
+					postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+			Flyway.configure().dataSource(dataSource).target("32").load().migrate();
+			var jdbc = new JdbcTemplate(dataSource);
+			jdbc.update("""
+					WITH host AS (
+						INSERT INTO users (role, status, nickname, gender, same_gender_only, created_at, updated_at)
+						VALUES ('USER', 'ACTIVE', 'ExistingHost', 'MALE', false, now(), now())
+						RETURNING id
+					), venue AS (
+						INSERT INTO court (name, address, latitude, longitude, created_at, updated_at)
+						VALUES ('기존 코트', '서울 마포구', 37.56, 126.90, now(), now())
+						RETURNING id
+					), slot AS (
+						INSERT INTO court_slot (court_id, registrant_user_id, court_number, starts_at, ends_at,
+							created_at, updated_at)
+						SELECT venue.id, host.id, '1', now() + interval '1 day', now() + interval '26 hours', now(), now()
+						FROM venue CROSS JOIN host
+						RETURNING id, registrant_user_id
+					)
+					INSERT INTO match (court_slot_id, host_user_id, status, male_recruit_count, female_recruit_count,
+						participation_fee, recruitment_deadline, same_gender_only, created_at, updated_at)
+					SELECT id, registrant_user_id, 'RECRUITING', 1, 0, 0, now() + interval '23 hours', false, now(), now()
+					FROM slot
+					""");
+
+			Flyway.configure().dataSource(dataSource).load().migrate();
+
+			assertThat(jdbc.queryForList("SELECT hidden || ':' || ranked FROM match", String.class))
+					.containsExactly("false:false");
+		}
+	}
 }
