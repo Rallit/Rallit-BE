@@ -17,19 +17,19 @@ CREATE TABLE user_saved_time (
     CONSTRAINT ck_user_saved_time_range CHECK (start_minute >= 0 AND start_minute < end_minute AND end_minute <= 1440)
 );
 
-CREATE TABLE user_default_conditions (
+CREATE TABLE user_recent_conditions (
     user_id          BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     same_gender_only BOOLEAN NOT NULL,
     min_ntrp         NUMERIC(2, 1),
     max_ntrp         NUMERIC(2, 1),
     created_at       TIMESTAMP(6) WITH TIME ZONE NOT NULL,
     updated_at       TIMESTAMP(6) WITH TIME ZONE NOT NULL,
-    CONSTRAINT ck_user_default_conditions_ntrp CHECK (
+    CONSTRAINT ck_user_recent_conditions_ntrp CHECK (
         min_ntrp BETWEEN 1.0 AND 4.0 AND max_ntrp BETWEEN 1.0 AND 4.0 AND min_ntrp <= max_ntrp)
 );
 
-CREATE TABLE user_default_match_type (
-    user_id    BIGINT NOT NULL REFERENCES user_default_conditions(user_id) ON DELETE CASCADE,
+CREATE TABLE user_recent_match_type (
+    user_id    BIGINT NOT NULL REFERENCES user_recent_conditions(user_id) ON DELETE CASCADE,
     match_type VARCHAR(30) NOT NULL,
     PRIMARY KEY (user_id, match_type)
 );

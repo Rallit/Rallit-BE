@@ -1,8 +1,8 @@
 package com.rallit.domain.user.controller.swagger;
 
 import com.rallit.domain.region.dto.RegionResponse;
-import com.rallit.domain.user.dto.DefaultConditionsRequest;
-import com.rallit.domain.user.dto.DefaultConditionsResponse;
+import com.rallit.domain.user.dto.RecentConditionsRequest;
+import com.rallit.domain.user.dto.RecentConditionsResponse;
 import com.rallit.domain.user.dto.SavedTimeRequest;
 import com.rallit.domain.user.dto.SavedTimeResponse;
 import com.rallit.global.apiPayload.ApiResponse;
@@ -190,9 +190,9 @@ public interface HomeFilterSwagger {
       @Parameter(description = "저장한 시간의 ID", example = "7") Long savedTimeId);
 
   @Operation(
-      summary = "조건 기본값 조회",
+      summary = "이전 조건 조회",
       description = """
-          - 조건 시트의 [기본값 설정]으로 저장한 조건을 반환합니다. 저장한 적이 없으면 `matchTypes`는 빈 목록, `sameGenderOnly`는 `false`, `minNtrp`와 `maxNtrp`는 null입니다.
+          - 조건 시트의 [이전 설정 불러오기]에 쓰는, 마지막으로 적용한 조건을 반환합니다. 저장한 적이 없으면 `matchTypes`는 빈 목록, `sameGenderOnly`는 `false`, `minNtrp`와 `maxNtrp`는 null입니다.
           - 필드 이름과 값이 매치 목록 필터와 같습니다. null인 값은 빼고 그대로 보낼 수 있습니다. 매치 목록에 자동으로 적용하지는 않습니다.
           """)
   @io.swagger.v3.oas.annotations.responses.ApiResponse(
@@ -225,13 +225,14 @@ public interface HomeFilterSwagger {
               }
               """)
       }))
-  ResponseEntity<ApiResponse<DefaultConditionsResponse>> getDefaultConditions(
+  ResponseEntity<ApiResponse<RecentConditionsResponse>> getRecentConditions(
       @Parameter(hidden = true) UserDetails principal);
 
   @Operation(
-      summary = "조건 기본값 저장",
+      summary = "이전 조건 저장",
       description = """
-          - 회원당 한 벌을 저장하고 저장한 값을 반환합니다. 보낸 값으로 전체를 교체합니다.
+          - 조건 시트에서 [적용]을 누를 때 적용한 조건을 보냅니다. 매치 목록 조회만으로는 저장하지 않습니다.
+          - 회원당 마지막 한 벌만 저장하고 저장한 값을 반환합니다. 보낸 값으로 전체를 교체합니다.
           - 모두 선택값입니다. 생략하거나 null이면 빈 목록, `false`, null로 저장하므로, 유지할 값도 함께 보내야 합니다. 모두 비우면 저장한 적이 없는 상태와 같습니다.
           - `sameGenderOnly`가 `true`이면 `MIXED_DOUBLES`를 함께 선택할 수 없습니다.
           - `minNtrp`, `maxNtrp`는 1.0~4.0을 0.5 단위로 보내며 하나만 보낼 수 있습니다. `4.0+`는 숫자 4.0으로 보냅니다.
@@ -259,7 +260,7 @@ public interface HomeFilterSwagger {
                   }
                   """)
           }))
-  ResponseEntity<ApiResponse<DefaultConditionsResponse>> saveDefaultConditions(
+  ResponseEntity<ApiResponse<RecentConditionsResponse>> saveRecentConditions(
       @Parameter(hidden = true) UserDetails principal,
-      @Valid DefaultConditionsRequest request);
+      @Valid RecentConditionsRequest request);
 }

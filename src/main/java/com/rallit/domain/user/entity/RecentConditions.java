@@ -20,14 +20,14 @@ import lombok.NoArgsConstructor;
 
 @Getter
 @Entity
-@Table(name = "user_default_conditions")
+@Table(name = "user_recent_conditions")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class DefaultConditions extends BaseEntity {
+public class RecentConditions extends BaseEntity {
   @Id
   private Long userId;
 
   @ElementCollection
-  @CollectionTable(name = "user_default_match_type", joinColumns = @JoinColumn(name = "user_id"))
+  @CollectionTable(name = "user_recent_match_type", joinColumns = @JoinColumn(name = "user_id"))
   @Enumerated(EnumType.STRING)
   @Column(name = "match_type", nullable = false, length = 30)
   private Set<MatchType> matchTypes = new HashSet<>();
@@ -41,7 +41,7 @@ public class DefaultConditions extends BaseEntity {
   @Column(precision = 2, scale = 1)
   private BigDecimal maxNtrp;
 
-  public DefaultConditions(Long userId) {
+  public RecentConditions(Long userId) {
     this.userId = userId;
   }
 

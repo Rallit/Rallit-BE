@@ -6,7 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.util.Set;
 
-public record DefaultConditionsRequest(
+public record RecentConditionsRequest(
     Set<@NotNull MatchType> matchTypes,
     @Schema(description = "동성만 여부. 생략하거나 null이면 false로 저장합니다.",
         types = {"boolean", "null"}, example = "false")
@@ -18,7 +18,7 @@ public record DefaultConditionsRequest(
         types = {"number", "null"}, example = "3.5")
         BigDecimal maxNtrp) {
 
-  public DefaultConditionsRequest {
+  public RecentConditionsRequest {
     matchTypes = matchTypes == null ? Set.of() : matchTypes;
     sameGenderOnly = sameGenderOnly != null && sameGenderOnly;
   }

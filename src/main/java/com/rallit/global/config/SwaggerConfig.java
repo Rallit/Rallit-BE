@@ -37,7 +37,7 @@ public class SwaggerConfig {
 						new Tag().name(AUTH_TAG).description("소셜 로그인, 토큰 재발급, 로그아웃"),
 						new Tag().name("회원").description("일반 서비스의 내 정보 조회"),
 						new Tag().name("플레이어").description("플레이어 찾기와 공개 프로필"),
-						new Tag().name("홈 필터").description("홈 필터의 즐겨찾기 지역, 자주 쓰는 시간, 조건 기본값"),
+						new Tag().name("홈 필터").description("홈 필터의 즐겨찾기 지역, 자주 쓰는 시간, 이전 조건"),
 						new Tag().name("매치 조회").description("모집 매치 목록과 상세 조회"),
 						new Tag().name("코트").description("코트 장소 검색·등록과 대표 사진 조회"),
 						new Tag().name("이미지 업로드").description("프로필과 코트 사진의 업로드 발급 및 완료"),

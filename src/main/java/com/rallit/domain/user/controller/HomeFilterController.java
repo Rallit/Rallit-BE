@@ -2,8 +2,8 @@ package com.rallit.domain.user.controller;
 
 import com.rallit.domain.region.dto.RegionResponse;
 import com.rallit.domain.user.controller.swagger.HomeFilterSwagger;
-import com.rallit.domain.user.dto.DefaultConditionsRequest;
-import com.rallit.domain.user.dto.DefaultConditionsResponse;
+import com.rallit.domain.user.dto.RecentConditionsRequest;
+import com.rallit.domain.user.dto.RecentConditionsResponse;
 import com.rallit.domain.user.dto.SavedTimeRequest;
 import com.rallit.domain.user.dto.SavedTimeResponse;
 import com.rallit.domain.user.service.HomeFilterService;
@@ -70,17 +70,17 @@ public class HomeFilterController implements HomeFilterSwagger {
   }
 
   @Override
-  @GetMapping("/default-conditions")
-  public ResponseEntity<ApiResponse<DefaultConditionsResponse>> getDefaultConditions(
+  @GetMapping("/recent-conditions")
+  public ResponseEntity<ApiResponse<RecentConditionsResponse>> getRecentConditions(
       @AuthenticationPrincipal UserDetails principal) {
-    return ResponseEntity.ok(ApiResponse.onSuccess(filters.getDefaultConditions(principal.userId())));
+    return ResponseEntity.ok(ApiResponse.onSuccess(filters.getRecentConditions(principal.userId())));
   }
 
   @Override
-  @PutMapping("/default-conditions")
-  public ResponseEntity<ApiResponse<DefaultConditionsResponse>> saveDefaultConditions(
-      @AuthenticationPrincipal UserDetails principal, @RequestBody DefaultConditionsRequest request) {
+  @PutMapping("/recent-conditions")
+  public ResponseEntity<ApiResponse<RecentConditionsResponse>> saveRecentConditions(
+      @AuthenticationPrincipal UserDetails principal, @RequestBody RecentConditionsRequest request) {
     return ResponseEntity.ok(
-        ApiResponse.onSuccess(filters.saveDefaultConditions(principal.userId(), request)));
+        ApiResponse.onSuccess(filters.saveRecentConditions(principal.userId(), request)));
   }
 }

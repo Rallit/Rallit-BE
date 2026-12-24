@@ -48,7 +48,7 @@ class HomeFilterIntegrationTest extends IntegrationTestSupport {
   private static final String FAVORITE = FAVORITES + "/{areaCode}";
   private static final String TIMES = ME + "/saved-times";
   private static final String TIME = TIMES + "/{savedTimeId}";
-  private static final String CONDITIONS = ME + "/default-conditions";
+  private static final String CONDITIONS = ME + "/recent-conditions";
   private static final String CONDITIONS_PAYLOAD = """
       {"matchTypes": ["DOUBLES", "SINGLES"], "sameGenderOnly": true, "minNtrp": 2.5, "maxNtrp": 3.5}
       """;
@@ -293,7 +293,7 @@ class HomeFilterIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
-  void savesDefaultConditionsAndReplacesAllOfThem() throws Exception {
+  void savesRecentConditionsAndReplacesAllOfThem() throws Exception {
     var member = onboardedMember();
     requireEmpty(send(member, get(CONDITIONS)));
 
@@ -326,7 +326,7 @@ class HomeFilterIntegrationTest extends IntegrationTestSupport {
       "{\"minNtrp\": 0.5}", "{\"maxNtrp\": 4.5}", "{\"minNtrp\": 2.3}", "{\"minNtrp\": 3.5, \"maxNtrp\": 3.0}",
       "{\"matchTypes\": [\"MENS_DOUBLES\"]}", "{\"matchTypes\": [null]}", "{\"sameGenderOnly\": 1}",
       "{\"maxNtrp\": \"4.0+\"}", ""})
-  void rejectsInvalidDefaultConditionsWithoutChangingSavedOnes(String body) throws Exception {
+  void rejectsInvalidRecentConditionsWithoutChangingSavedOnes(String body) throws Exception {
     var member = onboardedMember();
     putConditions(member, CONDITIONS_PAYLOAD).andExpect(status().isOk());
 
@@ -338,7 +338,7 @@ class HomeFilterIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
-  void keepsDefaultConditionsAndProfilePreferencesSeparate() throws Exception {
+  void keepsRecentConditionsAndProfilePreferencesSeparate() throws Exception {
     var member = onboardedMember();
     send(member, put(ME + "/preferences").contentType("application/json")
         .content("{\"preferredMatchTypes\": [\"RALLY\"]}")).andExpect(status().isOk());
@@ -379,12 +379,12 @@ class HomeFilterIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
-  void replacesDefaultConditionsSavedByAnEarlierRequestThatIsNotCommittedYet() throws Exception {
+  void replacesRecentConditionsSavedByAnEarlierRequestThatIsNotCommittedYet() throws Exception {
     var member = onboardedMember();
 
     assertThat(statusAfterEarlierRequest(member,
         () -> jdbc.update("""
-            insert into user_default_conditions (user_id, same_gender_only, created_at, updated_at)
+            insert into user_recent_conditions (user_id, same_gender_only, created_at, updated_at)
             values (?, false, now(), now())
             """, member.id()),
         () -> putConditions(member, CONDITIONS_PAYLOAD))).isEqualTo(200);

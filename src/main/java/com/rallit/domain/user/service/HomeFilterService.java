@@ -4,16 +4,16 @@ import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.region.dto.RegionResponse;
 import com.rallit.domain.region.entity.Area;
 import com.rallit.domain.region.repository.AreaRepository;
-import com.rallit.domain.user.dto.DefaultConditionsRequest;
-import com.rallit.domain.user.dto.DefaultConditionsResponse;
+import com.rallit.domain.user.dto.RecentConditionsRequest;
+import com.rallit.domain.user.dto.RecentConditionsResponse;
 import com.rallit.domain.user.dto.SavedTimeRequest;
 import com.rallit.domain.user.dto.SavedTimeResponse;
-import com.rallit.domain.user.entity.DefaultConditions;
+import com.rallit.domain.user.entity.RecentConditions;
 import com.rallit.domain.user.entity.Ntrp;
 import com.rallit.domain.user.entity.SavedTime;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.exception.UserErrorStatus;
-import com.rallit.domain.user.repository.DefaultConditionsRepository;
+import com.rallit.domain.user.repository.RecentConditionsRepository;
 import com.rallit.domain.user.repository.SavedTimeRepository;
 import com.rallit.domain.user.repository.UserRepository;
 import com.rallit.global.apiPayload.code.status.ErrorStatus;
@@ -32,7 +32,7 @@ public class HomeFilterService {
   private final UserRepository users;
   private final AreaRepository areas;
   private final SavedTimeRepository savedTimes;
-  private final DefaultConditionsRepository defaultConditions;
+  private final RecentConditionsRepository recentConditions;
 
   @Transactional(readOnly = true)
   public List<RegionResponse> getFavoriteAreas(Long userId) {
@@ -88,26 +88,26 @@ public class HomeFilterService {
   }
 
   @Transactional(readOnly = true)
-  public DefaultConditionsResponse getDefaultConditions(Long userId) {
+  public RecentConditionsResponse getRecentConditions(Long userId) {
     requireActive(users.findById(userId));
-    return DefaultConditionsResponse.from(findOrCreateDefaultConditions(userId));
+    return RecentConditionsResponse.from(findOrCreateRecentConditions(userId));
   }
 
   @Transactional
-  public DefaultConditionsResponse saveDefaultConditions(Long userId, DefaultConditionsRequest request) {
+  public RecentConditionsResponse saveRecentConditions(Long userId, RecentConditionsRequest request) {
     requireActive(users.findByIdForUpdate(userId));
     if (request.sameGenderOnly() && request.matchTypes().contains(MatchType.MIXED_DOUBLES)) {
       throw new GeneralException(UserErrorStatus.INVALID_MATCH_PREFERENCES);
     }
     requireNtrpRange(request.minNtrp(), request.maxNtrp());
-    DefaultConditions conditions = findOrCreateDefaultConditions(userId);
+    RecentConditions conditions = findOrCreateRecentConditions(userId);
     conditions.replace(
         request.matchTypes(), request.sameGenderOnly(), request.minNtrp(), request.maxNtrp());
-    return DefaultConditionsResponse.from(defaultConditions.save(conditions));
+    return RecentConditionsResponse.from(recentConditions.save(conditions));
   }
 
-  private DefaultConditions findOrCreateDefaultConditions(Long userId) {
-    return defaultConditions.findById(userId).orElseGet(() -> new DefaultConditions(userId));
+  private RecentConditions findOrCreateRecentConditions(Long userId) {
+    return recentConditions.findById(userId).orElseGet(() -> new RecentConditions(userId));
   }
 
   private void requireNtrpRange(BigDecimal minNtrp, BigDecimal maxNtrp) {
