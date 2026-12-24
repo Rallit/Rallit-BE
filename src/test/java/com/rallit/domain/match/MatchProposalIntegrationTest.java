@@ -278,11 +278,10 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void proposesOnlyMyOwnRecruitingMatches() throws Exception {
-		var other = member(Gender.MALE);
-		for (long notMine : new long[] {open(match(other)), Long.MAX_VALUE}) {
-			propose(host, recipient, notMine, null).andExpect(status().isNotFound())
-					.andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"));
-		}
+		propose(host, recipient, open(match(member(Gender.MALE))), null).andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.code").value("MATCH_NOT_HOST"));
+		propose(host, recipient, Long.MAX_VALUE, null).andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"));
 		long confirmed = open(match());
 		jdbc.update("update match set status = 'CONFIRMED' where id = ?", confirmed);
 		propose(host, recipient, confirmed, null).andExpect(status().isConflict())

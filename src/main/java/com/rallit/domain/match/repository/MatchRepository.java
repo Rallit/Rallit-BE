@@ -191,8 +191,6 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 	@Query("select m.host.id from Match m where m.id = :id")
 	Optional<Long> findHostIdById(@Param("id") Long id);
 
-	boolean existsByIdAndHostId(Long id, Long hostId);
-
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select m from Match m where m.id = :id")
 	Optional<Match> findByIdForUpdate(@Param("id") Long id);

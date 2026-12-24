@@ -25,6 +25,7 @@ public enum MatchErrorStatus implements BaseErrorCode {
 	MATCH_RECRUITMENT_CLOSED(HttpStatus.CONFLICT, "모집 기한이 지난 매치입니다."),
 	MATCH_NOT_HOST(HttpStatus.FORBIDDEN, "매치를 개설한 호스트만 매치를 취소할 수 있습니다."),
 	MATCH_FOLLOW_UP_NOT_HOST(MATCH_NOT_HOST, "매치를 개설한 호스트만 인원 미달 후속 조치를 선택할 수 있습니다."),
+	MATCH_PROPOSAL_NOT_HOST(MATCH_NOT_HOST, "내가 연 매치로만 경기를 제안할 수 있습니다."),
 	MATCH_NOT_CANCELABLE(HttpStatus.CONFLICT, "이미 취소됐거나 끝난 매치는 취소할 수 없습니다."),
 	MATCH_CANCEL_CLOSED(HttpStatus.CONFLICT, "경기가 시작된 뒤에는 매치를 취소할 수 없습니다."),
 	MATCH_NOT_UNDER_CAPACITY(HttpStatus.CONFLICT, "인원 미달 후속 조치를 선택할 수 있는 매치가 아닙니다."),

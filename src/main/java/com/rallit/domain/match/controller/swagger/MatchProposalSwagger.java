@@ -56,18 +56,19 @@ public interface MatchProposalSwagger {
 									@ExampleObject(name = "본인에게 제안", value = MatchProposalExamples.PROPOSAL_TO_SELF)
 							})),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403",
-					description = "온보딩을 완료하지 않았거나, 매치가 제안받을 회원의 성별을 모집하지 않습니다.",
+					description = "온보딩을 완료하지 않았거나, 내가 연 매치가 아니거나, 매치가 제안받을 회원의 성별을 모집하지 않습니다.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ApiResponse.class), examples = {
 									@ExampleObject(name = "온보딩 미완료", value = MatchProposalExamples.ONBOARDING_REQUIRED),
+									@ExampleObject(name = "호스트 아님", value = MatchProposalExamples.MATCH_NOT_HOST),
 									@ExampleObject(name = "모집 성별 아님", value = MatchProposalExamples.GENDER_NOT_RECRUITED)
 							})),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
-					description = "제안받을 회원이나 코트가 없거나, 내가 연 매치가 아닙니다.",
+					description = "제안받을 회원이나 매치, 코트가 없습니다.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ApiResponse.class), examples = {
 									@ExampleObject(name = "회원 없음", value = MatchProposalExamples.USER_NOT_FOUND),
-									@ExampleObject(name = "내가 연 매치 아님", value = MatchDiscoveryExamples.MATCH_NOT_FOUND)
+									@ExampleObject(name = "매치 없음", value = MatchDiscoveryExamples.MATCH_NOT_FOUND)
 							})),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
 					description = "제안을 받지 않는 회원이거나, 이미 제안했거나 거절한 회원이거나, 이미 신청했거나 참가 중인 회원입니다. "

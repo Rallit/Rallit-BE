@@ -144,6 +144,8 @@ final class MatchProposalExamples {
 			"{\"isSuccess\":false,\"code\":\"PROPOSAL_TO_SELF\",\"message\":\"본인에게는 경기를 제안할 수 없습니다.\"}";
 	static final String ONBOARDING_REQUIRED =
 			"{\"isSuccess\":false,\"code\":\"MATCH_ONBOARDING_REQUIRED\",\"message\":\"온보딩을 완료해야 경기를 제안할 수 있습니다.\"}";
+	static final String MATCH_NOT_HOST =
+			"{\"isSuccess\":false,\"code\":\"MATCH_NOT_HOST\",\"message\":\"내가 연 매치로만 경기를 제안할 수 있습니다.\"}";
 	static final String GENDER_NOT_RECRUITED =
 			"{\"isSuccess\":false,\"code\":\"GENDER_NOT_RECRUITED\",\"message\":\"모집 대상 성별이 아닙니다.\"}";
 	static final String USER_NOT_FOUND =
