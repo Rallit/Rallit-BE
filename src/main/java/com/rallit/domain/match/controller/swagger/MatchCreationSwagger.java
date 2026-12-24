@@ -29,6 +29,7 @@ public interface MatchCreationSwagger {
 					- 예약 인증이나 운영자 검수 없이 바로 `RECRUITING` 상태로 모집합니다.
 					- 다른 호스트는 같은 코트·코트 번호·시간대로도 개설할 수 있습니다. 같은 호스트가 취소되지 않은 매치와
 					  같은 코트·코트 번호에 시간이 겹치게 개설하면 409를 반환합니다. 중복 요청도 같은 방식으로 막습니다.
+					- 경기 제안용으로 만든 비공개 매치에 답장 기한이 남은 제안도 참가자도 없으면, 겹치는 새 매치를 개설할 때 자동으로 취소합니다.
 					""")
 	@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", useReturnTypeSchema = true)
 	@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",

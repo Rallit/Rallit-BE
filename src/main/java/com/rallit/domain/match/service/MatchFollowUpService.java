@@ -10,8 +10,10 @@ import com.rallit.domain.match.dto.response.MatchRecruitmentExtendResponse;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
+import com.rallit.domain.match.enums.MatchProposalStatus;
 import com.rallit.domain.match.exception.MatchErrorStatus;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
+import com.rallit.domain.match.repository.MatchProposalRepository;
 import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.user.enums.Gender;
 import com.rallit.global.apiPayload.exception.GeneralException;
@@ -25,6 +27,7 @@ public class MatchFollowUpService {
 
 	private final MatchRepository matchRepository;
 	private final MatchApplicationRepository matchApplicationRepository;
+	private final MatchProposalRepository matchProposalRepository;
 	private final Clock clock;
 
 	@Transactional
@@ -39,11 +42,14 @@ public class MatchFollowUpService {
 		Match match = lockHostedMatch(userId, matchId);
 		List<MatchApplication> activeApplications = matchApplicationRepository.findAllByMatchIdAndStatusInForUpdate(
 				matchId, MatchApplicationStatus.ACTIVE);
+		Instant now = now();
 		match.confirmWithCurrentPlayers(occupiedCount(activeApplications, Gender.MALE),
-				occupiedCount(activeApplications, Gender.FEMALE), now());
+				occupiedCount(activeApplications, Gender.FEMALE), now);
 		activeApplications.stream()
 				.filter(application -> application.getStatus() == MatchApplicationStatus.PENDING)
 				.forEach(MatchApplication::expire);
+		matchProposalRepository.findAllByMatchIdAndStatusForUpdate(matchId, MatchProposalStatus.PENDING)
+				.forEach(proposal -> proposal.expire(now));
 		return MatchConfirmResponse.from(match);
 	}
 

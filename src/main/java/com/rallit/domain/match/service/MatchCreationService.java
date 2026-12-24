@@ -9,6 +9,8 @@ import com.rallit.domain.court.exception.CourtErrorStatus;
 import com.rallit.domain.court.repository.CourtRepository;
 import com.rallit.domain.court.repository.CourtSlotRepository;
 import com.rallit.domain.match.dto.request.MatchCreateRequest;
+import com.rallit.domain.match.dto.request.MatchCreateRequest.Recruitment;
+import com.rallit.domain.match.dto.request.MatchCreateRequest.Reservation;
 import com.rallit.domain.match.dto.response.MatchCreateResponse;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.enums.MatchStatus;
@@ -29,25 +31,36 @@ public class MatchCreationService {
 	private final CourtRepository courts;
 	private final CourtSlotRepository courtSlots;
 	private final MatchRepository matches;
+	private final MatchCancellationService cancellation;
 	private final Clock clock;
 
 	@Transactional
 	public MatchCreateResponse create(Long userId, MatchCreateRequest request) {
+		return MatchCreateResponse.from(open(userId, request.reservation(), request.recruitment(), false, false));
+	}
+
+	@Transactional
+	public Match createForProposal(Long userId, Reservation reservation, Recruitment recruitment, boolean ranked) {
+		return open(userId, reservation, recruitment, true, ranked);
+	}
+
+	private Match open(Long userId, Reservation reservation, Recruitment recruitment, boolean hidden, boolean ranked) {
 		var host = users.findByIdForUpdate(userId).orElseThrow(() -> new GeneralException(ErrorStatus._UNAUTHORIZED));
 		if (!host.isOnboardingCompleted()) {
 			throw new GeneralException(MatchErrorStatus.MATCH_CREATE_ONBOARDING_REQUIRED);
 		}
-		var reservation = request.reservation();
-		var schedule = MatchCreationRules.schedule(reservation, now());
-		MatchCreationRules.validateRecruitment(request.recruitment(), host.getGender());
+		var now = now();
+		var schedule = MatchCreationRules.schedule(reservation, now);
+		MatchCreationRules.validateRecruitment(recruitment, host.getGender());
 		var court = courts.findById(reservation.courtId())
 				.orElseThrow(() -> new GeneralException(CourtErrorStatus.COURT_NOT_FOUND));
 		var courtNumber = reservation.courtNumber().strip();
+		cancellation.cancelAbandonedHiddenMatches(userId, court.getId(), courtNumber, schedule.startsAt(),
+				schedule.endsAt(), now);
 		if (matches.existsOverlappingHostedMatch(userId, court.getId(), courtNumber, schedule.startsAt(),
 				schedule.endsAt(), MatchStatus.CANCELED)) {
 			throw new GeneralException(MatchErrorStatus.MATCH_DUPLICATED);
 		}
-		var recruitment = request.recruitment();
 		var slot = courtSlots.save(CourtSlot.builder()
 				.court(court)
 				.registrant(host)
@@ -55,7 +68,7 @@ public class MatchCreationService {
 				.startsAt(schedule.startsAt())
 				.endsAt(schedule.endsAt())
 				.build());
-		var match = matches.saveAndFlush(Match.builder()
+		return matches.saveAndFlush(Match.builder()
 				.courtSlot(slot)
 				.host(host)
 				.matchTypes(recruitment.matchTypes())
@@ -67,8 +80,9 @@ public class MatchCreationService {
 				.preferredAgeGroups(recruitment.preferredAgeGroups())
 				.participationFee(recruitment.participationFee())
 				.recruitmentDeadline(schedule.recruitmentDeadline())
+				.hidden(hidden)
+				.ranked(ranked)
 				.build());
-		return MatchCreateResponse.from(match);
 	}
 
 	private Instant now() {

@@ -61,4 +61,15 @@ public class MatchProposal extends BaseEntity {
 	public static MatchProposal create(Match match, User recipient, String message, Instant replyDueAt) {
 		return new MatchProposal(match, recipient, message, replyDueAt);
 	}
+
+	public MatchProposalStatus statusAt(Instant now) {
+		return status == MatchProposalStatus.PENDING && !now.isBefore(replyDueAt) ? MatchProposalStatus.EXPIRED : status;
+	}
+
+	public void expire(Instant now) {
+		this.status = MatchProposalStatus.EXPIRED;
+		if (now.isBefore(replyDueAt)) {
+			this.replyDueAt = now;
+		}
+	}
 }

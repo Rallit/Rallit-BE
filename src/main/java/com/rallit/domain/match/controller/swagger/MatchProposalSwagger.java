@@ -1,0 +1,86 @@
+package com.rallit.domain.match.controller.swagger;
+
+import com.rallit.domain.match.dto.request.MatchProposalCreateRequest;
+import com.rallit.domain.match.dto.response.MatchProposalResponse;
+import com.rallit.global.apiPayload.ApiResponse;
+import com.rallit.global.security.authentication.UserDetails;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+
+@Tag(name = "경기 제안", description = "플레이어에게 경기를 제안하고, 받은 제안과 보낸 제안을 확인하는 API입니다.")
+@SecurityRequirement(name = "bearerAuth")
+@ApiResponses(@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
+		description = "서비스 Bearer 토큰 누락, 만료 또는 인증 실패",
+		content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+				schema = @Schema(implementation = ApiResponse.class),
+				examples = @ExampleObject(name = "인증 필요", value = MatchDiscoveryExamples.UNAUTHORIZED))))
+public interface MatchProposalSwagger {
+
+	@Operation(summary = "경기 제안 보내기",
+			description = """
+					경기 제안 보내기 화면(PLY-02-02, PLY-02-03)의 [제안 보내기]에서 씁니다.
+
+					- [내가 연 매치에서 고르기]는 `matchId`만, [새로 입력]은 `newMatch`만 보냅니다. 둘 다 보내거나 둘 다 비우면 400입니다.
+					- `newMatch`는 매치 개설과 같은 검증을 거쳐 새 매치로 저장합니다. 이 매치는 홈에 공개하지 않으며
+					  호스트와 제안받은 회원만 볼 수 있습니다. 모집 인원에는 제안받을 회원의 성별 자리가 있어야 합니다.
+					- 답장 기한 `replyDueAt`은 보낸 뒤 24시간과 경기 시작 1시간 전 중 이른 시각입니다.
+					- 한 매치로 여러 회원에게 제안할 수 있습니다. 남은 자리보다 많이 보낼 수 있고 먼저 수락한 회원이 참가합니다.
+					- 응답 대기 중이거나 거절한 회원에게는 같은 매치로 다시 제안할 수 없습니다. 답장 기한이 지났거나, 수락한 뒤 참가를 취소한 회원에게는 다시 제안할 수 있습니다.
+					- 새로 입력으로 만든 매치에 답장 기한이 남은 제안도 참가자도 없으면, 같은 코트와 시간으로 새 매치를 만들 때 자동으로 취소됩니다.
+					  아직 기한이 남았으면 `MATCH_DUPLICATED`(409)이며, 이때는 [내가 연 매치에서 고르기]에서 그 매치를 골라 제안합니다.
+					""")
+	@ApiResponses({
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "제안 성공",
+					useReturnTypeSchema = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							examples = @ExampleObject(name = "응답 대기", value = MatchProposalExamples.PROPOSED))),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+					description = "입력값이 올바르지 않거나, 매치를 하나만 고르지 않았거나, 본인에게 제안했습니다. "
+							+ "`newMatch`의 예약 정보와 모집 조건 오류는 매치 개설과 같습니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class), examples = {
+									@ExampleObject(name = "매치 선택 오류", value = MatchProposalExamples.PROPOSAL_MATCH_REQUIRED),
+									@ExampleObject(name = "본인에게 제안", value = MatchProposalExamples.PROPOSAL_TO_SELF)
+							})),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403",
+					description = "온보딩을 완료하지 않았거나, 매치가 제안받을 회원의 성별을 모집하지 않습니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class), examples = {
+									@ExampleObject(name = "온보딩 미완료", value = MatchProposalExamples.ONBOARDING_REQUIRED),
+									@ExampleObject(name = "모집 성별 아님", value = MatchProposalExamples.GENDER_NOT_RECRUITED)
+							})),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+					description = "제안받을 회원이나 코트가 없거나, 내가 연 매치가 아닙니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class), examples = {
+									@ExampleObject(name = "회원 없음", value = MatchProposalExamples.USER_NOT_FOUND),
+									@ExampleObject(name = "내가 연 매치 아님", value = MatchDiscoveryExamples.MATCH_NOT_FOUND)
+							})),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+					description = "제안을 받지 않는 회원이거나, 이미 제안했거나 거절한 회원이거나, 이미 신청했거나 참가 중인 회원입니다. "
+							+ "모집이 끝났거나 자리가 찬 매치, 같은 코트와 시간에 이미 연 매치가 있는 경우도 409입니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class), examples = {
+									@ExampleObject(name = "제안을 받지 않는 회원",
+											value = MatchProposalExamples.RECIPIENT_NOT_ACCEPTING_PROPOSALS),
+									@ExampleObject(name = "이미 제안한 회원", value = MatchProposalExamples.PROPOSAL_DUPLICATED),
+									@ExampleObject(name = "거절한 회원", value = MatchProposalExamples.PROPOSAL_REJECTED),
+									@ExampleObject(name = "이미 신청한 회원", value = MatchProposalExamples.RECIPIENT_ALREADY_APPLIED),
+									@ExampleObject(name = "자리 없음", value = MatchProposalExamples.RECRUITMENT_FULL),
+									@ExampleObject(name = "모집 중 아님", value = HostMatchApplicationExamples.MATCH_NOT_RECRUITING),
+									@ExampleObject(name = "모집 마감", value = HostMatchApplicationExamples.MATCH_RECRUITMENT_CLOSED),
+									@ExampleObject(name = "겹치는 매치 있음", value = MatchProposalExamples.MATCH_DUPLICATED)
+							}))
+	})
+	ResponseEntity<ApiResponse<MatchProposalResponse>> propose(
+			@Parameter(hidden = true) UserDetails principal,
+			@Valid MatchProposalCreateRequest request);
+}

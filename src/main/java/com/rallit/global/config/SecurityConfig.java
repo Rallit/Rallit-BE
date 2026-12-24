@@ -292,6 +292,8 @@ public class SecurityConfig {
                 .authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/applications/*/cancel")
                 .authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/v1/proposals")
+                .authenticated()
                 .anyRequest()
                 .denyAll());
   }

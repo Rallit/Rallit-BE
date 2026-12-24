@@ -7,6 +7,7 @@ import java.time.LocalTime;
 import com.rallit.domain.match.dto.request.MatchCreateRequest.Recruitment;
 import com.rallit.domain.match.dto.request.MatchCreateRequest.Reservation;
 import com.rallit.domain.match.dto.request.MatchDate;
+import com.rallit.domain.match.dto.request.MatchProposalCreateRequest.NewMatch;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.match.exception.MatchErrorStatus;
@@ -64,6 +65,14 @@ final class MatchCreationRules {
 			throw new GeneralException(MatchErrorStatus.MATCH_TYPE_GENDER_CONFLICT);
 		}
 		Match.validateNtrpRange(recruitment.minNtrp(), recruitment.maxNtrp());
+	}
+
+	static Recruitment proposalRecruitment(NewMatch newMatch, Gender hostGender) {
+		int oppositeGenderCount = hostGender == Gender.MALE
+				? newMatch.femaleRecruitCount() : newMatch.maleRecruitCount();
+		boolean sameGenderOnly = oppositeGenderCount == 0 && !newMatch.matchTypes().contains(MatchType.MIXED_DOUBLES);
+		return new Recruitment(newMatch.matchTypes(), sameGenderOnly, newMatch.maleRecruitCount(),
+				newMatch.femaleRecruitCount(), null, null, null, newMatch.participationFee());
 	}
 
 	record Schedule(Instant startsAt, Instant endsAt, Instant recruitmentDeadline) {

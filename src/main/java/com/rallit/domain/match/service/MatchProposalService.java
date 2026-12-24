@@ -1,0 +1,111 @@
+package com.rallit.domain.match.service;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+
+import com.rallit.domain.match.dto.request.MatchProposalCreateRequest;
+import com.rallit.domain.match.dto.request.MatchProposalCreateRequest.NewMatch;
+import com.rallit.domain.match.dto.response.MatchProposalResponse;
+import com.rallit.domain.match.entity.Match;
+import com.rallit.domain.match.entity.MatchProposal;
+import com.rallit.domain.match.enums.MatchProposalStatus;
+import com.rallit.domain.match.exception.MatchErrorStatus;
+import com.rallit.domain.match.exception.MatchProposalErrorStatus;
+import com.rallit.domain.match.repository.MatchProposalRepository;
+import com.rallit.domain.match.repository.MatchRepository;
+import com.rallit.domain.user.entity.User;
+import com.rallit.domain.user.exception.UserErrorStatus;
+import com.rallit.domain.user.repository.UserRepository;
+import com.rallit.global.apiPayload.code.status.ErrorStatus;
+import com.rallit.global.apiPayload.exception.GeneralException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class MatchProposalService {
+
+	private static final Duration REPLY_PERIOD = Duration.ofHours(24);
+
+	private final MatchProposalRepository proposals;
+	private final MatchRepository matches;
+	private final UserRepository users;
+	private final MatchCreationService creation;
+	private final MatchApplicationEligibility eligibility;
+	private final Clock clock;
+
+	@Transactional
+	public MatchProposalResponse propose(Long userId, MatchProposalCreateRequest request) {
+		if ((request.matchId() == null) == (request.newMatch() == null)) {
+			throw new GeneralException(MatchProposalErrorStatus.PROPOSAL_MATCH_REQUIRED);
+		}
+		User host = users.findByIdForUpdate(userId).orElseThrow(() -> new GeneralException(ErrorStatus._UNAUTHORIZED));
+		if (!host.isOnboardingCompleted()) {
+			throw new GeneralException(MatchErrorStatus.MATCH_PROPOSAL_ONBOARDING_REQUIRED);
+		}
+		User recipient = findRecipient(userId, request.recipientUserId());
+		Match match = request.newMatch() == null
+				? lockHostedMatch(userId, request.matchId()) : createHiddenMatch(host, request.newMatch());
+		Instant now = now();
+		eligibility.proposalBlockReason(match, recipient, now).ifPresent(reason -> {
+			throw new GeneralException(reason);
+		});
+		closeLastProposal(match, recipient, now);
+		return MatchProposalResponse.from(proposals.saveAndFlush(
+				MatchProposal.create(match, recipient, messageOf(request), replyDueAt(match, now))));
+	}
+
+	private User findRecipient(Long userId, Long recipientId) {
+		if (recipientId.equals(userId)) {
+			throw new GeneralException(MatchProposalErrorStatus.PROPOSAL_TO_SELF);
+		}
+		User recipient = users.findById(recipientId).filter(User::isOnboardingCompleted)
+				.orElseThrow(() -> new GeneralException(UserErrorStatus.USER_NOT_FOUND));
+		if (!recipient.canReceiveProposals()) {
+			throw new GeneralException(MatchProposalErrorStatus.RECIPIENT_NOT_ACCEPTING_PROPOSALS);
+		}
+		return recipient;
+	}
+
+	private Match lockHostedMatch(Long userId, Long matchId) {
+		return matches.findHostIdById(matchId).filter(userId::equals)
+				.flatMap(hostId -> matches.findByIdForUpdate(matchId))
+				.orElseThrow(() -> new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND));
+	}
+
+	private Match createHiddenMatch(User host, NewMatch newMatch) {
+		return creation.createForProposal(host.getId(), newMatch.reservation(),
+				MatchCreationRules.proposalRecruitment(newMatch, host.getGender()), newMatch.ranked());
+	}
+
+	private void closeLastProposal(Match match, User recipient, Instant now) {
+		proposals.findUnexpiredForUpdate(match.getId(), recipient.getId()).ifPresent(previous -> {
+			MatchProposalStatus status = previous.statusAt(now);
+			if (status == MatchProposalStatus.REJECTED) {
+				throw new GeneralException(MatchProposalErrorStatus.PROPOSAL_REJECTED);
+			}
+			if (status == MatchProposalStatus.PENDING) {
+				throw new GeneralException(MatchProposalErrorStatus.PROPOSAL_DUPLICATED);
+			}
+			previous.expire(now);
+			proposals.flush();
+		});
+	}
+
+	private static String messageOf(MatchProposalCreateRequest request) {
+		return request.message() == null || request.message().isBlank() ? null : request.message().strip();
+	}
+
+	private static Instant replyDueAt(Match match, Instant now) {
+		Instant dueAt = now.plus(REPLY_PERIOD);
+		Instant finalDeadline = MatchApplicationEligibility.finalDeadline(match);
+		return dueAt.isBefore(finalDeadline) ? dueAt : finalDeadline;
+	}
+
+	private Instant now() {
+		return clock.instant().truncatedTo(ChronoUnit.MICROS);
+	}
+}

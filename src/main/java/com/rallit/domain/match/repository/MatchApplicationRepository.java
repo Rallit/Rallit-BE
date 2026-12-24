@@ -21,6 +21,8 @@ public interface MatchApplicationRepository extends JpaRepository<MatchApplicati
 	long countByMatchIdAndApplicantGenderAndStatusIn(Long matchId, Gender applicantGender,
 			Collection<MatchApplicationStatus> statuses);
 
+	boolean existsByMatchIdAndStatusIn(Long matchId, Collection<MatchApplicationStatus> statuses);
+
 	@Query("""
 			select a.status from MatchApplication a
 			where a.match.id = :matchId and a.applicant.id = :applicantId and a.status in :statuses
