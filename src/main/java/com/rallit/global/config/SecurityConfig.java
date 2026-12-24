@@ -288,6 +288,8 @@ public class SecurityConfig {
                     "/api/v1/host/matches/*/applications",
                     "/api/v1/users/me/applications",
                     "/api/v1/users/me/applications/closed",
+                    "/api/v1/users/me/proposals/received",
+                    "/api/v1/users/me/proposals/sent",
                     "/api/v1/applications/*")
                 .authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/applications/*/cancel")

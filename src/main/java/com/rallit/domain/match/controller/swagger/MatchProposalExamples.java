@@ -17,6 +17,101 @@ final class MatchProposalExamples {
 			  }
 			}
 			""";
+	static final String RECEIVED = """
+			{
+			  "isSuccess": true,
+			  "code": "COMMON200",
+			  "message": "성공입니다.",
+			  "result": {
+			    "items": [{
+			      "proposalId": 71,
+			      "proposalStatus": "PENDING",
+			      "message": "캔볼 포함입니다",
+			      "replyDueAt": "2026-12-25T07:30:00Z",
+			      "proposer": {
+			        "userId": 7,
+			        "nickname": "테니스초보",
+			        "profileImageUrl": "/api/v1/users/7/profile-image",
+			        "gender": "FEMALE",
+			        "ntrp": 2.0,
+			        "ageGroup": "TWENTIES",
+			        "experienceYears": 3
+			      },
+			      "match": {
+			        "matchId": 42,
+			        "matchStatus": "RECRUITING",
+			        "matchTypes": ["SINGLES"],
+			        "startsAt": "2026-12-27T05:00:00Z",
+			        "endsAt": "2026-12-27T07:00:00Z",
+			        "courtName": "반포종합운동장",
+			        "areaCode": "11650",
+			        "areaName": "서초구",
+			        "courtThumbnailUrl": null,
+			        "participationFee": 10000,
+			        "minNtrp": null,
+			        "maxNtrp": null,
+			        "currentParticipantCount": 1,
+			        "capacity": 2,
+			        "sameGenderOnly": false,
+			        "hostGender": null
+			      },
+			      "ranked": true,
+			      "participants": [{"userId": 7, "profileImageUrl": "/api/v1/users/7/profile-image"}]
+			    }],
+			    "page": 0,
+			    "size": 20,
+			    "hasNext": false,
+			    "totalElements": 1
+			  }
+			}
+			""";
+	static final String SENT = """
+			{
+			  "isSuccess": true,
+			  "code": "COMMON200",
+			  "message": "성공입니다.",
+			  "result": {
+			    "items": [{
+			      "proposalId": 71,
+			      "proposalStatus": "PENDING",
+			      "message": "캔볼 포함입니다",
+			      "replyDueAt": "2026-12-25T07:30:00Z",
+			      "recipient": {
+			        "userId": 12,
+			        "nickname": "랠리메이트",
+			        "profileImageUrl": "/api/v1/users/12/profile-image",
+			        "gender": "MALE",
+			        "ntrp": 2.0,
+			        "ageGroup": "TWENTIES",
+			        "experienceYears": 3
+			      },
+			      "match": {
+			        "matchId": 42,
+			        "matchStatus": "RECRUITING",
+			        "matchTypes": ["SINGLES"],
+			        "startsAt": "2026-12-27T05:00:00Z",
+			        "endsAt": "2026-12-27T07:00:00Z",
+			        "courtName": "반포종합운동장",
+			        "areaCode": "11650",
+			        "areaName": "서초구",
+			        "courtThumbnailUrl": null,
+			        "participationFee": 10000,
+			        "minNtrp": null,
+			        "maxNtrp": null,
+			        "currentParticipantCount": 1,
+			        "capacity": 2,
+			        "sameGenderOnly": false,
+			        "hostGender": null
+			      },
+			      "ranked": true
+			    }],
+			    "page": 0,
+			    "size": 20,
+			    "hasNext": false,
+			    "totalElements": 1
+			  }
+			}
+			""";
 	static final String PROPOSAL_MATCH_REQUIRED =
 			"{\"isSuccess\":false,\"code\":\"PROPOSAL_MATCH_REQUIRED\",\"message\":\"내가 연 매치와 새로 입력한 경기 중 하나로만 제안해 주세요.\"}";
 	static final String PROPOSAL_TO_SELF =

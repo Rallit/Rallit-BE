@@ -3,24 +3,37 @@ package com.rallit.domain.match.service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import com.rallit.domain.match.dto.request.MatchProposalCreateRequest;
 import com.rallit.domain.match.dto.request.MatchProposalCreateRequest.NewMatch;
 import com.rallit.domain.match.dto.response.MatchProposalResponse;
+import com.rallit.domain.match.dto.response.ReceivedProposalResponse;
+import com.rallit.domain.match.dto.response.SentProposalResponse;
 import com.rallit.domain.match.entity.Match;
+import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.entity.MatchProposal;
+import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.enums.MatchProposalStatus;
 import com.rallit.domain.match.exception.MatchErrorStatus;
 import com.rallit.domain.match.exception.MatchProposalErrorStatus;
+import com.rallit.domain.match.repository.MatchApplicationRepository;
 import com.rallit.domain.match.repository.MatchProposalRepository;
 import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.exception.UserErrorStatus;
 import com.rallit.domain.user.repository.UserRepository;
+import com.rallit.global.apiPayload.PageResponse;
 import com.rallit.global.apiPayload.code.status.ErrorStatus;
 import com.rallit.global.apiPayload.exception.GeneralException;
+import com.rallit.global.config.TimeConfig;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,9 +42,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class MatchProposalService {
 
 	private static final Duration REPLY_PERIOD = Duration.ofHours(24);
+	private static final Duration SENT_RETENTION = Duration.ofDays(7);
 
 	private final MatchProposalRepository proposals;
 	private final MatchRepository matches;
+	private final MatchApplicationRepository applications;
 	private final UserRepository users;
 	private final MatchCreationService creation;
 	private final MatchApplicationEligibility eligibility;
@@ -56,6 +71,35 @@ public class MatchProposalService {
 		closeLastProposal(match, recipient, now);
 		return MatchProposalResponse.from(proposals.saveAndFlush(
 				MatchProposal.create(match, recipient, messageOf(request), replyDueAt(match, now))));
+	}
+
+	@Transactional(readOnly = true)
+	public PageResponse<ReceivedProposalResponse> received(Long userId, int page, int size) {
+		Instant now = now();
+		Page<MatchProposal> received = proposals.findReceived(userId, now, PageRequest.of(page, size));
+		Map<Long, List<User>> participants = findParticipants(received);
+		return PageResponse.from(received.map(proposal -> ReceivedProposalResponse.from(proposal,
+				participants.getOrDefault(proposal.getMatch().getId(), List.of()), monthOf(now), now)));
+	}
+
+	@Transactional(readOnly = true)
+	public PageResponse<SentProposalResponse> sent(Long userId, int page, int size) {
+		Instant now = now();
+		Page<MatchProposal> sent = proposals.findSent(userId, now.minus(SENT_RETENTION), PageRequest.of(page, size));
+		Map<Long, List<User>> participants = findParticipants(sent);
+		return PageResponse.from(sent.map(proposal -> SentProposalResponse.from(proposal,
+				participants.getOrDefault(proposal.getMatch().getId(), List.of()).size(), monthOf(now), now)));
+	}
+
+	private Map<Long, List<User>> findParticipants(Page<MatchProposal> page) {
+		if (page.isEmpty()) {
+			return Map.of();
+		}
+		List<Long> matchIds = page.stream().map(proposal -> proposal.getMatch().getId()).distinct().toList();
+		return applications.findAllWithApplicantByMatchIdsAndStatuses(matchIds, MatchApplicationStatus.SEAT_OCCUPYING)
+				.stream()
+				.collect(Collectors.groupingBy(application -> application.getMatch().getId(),
+						Collectors.mapping(MatchApplication::getApplicant, Collectors.toList())));
 	}
 
 	private User findRecipient(Long userId, Long recipientId) {
@@ -103,6 +147,10 @@ public class MatchProposalService {
 		Instant dueAt = now.plus(REPLY_PERIOD);
 		Instant finalDeadline = MatchApplicationEligibility.finalDeadline(match);
 		return dueAt.isBefore(finalDeadline) ? dueAt : finalDeadline;
+	}
+
+	private static YearMonth monthOf(Instant now) {
+		return YearMonth.from(now.atZone(TimeConfig.SERVICE_ZONE));
 	}
 
 	private Instant now() {

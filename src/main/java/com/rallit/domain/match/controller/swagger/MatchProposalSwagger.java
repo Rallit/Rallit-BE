@@ -2,7 +2,10 @@ package com.rallit.domain.match.controller.swagger;
 
 import com.rallit.domain.match.dto.request.MatchProposalCreateRequest;
 import com.rallit.domain.match.dto.response.MatchProposalResponse;
+import com.rallit.domain.match.dto.response.ReceivedProposalResponse;
+import com.rallit.domain.match.dto.response.SentProposalResponse;
 import com.rallit.global.apiPayload.ApiResponse;
+import com.rallit.global.apiPayload.PageResponse;
 import com.rallit.global.security.authentication.UserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -13,6 +16,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
@@ -83,4 +88,57 @@ public interface MatchProposalSwagger {
 	ResponseEntity<ApiResponse<MatchProposalResponse>> propose(
 			@Parameter(hidden = true) UserDetails principal,
 			@Valid MatchProposalCreateRequest request);
+
+	@Operation(summary = "받은 제안 목록",
+			description = """
+					받은 제안 화면(PLY-01-03)과 소셜 홈의 받은 제안 건수(PLY-01-01)에 씁니다. 건수는 `totalElements`입니다.
+
+					- 응답 대기 중인 제안이 답장 기한이 빠른 순으로 먼저 나오고, 그 아래에 수락, 거절, 만료된 제안이 최근에 처리된 순으로 나옵니다.
+					- 답장 기한이 지난 제안은 `proposalStatus`가 `EXPIRED`입니다.
+					- 제안 확인 시트(PLY-03-01)의 호스트 정보, 메시지, 랭킹 여부도 이 응답에 있습니다. 매치 정보는 `match.matchId`로 매치 상세를 조회합니다.
+					- 매치 취소 여부는 `match.matchStatus`가 `CANCELED`인지로 구분합니다.
+					- 받은 제안이 없거나 결과 범위를 벗어난 페이지면 빈 목록입니다.
+					""")
+	@ApiResponses({
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공",
+					useReturnTypeSchema = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							examples = {
+									@ExampleObject(name = "받은 제안", value = MatchProposalExamples.RECEIVED),
+									@ExampleObject(name = "제안 없음", value = MatchDiscoveryExamples.EMPTY_LIST)
+							})),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+					description = "페이지 값이 올바르지 않습니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class)))
+	})
+	ResponseEntity<ApiResponse<PageResponse<ReceivedProposalResponse>>> received(
+			@Parameter(hidden = true) UserDetails principal,
+			@Parameter(description = "0부터 시작하는 페이지") @Min(0) @Max(10000) int page,
+			@Parameter(description = "페이지당 요청할 최대 항목 수") @Min(1) @Max(50) int size);
+
+	@Operation(summary = "보낸 제안 목록",
+			description = """
+					보낸 제안 화면(PLY-01-04)과 소셜 홈의 보낸 제안 건수(PLY-01-01)에 씁니다. 건수는 `totalElements`입니다.
+
+					- 최근에 보낸 제안이 먼저 나옵니다.
+					- 거절된 제안은 거절한 시각, 만료된 제안은 답장 기한에서 7일이 지나면 목록과 건수에서 빠집니다.
+					- 답장 기한이 지난 제안은 `proposalStatus`가 `EXPIRED`입니다.
+					- 보낸 제안이 없거나 결과 범위를 벗어난 페이지면 빈 목록입니다.
+					""")
+	@ApiResponses({
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공",
+					useReturnTypeSchema = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							examples = {
+									@ExampleObject(name = "보낸 제안", value = MatchProposalExamples.SENT),
+									@ExampleObject(name = "제안 없음", value = MatchDiscoveryExamples.EMPTY_LIST)
+							})),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+					description = "페이지 값이 올바르지 않습니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class)))
+	})
+	ResponseEntity<ApiResponse<PageResponse<SentProposalResponse>>> sent(
+			@Parameter(hidden = true) UserDetails principal,
+			@Parameter(description = "0부터 시작하는 페이지") @Min(0) @Max(10000) int page,
+			@Parameter(description = "페이지당 요청할 최대 항목 수") @Min(1) @Max(50) int size);
 }

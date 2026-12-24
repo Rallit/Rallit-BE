@@ -97,7 +97,7 @@ public record HostMatchApplicationListResponse(MatchInfo match, RecruitmentInfo 
 			@Schema(description = "만 구력(년). 1년 미만은 0, 시작 연월이 없으면 null",
 					types = {"integer", "null"}) Integer experienceYears) {
 
-		private static UserInfo of(User user, Gender gender, YearMonth currentMonth) {
+		static UserInfo of(User user, Gender gender, YearMonth currentMonth) {
 			return new UserInfo(user.getId(), user.getNickname(), profileImageUrlOf(user), gender, user.getNtrp(),
 					user.getAgeGroup(), user.experienceYears(currentMonth));
 		}
