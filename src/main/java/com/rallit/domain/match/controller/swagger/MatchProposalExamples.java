@@ -79,9 +79,9 @@ final class MatchProposalExamples {
 			        "currentParticipantCount": 1,
 			        "capacity": 2,
 			        "sameGenderOnly": false,
-			        "hostGender": null
+			        "hostGender": null,
+			        "ranked": true
 			      },
-			      "ranked": true,
 			      "participants": [{"userId": 7, "profileImageUrl": "/api/v1/users/7/profile-image"}]
 			    }],
 			    "page": 0,
@@ -127,9 +127,9 @@ final class MatchProposalExamples {
 			        "currentParticipantCount": 1,
 			        "capacity": 2,
 			        "sameGenderOnly": false,
-			        "hostGender": null
-			      },
-			      "ranked": true
+			        "hostGender": null,
+			        "ranked": true
+			      }
 			    }],
 			    "page": 0,
 			    "size": 20,

@@ -154,7 +154,7 @@ public interface MatchProposalSwagger {
 
 					- 응답 대기 중인 제안이 답장 기한이 빠른 순으로 먼저 나오고, 그 아래에 수락, 거절, 만료된 제안이 최근에 처리된 순으로 나옵니다.
 					- 답장 기한이 지난 제안은 `proposalStatus`가 `EXPIRED`입니다.
-					- 제안 확인 시트(PLY-03-01)의 호스트 정보, 메시지, 랭킹 여부도 이 응답에 있습니다. 매치 정보는 `match.matchId`로 매치 상세를 조회합니다.
+					- 제안 확인 시트(PLY-03-01)의 호스트 정보와 메시지, 랭킹 여부(`match.ranked`)도 이 응답에 있습니다. 나머지 매치 정보는 `match.matchId`로 매치 상세를 조회합니다.
 					- 매치 취소 여부는 `match.matchStatus`가 `CANCELED`인지로 구분합니다.
 					- 받은 제안이 없거나 결과 범위를 벗어난 페이지면 빈 목록입니다.
 					""")

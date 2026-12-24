@@ -91,7 +91,7 @@ class MatchProposalListIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.items[0].proposalStatus").value("PENDING"))
 				.andExpect(jsonPath("$.result.items[0].message").value("캔볼 포함입니다"))
 				.andExpect(jsonPath("$.result.items[0].replyDueAt").value(hours(24).toString()))
-				.andExpect(jsonPath("$.result.items[0].ranked").value(true))
+				.andExpect(jsonPath("$.result.items[0].match.ranked").value(true))
 				.andExpect(jsonPath("$.result.items[0].proposer.userId").value(host.getId()))
 				.andExpect(jsonPath("$.result.items[0].proposer.nickname").value(host.getNickname()))
 				.andExpect(jsonPath("$.result.items[0].proposer.profileImageUrl")
@@ -170,7 +170,7 @@ class MatchProposalListIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.items[1].replyDueAt").value(hours(1).toString()))
 				.andExpect(jsonPath("$.result.items[1].match.matchId").value(matchId))
 				.andExpect(jsonPath("$.result.items[1].match.currentParticipantCount").value(1))
-				.andExpect(jsonPath("$.result.items[1].ranked").value(true));
+				.andExpect(jsonPath("$.result.items[1].match.ranked").value(true));
 		list(recipient, SENT).andExpect(jsonPath("$.result.totalElements").value(0));
 		list(host, RECEIVED).andExpect(jsonPath("$.result.totalElements").value(0));
 	}

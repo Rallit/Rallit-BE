@@ -14,8 +14,7 @@ public record SentProposalResponse(Long proposalId,
 				types = {"string", "null"}) String message,
 		@Schema(description = "답장 기한") Instant replyDueAt,
 		@Schema(description = "제안받은 회원") UserInfo recipient,
-		MatchListItemResponse match,
-		@Schema(description = "랭킹 매치 여부") boolean ranked) {
+		MatchListItemResponse match) {
 
 	public static SentProposalResponse from(MatchProposal proposal, long occupiedSeats, YearMonth currentMonth,
 			Instant now) {
@@ -23,6 +22,6 @@ public record SentProposalResponse(Long proposalId,
 		var recipient = proposal.getRecipient();
 		return new SentProposalResponse(proposal.getId(), proposal.statusAt(now), proposal.getMessage(),
 				proposal.getReplyDueAt(), UserInfo.of(recipient, recipient.getGender(), currentMonth),
-				MatchListItemResponse.from(match, occupiedSeats), match.isRanked());
+				MatchListItemResponse.from(match, occupiedSeats));
 	}
 }

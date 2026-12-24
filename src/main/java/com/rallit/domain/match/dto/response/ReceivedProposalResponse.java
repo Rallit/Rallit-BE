@@ -19,7 +19,6 @@ public record ReceivedProposalResponse(Long proposalId,
 		@Schema(description = "답장 기한. 남은 시간은 이 값으로 계산합니다.") Instant replyDueAt,
 		@Schema(description = "제안한 회원. 매치의 호스트입니다.") UserInfo proposer,
 		MatchListItemResponse match,
-		@Schema(description = "랭킹 매치 여부") boolean ranked,
 		@Schema(description = "참가자. 호스트가 맨 앞이고 결제 대기와 참가 확정 회원이 이어집니다. "
 				+ "인원수는 `match.currentParticipantCount`와 같습니다.") List<Participant> participants) {
 
@@ -29,7 +28,7 @@ public record ReceivedProposalResponse(Long proposalId,
 		var host = match.getHost();
 		return new ReceivedProposalResponse(proposal.getId(), proposal.statusAt(now), proposal.getMessage(),
 				proposal.getReplyDueAt(), UserInfo.of(host, host.getGender(), currentMonth),
-				MatchListItemResponse.from(match, participants.size()), match.isRanked(),
+				MatchListItemResponse.from(match, participants.size()),
 				Stream.concat(Stream.of(host), participants.stream()).map(Participant::from).toList());
 	}
 
