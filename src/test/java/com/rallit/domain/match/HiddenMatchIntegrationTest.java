@@ -17,6 +17,8 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -45,6 +47,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest(properties = "RALLIT_ENV_FILE=.env.test-disabled")
@@ -171,6 +174,41 @@ class HiddenMatchIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void hidesTheMatchFromStrangersOnHostOnlyPaths() throws Exception {
+		var match = open(match(startsAt("09:00")).hidden(true));
+		var recipient = member(Gender.FEMALE);
+		propose(match, recipient);
+		var stranger = member(Gender.FEMALE);
+
+		for (var request : hostRequests(match)) {
+			mvc.perform(request.header("Authorization", bearer(stranger))).andExpect(status().isNotFound())
+					.andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"));
+		}
+		for (var request : hostRequests(match)) {
+			mvc.perform(request.header("Authorization", bearer(recipient))).andExpect(status().isForbidden());
+		}
+	}
+
+	@Test
+	void tellsProposedMembersWhyTheyCannotJoinBeforeAskingThemToAccept() throws Exception {
+		var full = open(match(startsAt("09:00")).hidden(true));
+		var closed = open(match(startsAt("13:00")).hidden(true)
+				.recruitmentDeadline(clock.instant().minusSeconds(1)));
+		var menOnly = open(match(startsAt("16:00")).hidden(true).femaleRecruitCount(0));
+		join(full, member(Gender.FEMALE));
+		var recipient = member(Gender.FEMALE);
+
+		for (var expected : Map.of(full, "RECRUITMENT_FULL", closed, "MATCH_RECRUITMENT_CLOSED",
+				menOnly, "GENDER_NOT_RECRUITED").entrySet()) {
+			propose(expected.getKey(), recipient);
+			detail(recipient, expected.getKey()).andExpect(status().isOk())
+					.andExpect(jsonPath("$.result.canApply").value(false))
+					.andExpect(jsonPath("$.result.applicationBlockReason").value(expected.getValue()));
+			apply(recipient, expected.getKey()).andExpect(jsonPath("$.code").value(expected.getValue()));
+		}
+	}
+
+	@Test
 	void letsProposedMembersApplyNormallyToAPublicMatch() throws Exception {
 		var match = open(match(startsAt("09:00")));
 		var recipient = member(Gender.FEMALE);
@@ -193,6 +231,39 @@ class HiddenMatchIntegrationTest extends IntegrationTestSupport {
 		mvc.perform(post("/api/v1/host/matches/{matchId}/cancel", match).header("Authorization", bearer(host))
 						.contentType(MediaType.APPLICATION_JSON).content("{\"reason\": \"NOT_ENOUGH_PLAYERS\"}"))
 				.andExpect(status().isOk());
+	}
+
+	@Test
+	void letsTheHostConfirmAHiddenMatchWithCurrentPlayers() throws Exception {
+		var startsAt = clock.instant().plus(12, ChronoUnit.HOURS).truncatedTo(ChronoUnit.HOURS);
+		var match = open(match(startsAt).hidden(true));
+		join(match, member(Gender.FEMALE));
+
+		mvc.perform(post("/api/v1/host/matches/{matchId}/confirm", match).header("Authorization", bearer(host)))
+				.andExpect(status().isOk());
+		entityManager.flush();
+
+		assertThat(jdbc.queryForObject("select status from match where id = ?", String.class, match))
+				.isEqualTo("CONFIRMED");
+	}
+
+	private List<MockHttpServletRequestBuilder> hostRequests(long matchId) {
+		String path = "/api/v1/host/matches/" + matchId;
+		return List.of(get(path + "/applications"),
+				post(path + "/applications/1/accept"),
+				post(path + "/applications/1/reject"),
+				post(path + "/cancel").contentType(MediaType.APPLICATION_JSON)
+						.content("{\"reason\": \"NOT_ENOUGH_PLAYERS\"}"),
+				post(path + "/extend-recruitment"),
+				post(path + "/confirm"));
+	}
+
+	private void join(long matchId, User participant) {
+		var application = EntityFixtures.matchApplication(
+				entityManager.getReference(Match.class, matchId), participant);
+		entityManager.persist(application);
+		entityManager.flush();
+		jdbc.update("update match_application set status = 'CONFIRMED' where id = ?", application.getId());
 	}
 
 	private ResultActions searchResults(String auth) throws Exception {

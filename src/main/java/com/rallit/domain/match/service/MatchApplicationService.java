@@ -121,7 +121,7 @@ public class MatchApplicationService {
 
 	@Transactional(readOnly = true)
 	public HostMatchApplicationListResponse getHostApplications(Long userId, Long matchId) {
-		Match match = matchRepository.findDetailById(matchId)
+		Match match = matchRepository.findVisibleDetail(matchId, userId)
 				.orElseThrow(() -> new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND));
 		validateHost(match.getHost().getId(), userId);
 		Instant now = clock.instant();
@@ -134,7 +134,7 @@ public class MatchApplicationService {
 
 	@Transactional
 	public MatchApplicationAcceptResponse accept(Long userId, Long matchId, Long applicationId) {
-		validateHost(findHostId(matchId), userId);
+		validateHost(findHostId(matchId, userId), userId);
 		Match match = matchRepository.findByIdForUpdate(matchId)
 				.orElseThrow(() -> new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND));
 		MatchApplication application = findPendingApplicationForUpdate(matchId, applicationId);
@@ -152,14 +152,14 @@ public class MatchApplicationService {
 
 	@Transactional
 	public MatchApplicationRejectResponse reject(Long userId, Long matchId, Long applicationId) {
-		validateHost(findHostId(matchId), userId);
+		validateHost(findHostId(matchId, userId), userId);
 		MatchApplication application = findPendingApplicationForUpdate(matchId, applicationId);
 		application.reject();
 		return MatchApplicationRejectResponse.from(application);
 	}
 
-	private Long findHostId(Long matchId) {
-		return matchRepository.findHostIdById(matchId)
+	private Long findHostId(Long matchId, Long userId) {
+		return matchRepository.findVisibleHostId(matchId, userId)
 				.orElseThrow(() -> new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND));
 	}
 

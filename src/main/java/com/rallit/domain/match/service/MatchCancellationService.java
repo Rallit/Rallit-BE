@@ -27,7 +27,7 @@ public class MatchCancellationService {
 
 	@Transactional
 	public MatchCancelResponse cancelByHost(Long userId, Long matchId, MatchCancelRequest request) {
-		Long hostId = matchRepository.findHostIdById(matchId)
+		Long hostId = matchRepository.findVisibleHostId(matchId, userId)
 				.orElseThrow(() -> new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND));
 		if (!hostId.equals(userId)) {
 			throw new GeneralException(MatchErrorStatus.MATCH_NOT_HOST);
