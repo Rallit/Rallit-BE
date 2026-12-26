@@ -5,9 +5,11 @@ import java.util.Collection;
 import java.util.Optional;
 
 import com.rallit.domain.notification.entity.Notification;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
@@ -33,7 +35,9 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 	Page<Notification> findVisible(Long recipientId, Instant from, boolean unreadOnly, Collection<String> categories,
 			Pageable pageable);
 
-	Optional<Notification> findByIdAndRecipientId(Long id, Long recipientId);
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select n from Notification n where n.id = :id and n.recipient.id = :recipientId")
+	Optional<Notification> findByIdAndRecipientIdForUpdate(Long id, Long recipientId);
 
 	@Modifying
 	@Query("""
