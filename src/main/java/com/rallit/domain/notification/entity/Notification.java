@@ -89,6 +89,11 @@ public class Notification extends BaseEntity {
 				dedupeKey(type, proposal.getId()));
 	}
 
+	public static Notification of(NotificationType type, User recipient, Match match, MatchApplication application,
+			String title, String body, String dedupeKey) {
+		return new Notification(type, recipient, match, application, null, title, body, dedupeKey);
+	}
+
 	public void read(Instant now) {
 		if (readAt == null) {
 			readAt = now;
@@ -103,7 +108,10 @@ public class Notification extends BaseEntity {
 		if (!isForHost()) {
 			return match.getHost();
 		}
-		return application != null ? application.getApplicant() : proposal.getRecipient();
+		if (application != null) {
+			return application.getApplicant();
+		}
+		return proposal == null ? null : proposal.getRecipient();
 	}
 
 	private boolean isForHost() {
@@ -112,5 +120,9 @@ public class Notification extends BaseEntity {
 
 	public static String dedupeKey(NotificationType type, Long sourceId) {
 		return type + ":" + sourceId;
+	}
+
+	public static String dedupeKey(String occasion, Long matchId, Long recipientId, Instant startsAt) {
+		return "%s:%d:%d:%s".formatted(occasion, matchId, recipientId, startsAt);
 	}
 }

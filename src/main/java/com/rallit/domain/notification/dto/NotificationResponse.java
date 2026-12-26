@@ -36,6 +36,7 @@ public record NotificationResponse(Long notificationId,
 			return null;
 		}
 		User counterpart = notification.getCounterpart();
-		return counterpart.getProfileImageKey() == null ? null : ProfileImageResponse.urlFor(counterpart.getId());
+		return counterpart == null || counterpart.getProfileImageKey() == null
+				? null : ProfileImageResponse.urlFor(counterpart.getId());
 	}
 }

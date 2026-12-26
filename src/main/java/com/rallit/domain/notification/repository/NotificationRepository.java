@@ -3,6 +3,7 @@ package com.rallit.domain.notification.repository;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Optional;
+import java.util.Set;
 
 import com.rallit.domain.notification.entity.Notification;
 import jakarta.persistence.LockModeType;
@@ -41,6 +42,9 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
 	@Query("select n.id from Notification n where n.dedupeKey = :dedupeKey")
 	Long findIdByDedupeKey(String dedupeKey);
+
+	@Query("select n.dedupeKey from Notification n where n.dedupeKey in :dedupeKeys")
+	Set<String> findSavedDedupeKeys(Collection<String> dedupeKeys);
 
 	@Modifying
 	@Query("""
