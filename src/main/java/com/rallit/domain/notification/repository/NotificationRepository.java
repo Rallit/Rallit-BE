@@ -1,13 +1,39 @@
 package com.rallit.domain.notification.repository;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.Optional;
 
 import com.rallit.domain.notification.entity.Notification;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
+
+	String VISIBLE = """
+			where n.recipient.id = :recipientId
+				and n.createdAt >= :from
+				and (:unreadOnly = false or n.readAt is null)
+				and case when m.host.id = :recipientId then 'HOSTING' else 'PARTICIPATING' end in :categories
+			""";
+
+	@Query(value = """
+			select n from Notification n
+				join fetch n.match m
+				join fetch m.host
+				left join fetch n.application a
+				left join fetch a.applicant
+				left join fetch n.proposal p
+				left join fetch p.recipient
+			""" + VISIBLE + "order by n.createdAt desc, n.id desc",
+			countQuery = "select count(n) from Notification n join n.match m " + VISIBLE)
+	Page<Notification> findVisible(Long recipientId, Instant from, boolean unreadOnly, Collection<String> categories,
+			Pageable pageable);
+
+	Optional<Notification> findByIdAndRecipientId(Long id, Long recipientId);
 
 	@Modifying
 	@Query("""

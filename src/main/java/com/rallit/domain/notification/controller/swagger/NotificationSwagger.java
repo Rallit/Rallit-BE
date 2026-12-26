@@ -1,0 +1,94 @@
+package com.rallit.domain.notification.controller.swagger;
+
+import com.rallit.domain.notification.dto.NotificationResponse;
+import com.rallit.domain.notification.enums.NotificationCategory;
+import com.rallit.global.apiPayload.ApiResponse;
+import com.rallit.global.apiPayload.PageResponse;
+import com.rallit.global.security.authentication.UserDetails;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+
+@Tag(name = "알림", description = "홈의 종 버튼으로 여는 알림 화면의 API입니다.")
+@SecurityRequirement(name = "bearerAuth")
+@ApiResponses(@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
+		description = "서비스 Bearer 토큰 누락, 만료 또는 인증 실패",
+		content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+				schema = @Schema(implementation = ApiResponse.class),
+				examples = @ExampleObject(name = "인증 필요", value = NotificationExamples.UNAUTHORIZED))))
+public interface NotificationSwagger {
+
+	@Operation(summary = "알림 목록",
+			description = """
+					알림 화면(HOME-05-01)에 씁니다. 최근에 생긴 알림이 먼저 나옵니다.
+
+					- [참가 매치]는 `PARTICIPATING`, [내가 연 매치]는 `HOSTING`, [추천 매치]는 `RECOMMENDED`를 `category`로 보냅니다. [전체보기]는 보내지 않습니다.
+					- [읽지않음]을 켜면 `unreadOnly=true`를 보냅니다. 이때 알림을 읽으면 목록에서 빠져 다음 페이지가 밀리므로, 읽은 뒤에는 첫 페이지부터 다시 부릅니다.
+					- 서울 날짜로 30일 전에 생긴 알림까지 나옵니다.
+					- 추천 매치 알림은 아직 만들지 않아 `RECOMMENDED`는 항상 빈 목록입니다.
+					- `profileImageUrl`은 내가 호스트면 신청하거나 제안받은 회원, 아니면 호스트의 사진입니다.
+
+					| `type` | 받는 사람 | 누르면 이동할 화면 | 쓰는 값 |
+					| --- | --- | --- | --- |
+					| `APPLICATION_RECEIVED` 신청 도착 | 호스트 | 신청자 관리(MCH-02-01) | `matchId` |
+					| `PARTICIPATION_CANCELED` 참가 취소 | 호스트 | 신청자 관리(MCH-02-01) | `matchId` |
+					| `APPLICATION_ACCEPTED` 신청 수락 | 신청자 | 신청 상세(MCH-03-02) | `applicationId` |
+					| `APPLICATION_REJECTED` 신청 거절 | 신청자 | 신청 상세 | `applicationId` |
+					| `MATCH_CONFIRMED` 매치 확정 | 확정된 참가자 | 신청 상세 | `applicationId` |
+					| `MATCH_CANCELED` 매치 취소 | 확정된 참가자, 수락을 기다리던 신청자 | 디자인 확인 전 | `matchId`, `applicationId` |
+					| `PROPOSAL_RECEIVED` 제안 도착 | 제안받은 회원 | 받은 제안(PLY-03-01) | `proposalId` |
+					| `PROPOSAL_REJECTED` 제안 거절 | 제안을 보낸 호스트 | 보낸 제안(PLY-01-04) | `proposalId` |
+
+					`type`은 앞으로 늘어납니다. 모르는 값이 오면 `title`과 `body`만 보여 주고 이동하지 않습니다.
+					""")
+	@ApiResponses({
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공",
+					useReturnTypeSchema = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							examples = {
+									@ExampleObject(name = "알림 목록", value = NotificationExamples.LIST),
+									@ExampleObject(name = "알림 없음", value = NotificationExamples.EMPTY)
+							})),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+					description = "분류, 읽지않음 또는 페이지 값이 올바르지 않습니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class),
+							examples = @ExampleObject(name = "잘못된 입력", value = NotificationExamples.BAD_REQUEST)))
+	})
+	ResponseEntity<ApiResponse<PageResponse<NotificationResponse>>> list(
+			@Parameter(hidden = true) UserDetails principal,
+			@Parameter(description = "분류. 보내지 않으면 전체") NotificationCategory category,
+			@Parameter(description = "읽지 않은 알림만 볼지 여부") boolean unreadOnly,
+			@Parameter(description = "0부터 시작하는 페이지") @Min(0) @Max(10000) int page,
+			@Parameter(description = "페이지당 요청할 최대 항목 수") @Min(1) @Max(50) int size);
+
+	@Operation(summary = "알림 읽음 처리",
+			description = "알림 화면(HOME-05-01)에서 알림을 누를 때 씁니다. 이미 읽은 알림이어도 200입니다.")
+	@ApiResponses({
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "읽음 처리 성공",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class),
+							examples = @ExampleObject(name = "읽음", value = NotificationExamples.READ))),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+					description = "알림 ID가 숫자가 아닙니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class),
+							examples = @ExampleObject(name = "잘못된 입력", value = NotificationExamples.BAD_REQUEST))),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+					description = "없는 알림이거나 다른 회원의 알림입니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class),
+							examples = @ExampleObject(name = "알림 없음", value = NotificationExamples.NOT_FOUND)))
+	})
+	ResponseEntity<ApiResponse<Void>> read(
+			@Parameter(hidden = true) UserDetails principal,
+			@Parameter(description = "알림 ID") Long notificationId);
+}

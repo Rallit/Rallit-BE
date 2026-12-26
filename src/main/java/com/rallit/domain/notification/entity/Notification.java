@@ -5,6 +5,7 @@ import java.time.Instant;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.entity.MatchProposal;
+import com.rallit.domain.notification.enums.NotificationCategory;
 import com.rallit.domain.notification.enums.NotificationType;
 import com.rallit.domain.user.entity.User;
 import com.rallit.global.entity.BaseEntity;
@@ -86,6 +87,27 @@ public class Notification extends BaseEntity {
 			String body) {
 		return new Notification(type, recipient, proposal.getMatch(), null, proposal, title, body,
 				dedupeKey(type, proposal.getId()));
+	}
+
+	public void read(Instant now) {
+		if (readAt == null) {
+			readAt = now;
+		}
+	}
+
+	public NotificationCategory getCategory() {
+		return isForHost() ? NotificationCategory.HOSTING : NotificationCategory.PARTICIPATING;
+	}
+
+	public User getCounterpart() {
+		if (!isForHost()) {
+			return match.getHost();
+		}
+		return application != null ? application.getApplicant() : proposal.getRecipient();
+	}
+
+	private boolean isForHost() {
+		return match.getHost().getId().equals(recipient.getId());
 	}
 
 	public static String dedupeKey(NotificationType type, Long sourceId) {
