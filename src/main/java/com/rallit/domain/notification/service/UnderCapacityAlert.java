@@ -48,7 +48,7 @@ public class UnderCapacityAlert implements ScheduledNotification {
 	}
 
 	@Override
-	@Transactional
+	@Transactional(timeout = TIMEOUT_SECONDS)
 	public void send(Long matchId) {
 		Match match = matches.findByIdForUpdate(matchId).orElseThrow();
 		Instant startsAt = match.getCourtSlot().getStartsAt();

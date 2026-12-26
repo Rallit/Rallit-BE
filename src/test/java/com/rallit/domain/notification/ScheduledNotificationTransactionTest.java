@@ -30,11 +30,13 @@ import com.rallit.domain.match.dto.request.MatchCancelRequest;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.entity.MatchProposal;
+import com.rallit.domain.match.enums.MatchApplicationCancelReason;
 import com.rallit.domain.match.enums.MatchCancelReason;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
 import com.rallit.domain.match.repository.MatchProposalRepository;
 import com.rallit.domain.match.repository.MatchRepository;
+import com.rallit.domain.match.service.MatchApplicationService;
 import com.rallit.domain.match.service.MatchCancellationService;
 import com.rallit.domain.match.service.MatchProposalService;
 import com.rallit.domain.notification.repository.NotificationRepository;
@@ -51,10 +53,13 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -64,6 +69,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(properties = "RALLIT_ENV_FILE=.env.test-disabled")
+@ExtendWith(OutputCaptureExtension.class)
 class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 
 	private static final int ROUNDS = 5;
@@ -74,6 +80,7 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 
 	@Autowired private ScheduledNotificationJob job;
 	@Autowired private MatchCancellationService cancellation;
+	@Autowired private MatchApplicationService participation;
 	@Autowired private PushSubscriptionRepository subscriptions;
 	@Autowired private UserRepository users;
 	@Autowired private CourtRepository courts;
@@ -127,8 +134,10 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 	}
 
 	@RepeatedTest(ROUNDS)
-	void savesOneReminderPerMemberWhenTwoServersRunTogether() throws Exception {
+	void savesOneReminderPerMemberWhenTwoServersRunTogether(CapturedOutput output) throws Exception {
 		race(() -> run(job::run), () -> run(job::run));
+
+		assertThat(output).doesNotContain("Scheduled notification");
 
 		assertThat(types(matchId)).containsExactly("MATCH_REMINDER", "MATCH_REMINDER");
 		assertThat(jdbc.queryForList("select recipient_user_id from notification where match_id = ?", Long.class, matchId))
@@ -136,8 +145,10 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 	}
 
 	@RepeatedTest(ROUNDS)
-	void neverRemindsAfterTheHostCanceled() throws Exception {
+	void neverRemindsAfterTheHostCanceled(CapturedOutput output) throws Exception {
 		race(() -> run(job::run), this::cancel);
+
+		assertThat(output).doesNotContain("Scheduled notification");
 
 		assertThat(types(matchId)).isIn(List.of("MATCH_CANCELED"),
 				List.of("MATCH_REMINDER", "MATCH_REMINDER", "MATCH_CANCELED"));
@@ -156,6 +167,45 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 		}
 
 		assertThat(types(matchId)).containsExactly("MATCH_CANCELED");
+	}
+
+	@RepeatedTest(ROUNDS)
+	void neverRemindsAfterTheParticipantLeft(CapturedOutput output) throws Exception {
+		race(() -> run(job::run), this::leave);
+
+		assertThat(output).doesNotContain("Scheduled notification");
+		assertThat(types(matchId)).isIn(List.of("PARTICIPATION_CANCELED"),
+				List.of("MATCH_REMINDER", "MATCH_REMINDER", "PARTICIPATION_CANCELED"));
+	}
+
+	@Test
+	void checksTheParticipantsAgainAfterWaitingForOneToLeave() throws Exception {
+		try (var executor = Executors.newSingleThreadExecutor()) {
+			transaction.execute(status -> {
+				leave();
+				entityManager.flush();
+				var waiting = executor.submit(job::run);
+				assertThatThrownBy(() -> waiting.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+				return waiting;
+			}).get(10, TimeUnit.SECONDS);
+		}
+
+		assertThat(types(matchId)).containsExactly("PARTICIPATION_CANCELED");
+	}
+
+	@Test
+	void movesOnFromAMatchThatStaysLocked(CapturedOutput output) throws Exception {
+		long other = openWithParticipant("2");
+		try (var executor = Executors.newSingleThreadExecutor()) {
+			transaction.executeWithoutResult(status -> {
+				matches.findByIdForUpdate(matchId);
+				assertThat(executor.submit(job::run)).succeedsWithin(Duration.ofSeconds(10));
+			});
+		}
+
+		assertThat(output).contains("Scheduled notification failed: type=MATCH_REMINDER, matchId=" + matchId);
+		assertThat(types(matchId)).isEmpty();
+		assertThat(types(other)).hasSize(2);
 	}
 
 	@Test
@@ -237,12 +287,38 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 		}
 	}
 
+	@Test
+	void keepsTheOverdueProposalPushUntilTheStart() throws Exception {
+		var dueAt = STARTS_AT.minus(Duration.ofHours(1));
+		long proposalId = matchProposals.save(MatchProposal.create(matches.getReferenceById(matchId),
+				member(Gender.MALE), null, dueAt)).getId();
+		jdbc.update("update match set status = 'CONFIRMED' where id = ?", matchId);
+		jdbc.update("update match_application set status = 'CANCELED' where match_id = ?", matchId);
+		when(clock.instant()).thenReturn(dueAt);
+		try (var push = new FakePushService()) {
+			subscriptions.save(push.subscription(host, "/phone"));
+
+			job.run();
+
+			var request = push.take();
+			assertThat(request.header("Ttl")).isEqualTo("3600");
+			assertThat(JsonPath.<String>read(request.payload(), "$.type")).isEqualTo("PROPOSAL_EXPIRED");
+			assertThat(JsonPath.<Number>read(request.payload(), "$.proposalId").longValue()).isEqualTo(proposalId);
+		}
+	}
+
 	private static Instant seoul(LocalDateTime time) {
 		return time.atZone(TimeConfig.SERVICE_ZONE).toInstant();
 	}
 
 	private Object cancel() {
 		return cancellation.cancelByHost(host.getId(), matchId, new MatchCancelRequest(MatchCancelReason.WEATHER, null));
+	}
+
+	private Object leave() {
+		return participation.cancel(member.getId(), jdbc.queryForObject(
+				"select id from match_application where match_id = ?", Long.class, matchId),
+				MatchApplicationCancelReason.SCHEDULE_CONFLICT);
 	}
 
 	private static Object run(Runnable task) {

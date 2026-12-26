@@ -3,9 +3,11 @@ package com.rallit.domain.notification.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import com.rallit.domain.match.entity.Match;
+import com.rallit.domain.match.entity.MatchProposal;
 import com.rallit.domain.match.enums.MatchProposalStatus;
 import com.rallit.domain.match.repository.MatchProposalRepository;
 import com.rallit.domain.match.repository.MatchRepository;
@@ -40,16 +42,18 @@ public class ProposalExpiry implements ScheduledNotification {
 	}
 
 	@Override
-	@Transactional
+	@Transactional(timeout = TIMEOUT_SECONDS)
 	public void send(Long matchId) {
 		Match match = matches.findByIdForUpdate(matchId).orElseThrow();
+		List<MatchProposal> waiting = proposals.findAllByMatchIdAndStatusForUpdate(matchId, MatchProposalStatus.PENDING);
 		Instant now = clock.instant();
-		if (!now.isBefore(match.getCourtSlot().getStartsAt())) {
+		Instant startsAt = match.getCourtSlot().getStartsAt();
+		if (!now.isBefore(startsAt)) {
 			return;
 		}
-		proposals.findAllByMatchIdAndStatusForUpdate(matchId, MatchProposalStatus.PENDING).stream()
+		waiting.stream()
 				.filter(proposal -> proposal.statusAt(now) == MatchProposalStatus.EXPIRED)
 				.forEach(proposal -> writer.save(Notification.of(type(), match.getHost(), proposal,
-						"보낸 제안의 답장 기한이 지났어요", MatchNotificationText.summary(match))));
+						"보낸 제안의 답장 기한이 지났어요", MatchNotificationText.summary(match)), startsAt));
 	}
 }

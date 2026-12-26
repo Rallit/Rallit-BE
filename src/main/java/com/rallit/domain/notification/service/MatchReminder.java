@@ -59,17 +59,18 @@ public class MatchReminder implements ScheduledNotification {
 	}
 
 	@Override
-	@Transactional
+	@Transactional(timeout = TIMEOUT_SECONDS)
 	public void send(Long matchId) {
 		Match match = matches.findByIdForUpdate(matchId).orElseThrow();
 		if (!UPCOMING.contains(match.getStatus())) {
 			return;
 		}
+		List<MatchApplication> confirmed = applications.findAllByMatchIdAndStatusInForUpdate(matchId,
+				List.of(MatchApplicationStatus.CONFIRMED));
 		Instant now = clock.instant();
 		Instant startsAt = match.getCourtSlot().getStartsAt();
 		MatchReminderTiming.at(now, startsAt).ifPresent(timing -> {
-			List<MatchApplication> participants = applications
-					.findAllWithApplicantByMatchIdAndStatusIn(matchId, List.of(MatchApplicationStatus.CONFIRMED)).stream()
+			List<MatchApplication> participants = confirmed.stream()
 					.filter(application -> timing.covers(application.getAcceptedAt(), startsAt))
 					.toList();
 			if (!participants.isEmpty()) {
