@@ -40,6 +40,13 @@ rallit:
   court:
     search:
       requests-per-minute: ${COURT_SEARCH_REQUESTS_PER_MINUTE:30}
+  web-push:
+    public-key: ${WEB_PUSH_PUBLIC_KEY:}
+    private-key: ${WEB_PUSH_PRIVATE_KEY:}
+    subject: ${WEB_PUSH_SUBJECT:https://rallit.co.kr}
+    time-to-live: 1d
+    connect-timeout: 3s
+    read-timeout: 5s
   reservation-scan:
     enabled: ${RESERVATION_SCAN_ENABLED:false}
     api-key: ${ANTHROPIC_API_KEY:}

@@ -109,6 +109,8 @@ chmod 600 .env
 | `FRONTEND_CALLBACK_URL`, `ADMIN_FRONTEND_CALLBACK_URL` | 배포된 일반·운영자 FE의 로그인 완료 주소 |
 | `SERVICE_ORIGINS`, `ADMIN_ORIGINS` | 배포된 FE의 정확한 Origin. 여러 개면 쉼표로 구분 |
 | `AWS_REGION`, `S3_BUCKET`, `S3_PRESIGNED_*` | 이미지 저장소 설정. [5장](#5-s3-이미지-저장소) 참고 |
+| `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY` | 웹 푸시 서명 키(VAPID). `npx web-push generate-vapid-keys`가 출력하는 두 값을 환경마다 따로 설정. 둘 다 비우면 웹 푸시를 보내지 않고, 하나만 있으면 앱이 시작되지 않음. **공개키를 바꾸면 기존 구독이 모두 무효가 되므로 재배포할 때 새로 만들지 않음** |
+| `WEB_PUSH_SUBJECT` | 선택. 푸시 서버가 연락할 `https://` 주소(기본 `https://rallit.co.kr`). `localhost`는 Safari 푸시 서버가 거절 |
 | `RESERVATION_SCAN_ENABLED`, `ANTHROPIC_API_KEY` | 예약 내역 스캔(자동 입력) 사용 여부와 Claude API 키. 키가 없거나 `false`면 스캔 API가 503을 반환하고 FE는 직접 입력으로 전환. 키는 Claude Console에서 발급하고 월 사용 한도를 설정 |
 | `RESERVATION_SCAN_MODEL`, `RESERVATION_SCAN_EFFORT`, `RESERVATION_SCAN_TIMEOUT`, `RESERVATION_SCAN_REQUESTS_PER_MINUTE`, `RESERVATION_SCAN_INPUT_PRICE`, `RESERVATION_SCAN_OUTPUT_PRICE` | 선택. 모델(기본 `claude-haiku-5-5`), effort(기본 `low`), 요청 시간 제한(기본 15초), 회원별 분당 분석 한도(기본 5), 비용 로그 계산용 100만 토큰당 가격(USD, 기본 0.10·0.50) |
 

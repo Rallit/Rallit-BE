@@ -29,6 +29,7 @@ erDiagram
     PAYMENT ||--o{ PAYMENT_REFUND : refunds
     MATCH ||--o| SETTLEMENT : settles
     USERS ||--o{ NOTIFICATION : receives
+    USERS ||--o{ PUSH_SUBSCRIPTION : registers
     MATCH |o--o{ NOTIFICATION : about
     MATCH_APPLICATION |o--o{ NOTIFICATION : about
     MATCH_PROPOSAL |o--o{ NOTIFICATION : about
@@ -196,6 +197,13 @@ erDiagram
         varchar dedupe_key UK
         timestamptz read_at
     }
+    PUSH_SUBSCRIPTION {
+        bigint id PK
+        bigint user_id FK
+        varchar endpoint UK
+        varchar p256dh
+        varchar auth
+    }
     IMAGE_UPLOAD {
         uuid id PK
         bigint owner_id FK
@@ -219,6 +227,7 @@ erDiagram
 - **매칭 요청:** 사용자가 저장한 검색 조건을 `conditions`(JSONB)에 보관합니다. 만료 시각(`expires_at`)이 지나거나 삭제(`deleted_at`)되면 비활성 요청으로 봅니다.
 - **결제:** 결제 시도와 환불 이력을 분리하고, 결과 불명 상황을 위한 `UNKNOWN` 상태를 관리합니다.
 - **알림:** 매치, 신청, 제안의 상태를 바꾸는 트랜잭션에서 알림(`notification`)을 함께 저장합니다. 제목과 본문은 만들 때의 문구를 그대로 보관하고, 분류와 상대 프로필 사진은 매치, 신청(`match_application_id`), 제안(`match_proposal_id`) 참조로 계산합니다. 같은 일로 두 번 생기지 않도록 `dedupe_key`에 알림 종류와 신청 또는 제안 ID를 저장합니다.
+- **웹 푸시:** 회원이 알림을 허용한 브라우저를 `push_subscription`에 저장하고, 알림이 커밋된 뒤 각 브라우저의 푸시 서버로 보냅니다. `endpoint`는 브라우저마다 하나이며, 다른 회원이 같은 브라우저를 등록하면 그 회원의 것으로 바뀝니다. 푸시 서버가 만료됐다고 답한 구독은 지웁니다. 보낸 기록은 남기지 않습니다.
 - **이미지:** 프로필·코트 썸네일 이미지는 S3 Presigned URL로 업로드하고, DB에는 URL 대신 객체 키(`profile_image_key`, `thumbnail_image_key`)만 저장합니다. 업로드 발급 이력은 `image_upload`로 관리하며, `target_id`는 `purpose`에 따라 회원 ID(`PROFILE`, `RESERVATION_SCAN`) 또는 코트 ID(`COURT`)를 가리킵니다.
 - **삭제:** 결제·정산 기록 보존을 위해 회원과 매치는 물리 삭제하지 않습니다.
 
