@@ -23,6 +23,7 @@ public record MatchDetailResponse(Long matchId, MatchStatus matchStatus, List<Ma
 		@Schema(description = "호스트와 같은 성별만 모집하는지 여부") boolean sameGenderOnly,
 		@Schema(description = "호스트 성별이자 모집하는 성별. `sameGenderOnly`가 false이면 null입니다.",
 				types = {"string", "null"}) Gender hostGender,
+		@Schema(description = "랭킹 매치 여부") boolean ranked,
 		Instant recruitmentDeadline,
 		@Schema(description = "모집 마감과 최종 마감(경기 시작 1시간 전)이 모두 지나지 않았는지 여부") boolean recruitmentOpen,
 		@Schema(description = "조회 시점에 현재 로그인 회원이 신청 가능한지 여부") boolean canApply,
@@ -40,7 +41,7 @@ public record MatchDetailResponse(Long matchId, MatchStatus matchStatus, List<Ma
 		var host = match.getHost();
 		return new MatchDetailResponse(card.matchId(), card.matchStatus(), card.matchTypes(), card.startsAt(), card.endsAt(),
 				card.participationFee(), card.minNtrp(), card.maxNtrp(), card.currentParticipantCount(), card.capacity(),
-				card.sameGenderOnly(), card.hostGender(),
+				card.sameGenderOnly(), card.hostGender(), card.ranked(),
 				match.getRecruitmentDeadline(), recruitmentOpen,
 				blockReason == null, blockReason == null ? null : blockReason.getReason().getCode(),
 				match.getMaleRecruitCount(), match.getFemaleRecruitCount(),

@@ -164,6 +164,23 @@ class MatchListIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void showsWhetherTheMatchIsRankedInListAndDetail() throws Exception {
+		var court = court(MAPO);
+		long ranked = open(match(court, date, "10:00").ranked(true));
+		long unranked = open(match(court, date, "11:00"));
+		String auth = bearer(member(Gender.FEMALE));
+
+		list(auth, "sort", "EARLIEST")
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.items[0].matchId").value(ranked))
+				.andExpect(jsonPath("$.result.items[0].ranked").value(true))
+				.andExpect(jsonPath("$.result.items[1].matchId").value(unranked))
+				.andExpect(jsonPath("$.result.items[1].ranked").value(false));
+		detail(auth, ranked).andExpect(jsonPath("$.result.ranked").value(true));
+		detail(auth, unranked).andExpect(jsonPath("$.result.ranked").value(false));
+	}
+
+	@Test
 	void runsTheSameNumberOfQueriesRegardlessOfTheNumberOfCourtsAndHosts() throws Exception {
 		open(match(court(MAPO), date, "10:00").sameGenderOnly(true));
 		String auth = bearer(member(Gender.FEMALE));
@@ -260,7 +277,7 @@ class MatchListIntegrationTest extends IntegrationTestSupport {
 
 	@ParameterizedTest
 	@ValueSource(strings = {"sort", "dates", "startTimeFrom", "startTimeTo", "matchTypes", "areaCodes", "minNtrp",
-			"maxNtrp", "sameGenderOnly", "applicableOnly"})
+			"maxNtrp", "sameGenderOnly", "applicableOnly", "rankedOnly"})
 	void treatsAnEmptyValueAsNoCondition(String parameter) throws Exception {
 		long first = open(match(court(MAPO), date, "10:00"));
 		long second = open(match(court(JUNG), date, "22:00").sameGenderOnly(true));
@@ -323,6 +340,27 @@ class MatchListIntegrationTest extends IntegrationTestSupport {
 		assertIds(list(woman, "sameGenderOnly", "true", "applicableOnly", "true"), byWoman);
 		assertIds(list(bearer(member(Gender.MALE)), "sameGenderOnly", "true"), byMan);
 		list(woman).andExpect(jsonPath("$.result.totalElements").value(3));
+	}
+
+	@Test
+	void rankedOnlyShowsOnlyRankedMatches() throws Exception {
+		var mapo = court(MAPO);
+		long first = open(match(mapo, date, "10:00").ranked(true));
+		long unranked = open(match(mapo, date, "11:00"));
+		long second = open(match(court(JUNG), date, "12:00").ranked(true));
+		var viewer = member(Gender.FEMALE);
+		String auth = bearer(viewer);
+
+		assertIds(list(auth, "sort", "EARLIEST", "rankedOnly", "true"), first, second);
+		assertIds(list(auth, "sort", "EARLIEST", "rankedOnly", "false"), first, unranked, second);
+		assertIds(list(auth, "sort", "EARLIEST"), first, unranked, second);
+		assertIds(list(auth, "rankedOnly", "true", "areaCodes", JUNG), second);
+		list(auth, "rankedOnly", "true", "size", "1")
+				.andExpect(jsonPath("$.result.totalElements").value(2))
+				.andExpect(jsonPath("$.result.hasNext").value(true));
+		entityManager.persist(EntityFixtures.matchApplication(entityManager.find(Match.class, first), viewer));
+		assertIds(list(auth, "rankedOnly", "true", "applicableOnly", "true"), second);
+		assertBadRequest(list(auth, "rankedOnly", "ranked"), "COMMON400");
 	}
 
 	@Test

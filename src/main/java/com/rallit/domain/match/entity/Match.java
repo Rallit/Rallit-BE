@@ -77,6 +77,9 @@ public class Match extends BaseEntity {
 	private boolean sameGenderOnly;
 
 	@Column(nullable = false)
+	private boolean ranked;
+
+	@Column(nullable = false)
 	private Integer participationFee;
 
 	@Column(nullable = false)
@@ -113,7 +116,7 @@ public class Match extends BaseEntity {
 	@Builder
 	private Match(CourtSlot courtSlot, User host, Set<MatchType> matchTypes, Integer maleRecruitCount,
 			Integer femaleRecruitCount, BigDecimal minNtrp, BigDecimal maxNtrp, Integer participationFee,
-			Instant recruitmentDeadline, Set<AgeGroup> preferredAgeGroups, boolean sameGenderOnly) {
+			Instant recruitmentDeadline, Set<AgeGroup> preferredAgeGroups, boolean sameGenderOnly, boolean ranked) {
 		validateNtrpRange(minNtrp, maxNtrp);
 		this.courtSlot = courtSlot;
 		this.host = host;
@@ -123,6 +126,7 @@ public class Match extends BaseEntity {
 		this.minNtrp = minNtrp;
 		this.maxNtrp = maxNtrp;
 		this.sameGenderOnly = sameGenderOnly;
+		this.ranked = ranked;
 		this.participationFee = participationFee;
 		this.recruitmentDeadline = recruitmentDeadline;
 		if (preferredAgeGroups != null) {

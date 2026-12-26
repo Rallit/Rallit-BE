@@ -33,6 +33,7 @@ import com.rallit.global.apiPayload.code.status.ErrorStatus;
 import com.rallit.global.apiPayload.exception.GeneralException;
 import com.rallit.global.config.TimeConfig;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -69,13 +70,15 @@ public class MatchDiscoveryService {
 				filter.areaCodes().isEmpty(), filter.areaCodes(),
 				Objects.requireNonNullElse(filter.minNtrp(), Ntrp.LOWEST),
 				Objects.requireNonNullElse(filter.maxNtrp(), Ntrp.HIGHEST),
-				filter.sameGenderOnly(), filter.applicableOnly(), userId, viewer.getGender(),
+				filter.sameGenderOnly(), filter.applicableOnly(), filter.rankedOnly(), userId, viewer.getGender(),
 				MatchApplicationStatus.REAPPLY_BLOCKING, recommended, activityAreaCodes, viewer.getNtrp(),
 				PageRequest.of(page, size));
-		MatchPageRange.requireInRange(result);
-		var counts = occupiedSeats(result.stream().map(Match::getId).toList());
-		return PageResponse.from(result.map(match -> MatchListItemResponse.from(match,
-				counts.getOrDefault(match.getId(), 0L))));
+		return listItems(result);
+	}
+
+	public PageResponse<MatchListItemResponse> hostedBy(Long hostId, int page, int size) {
+		return listItems(matches.findRecruitingMatchesByHostId(hostId, MatchStatus.RECRUITING, now(),
+				PageRequest.of(page, size)));
 	}
 
 	public MatchDetailResponse detail(Long matchId, Long userId) {
@@ -110,6 +113,13 @@ public class MatchDiscoveryService {
 		if (!areaCodes.isEmpty() && areas.findAllByCodeIn(areaCodes).size() != areaCodes.size()) {
 			throw new GeneralException(MatchErrorStatus.MATCH_INVALID_SEARCH_AREA);
 		}
+	}
+
+	private PageResponse<MatchListItemResponse> listItems(Page<Match> page) {
+		MatchPageRange.requireInRange(page);
+		var counts = occupiedSeats(page.stream().map(Match::getId).toList());
+		return PageResponse.from(page.map(match -> MatchListItemResponse.from(match,
+				counts.getOrDefault(match.getId(), 0L))));
 	}
 
 	private Map<Long, Long> occupiedSeats(List<Long> ids) {

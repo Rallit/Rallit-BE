@@ -91,6 +91,27 @@ class MatchRepositoryTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void matchesAreUnrankedUnlessSpecified() {
+		CourtSlot unrankedSlot = courtSlotRepository.save(EntityFixtures.courtSlot(court, host, "3", MATCH_STARTS_AT));
+		CourtSlot rankedSlot = courtSlotRepository.save(EntityFixtures.courtSlot(court, host, "4", MATCH_STARTS_AT));
+		Long unrankedId = matchRepository.saveAndFlush(EntityFixtures.match(unrankedSlot, host)).getId();
+		Long rankedId = matchRepository.saveAndFlush(Match.builder()
+				.courtSlot(rankedSlot)
+				.host(host)
+				.matchTypes(Set.of(MatchType.SINGLES))
+				.maleRecruitCount(1)
+				.femaleRecruitCount(0)
+				.participationFee(7000)
+				.recruitmentDeadline(MATCH_STARTS_AT)
+				.ranked(true)
+				.build()).getId();
+		entityManager.clear();
+
+		assertThat(matchRepository.findById(unrankedId)).get().returns(false, Match::isRanked);
+		assertThat(matchRepository.findById(rankedId)).get().returns(true, Match::isRanked);
+	}
+
+	@Test
 	void keepsTheSameInstantAfterRoundTripRegardlessOfSessionTimeZone() {
 		jdbcTemplate.execute("SET LOCAL TIME ZONE 'America/Los_Angeles'");
 		CourtSlot courtSlot = courtSlotRepository.saveAndFlush(
@@ -240,8 +261,8 @@ class MatchRepositoryTest extends IntegrationTestSupport {
 
 	private List<Long> recruitingMatchIds(Instant now) {
 		return matchRepository.findRecruitingMatches(MatchStatus.RECRUITING, now, true, Set.of(), true, now, now,
-				Set.of(), LocalTime.MIDNIGHT, true, 0, true, Set.of(), Ntrp.LOWEST, Ntrp.HIGHEST, false, false, host.getId(),
-				host.getGender(), Set.of(), false, Set.of(), host.getNtrp(), PageRequest.of(0, 100))
+				Set.of(), LocalTime.MIDNIGHT, true, 0, true, Set.of(), Ntrp.LOWEST, Ntrp.HIGHEST, false, false, false,
+				host.getId(), host.getGender(), Set.of(), false, Set.of(), host.getNtrp(), PageRequest.of(0, 100))
 				.map(Match::getId).getContent();
 	}
 }

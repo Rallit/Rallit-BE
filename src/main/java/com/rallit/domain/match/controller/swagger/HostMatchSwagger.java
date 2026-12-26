@@ -3,8 +3,10 @@ package com.rallit.domain.match.controller.swagger;
 import com.rallit.domain.match.dto.request.MatchCancelRequest;
 import com.rallit.domain.match.dto.response.MatchCancelResponse;
 import com.rallit.domain.match.dto.response.MatchConfirmResponse;
+import com.rallit.domain.match.dto.response.MatchListItemResponse;
 import com.rallit.domain.match.dto.response.MatchRecruitmentExtendResponse;
 import com.rallit.global.apiPayload.ApiResponse;
+import com.rallit.global.apiPayload.PageResponse;
 import com.rallit.global.security.authentication.UserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -15,12 +17,49 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
 @Tag(name = "호스트 - 매치 관리", description = "'내가 연 매치' 화면(04-D)에서 호스트가 자신이 개설한 매치를 관리하는 API입니다.")
 @SecurityRequirement(name = "bearerAuth")
 public interface HostMatchSwagger {
+
+	@Operation(summary = "내가 연 모집 중 매치",
+			description = """
+					경기 제안 보내기 화면의 [내가 연 매치에서 고르기](PLY-02-02)에서 제안할 매치를 고를 때 씁니다.
+
+					- 내가 연 매치 중 모집 중(`RECRUITING`)이고 모집 마감과 최종 마감(경기 시작 1시간 전)이 모두 지나지 않은 매치만 나옵니다. 하나도 없으면 빈 목록입니다.
+					- 경기 시작 시각이 빠른 순이고, 같으면 매치 ID가 작은 순입니다.
+					- 항목은 홈의 매치 목록과 같은 형식입니다.
+					- 자리가 모두 찬 매치도 나옵니다. `currentParticipantCount`와 `capacity`로 구분합니다.
+					""")
+	@ApiResponses({
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공",
+					useReturnTypeSchema = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							examples = {
+									@ExampleObject(name = "내가 연 모집 중 매치", value = HostMatchApplicationExamples.HOST_MATCHES),
+									@ExampleObject(name = "연 매치 없음", value = MatchDiscoveryExamples.EMPTY_LIST)
+							})),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+					description = "페이지 값이 올바르지 않거나 결과 범위를 벗어났습니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class),
+							examples = @ExampleObject(name = "페이지 범위 초과",
+									value = MatchDiscoveryExamples.PAGE_OUT_OF_RANGE))),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
+					description = "서비스 Bearer 토큰 누락, 만료 또는 인증 실패",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class),
+							examples = @ExampleObject(name = "인증 필요", value = HostMatchApplicationExamples.UNAUTHORIZED)))
+	})
+	ResponseEntity<ApiResponse<PageResponse<MatchListItemResponse>>> list(
+			@Parameter(hidden = true) UserDetails principal,
+			@Parameter(description = "0부터 시작하는 페이지. 첫 페이지 이후 결과 범위를 벗어나면 400입니다.")
+			@Min(0) @Max(10000) int page,
+			@Parameter(description = "페이지당 요청할 최대 항목 수")
+			@Min(1) @Max(50) int size);
 
 	@Operation(summary = "매치 취소",
 			description = """

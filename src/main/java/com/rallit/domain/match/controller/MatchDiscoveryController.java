@@ -45,11 +45,12 @@ public class MatchDiscoveryController implements MatchDiscoverySwagger {
 			@RequestParam(required = false) BigDecimal maxNtrp,
 			@RequestParam(defaultValue = "false") boolean sameGenderOnly,
 			@RequestParam(defaultValue = "false") boolean applicableOnly,
+			@RequestParam(defaultValue = "false") boolean rankedOnly,
 			@RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "20") int size) {
 		requireOnboarding(principal);
 		var filter = MatchListFilter.of(dates, startTimeFrom, startTimeTo, matchTypes, areaCodes, minNtrp,
-				maxNtrp, sameGenderOnly, applicableOnly);
+				maxNtrp, sameGenderOnly, applicableOnly, rankedOnly);
 		return ResponseEntity.ok(ApiResponse.onSuccess(discovery.list(principal.userId(), filter, sort, page, size)));
 	}
 

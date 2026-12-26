@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import java.util.Map;
 
 import com.rallit.domain.match.exception.MatchErrorStatus;
@@ -128,7 +129,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath(detail + ".security[0].bearerAuth").exists())
         .andExpect(jsonPath(list + ".parameters[*].name",
             containsInAnyOrder("sort", "dates", "startTimeFrom", "startTimeTo", "matchTypes", "areaCodes",
-                "minNtrp", "maxNtrp", "sameGenderOnly", "applicableOnly", "page", "size")))
+                "minNtrp", "maxNtrp", "sameGenderOnly", "applicableOnly", "rankedOnly", "page", "size")))
         .andExpect(jsonPath(list + ".parameters[?(@.name == 'areaCodes')].schema.maxItems").value(3))
         .andExpect(jsonPath(list + ".parameters[?(@.name == 'sort')].schema.default").value("RECOMMENDED"))
         .andExpect(jsonPath(list + ".parameters[?(@.name == 'sort')].schema.enum[*]",
@@ -136,6 +137,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath(list + ".parameters[?(@.name == 'dates')].schema.items.format").value("date"))
         .andExpect(jsonPath(list + ".parameters[?(@.name == 'dates')].schema.maxItems").value(14))
         .andExpect(jsonPath(list + ".parameters[?(@.name == 'applicableOnly')].schema.default").value(false))
+        .andExpect(jsonPath(list + ".parameters[?(@.name == 'rankedOnly')].schema.default").value(false))
         .andExpect(jsonPath(list + ".parameters[?(@.name == 'size')].schema.maximum").value(50))
         .andExpect(jsonPath(detail + ".parameters[0].name").value("matchId"))
         .andExpect(jsonPath(detail + ".parameters[0].required").value(true))
@@ -151,6 +153,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
             .value("2026-11-15T04:00:00Z"))
         .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.startsAt.format").value("date-time"))
         .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.sameGenderOnly.type").value("boolean"))
+        .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.ranked.type").value("boolean"))
         .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.hostGender.enum",
             containsInAnyOrder("MALE", "FEMALE")))
         .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.hostGender.type[*]",
@@ -165,6 +168,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath("$.components.schemas.CourtInfo.properties.kakaoPlaceId.type[*]",
             containsInAnyOrder("string", "null")))
         .andExpect(jsonPath("$.components.schemas.MatchDetailResponse.properties.sameGenderOnly.type").value("boolean"))
+        .andExpect(jsonPath("$.components.schemas.MatchDetailResponse.properties.ranked.type").value("boolean"))
         .andExpect(jsonPath("$.components.schemas.MatchDetailResponse.properties.hostGender.enum",
             containsInAnyOrder("MALE", "FEMALE")))
         .andExpect(jsonPath("$.components.schemas.MatchDetailResponse.properties.hostGender.type[*]",
@@ -383,6 +387,35 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath(time + ".delete.responses['204'].content").doesNotExist())
         .andExpect(jsonPath(time + ".delete.responses['404']" + json + ".example.code")
             .value("SAVED_TIME_NOT_FOUND"));
+  }
+
+  @Test
+  void swaggerDocumentsHostedMatchLists() throws Exception {
+    String mine = "$.paths['/api/v1/host/matches'].get";
+    String hosted = "$.paths['/api/v1/users/{userId}/hosted-matches'].get";
+    var docs = mvc.perform(get("/v3/api-docs"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(mine + ".tags[0]").value("호스트 - 매치 관리"))
+        .andExpect(jsonPath(mine + ".security[0].bearerAuth").exists())
+        .andExpect(jsonPath(mine + ".parameters[*].name", containsInAnyOrder("page", "size")))
+        .andExpect(jsonPath(mine + ".parameters[?(@.name == 'size')].schema.maximum").value(50))
+        .andExpect(jsonPath(mine + ".responses['200'].content['application/json']"
+            + ".examples['내가 연 모집 중 매치'].value.result.items[0].currentParticipantCount").value(2))
+        .andExpect(jsonPath(mine + ".responses['400'].content['application/json']"
+            + ".examples['페이지 범위 초과'].value.code").value("MATCH_PAGE_OUT_OF_RANGE"))
+        .andExpect(jsonPath(hosted + ".tags[0]").value("플레이어"))
+        .andExpect(jsonPath(hosted + ".security[0].bearerAuth").exists())
+        .andExpect(jsonPath(hosted + ".parameters[*].name", containsInAnyOrder("userId", "page", "size")))
+        .andExpect(jsonPath(hosted + ".responses['400'].content['application/json']").exists())
+        .andExpect(jsonPath(hosted + ".responses['403'].content['application/json']").exists())
+        .andExpect(jsonPath(hosted + ".responses['404'].content['application/json']").exists())
+        .andReturn().getResponse();
+    JsonNode openApi = json.readTree(docs.getContentAsString());
+
+    for (String path : List.of("/api/v1/host/matches", "/api/v1/users/{userId}/hosted-matches")) {
+      assertThat(paginationSchema(openApi, path).at("/properties/items/items/$ref").asText())
+          .isEqualTo("#/components/schemas/MatchListItemResponse");
+    }
   }
 
   private JsonNode paginationSchema(JsonNode openApi, String path) {

@@ -1,5 +1,6 @@
 package com.rallit.domain.user.controller.swagger;
 
+import com.rallit.domain.match.dto.response.MatchListItemResponse;
 import com.rallit.domain.user.dto.PlayerResponse;
 import com.rallit.domain.user.dto.PublicProfileResponse;
 import com.rallit.domain.user.dto.RecentPlayerResponse;
@@ -26,6 +27,14 @@ import org.springframework.http.ResponseEntity;
 @Tag(name = "플레이어")
 @SecurityRequirement(name = "bearerAuth")
 public interface PlayerSwagger {
+
+  String USER_NOT_FOUND_EXAMPLE = """
+      {
+        "isSuccess": false,
+        "code": "USER_NOT_FOUND",
+        "message": "회원을 찾을 수 없습니다."
+      }
+      """;
 
   @Operation(
       summary = "플레이어 찾기 목록",
@@ -146,14 +155,47 @@ public interface PlayerSwagger {
       responseCode = "404", description = "조회할 수 없는 회원",
       content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
           schema = @Schema(implementation = ApiResponse.class),
-          examples = @ExampleObject(value = """
-              {
-                "isSuccess": false,
-                "code": "USER_NOT_FOUND",
-                "message": "회원을 찾을 수 없습니다."
-              }
-              """)))
+          examples = @ExampleObject(value = USER_NOT_FOUND_EXAMPLE)))
   ResponseEntity<ApiResponse<PublicProfileResponse>> profile(
       @Parameter(hidden = true) UserDetails principal,
       @Parameter(description = "조회할 회원 ID", example = "1") Long userId);
+
+  @Operation(
+      summary = "다른 회원의 호스팅 매치 목록",
+      description = """
+          - 공개 프로필(MY-01-06)의 호스팅 매치에 씁니다. 카드 한 장만 보여 줄 때는 `size=1`로 조회하고, 전체 건수는 `result.totalElements`로 확인합니다.
+          - 이 회원이 연 매치 중 모집 중이고 모집 마감과 최종 마감(경기 시작 1시간 전)이 모두 지나지 않은 매치만 나옵니다. 없으면 빈 목록입니다.
+          - 경기 시작 시각이 빠른 순이고, 같으면 매치 ID가 작은 순입니다. 항목은 홈의 매치 목록과 같은 형식입니다.
+          - 첫 페이지 이후 결과 범위를 벗어난 `page`는 400입니다.
+          """)
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "200", description = "조회 성공", useReturnTypeSchema = true)
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "400", description = "페이지 값이 올바르지 않거나 결과 범위를 벗어났습니다.",
+      content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+          schema = @Schema(implementation = ApiResponse.class),
+          examples = @ExampleObject(name = "페이지 범위 초과", value = """
+              {
+                "isSuccess": false,
+                "code": "MATCH_PAGE_OUT_OF_RANGE",
+                "message": "요청한 페이지가 매치 목록의 범위를 벗어났습니다."
+              }
+              """)))
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "403", description = "온보딩을 완료하지 않은 회원",
+      content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+          schema = @Schema(implementation = ApiResponse.class),
+          examples = @ExampleObject(value = UserSwagger.ONBOARDING_REQUIRED_EXAMPLE)))
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "404", description = "조회할 수 없는 회원",
+      content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+          schema = @Schema(implementation = ApiResponse.class),
+          examples = @ExampleObject(value = USER_NOT_FOUND_EXAMPLE)))
+  ResponseEntity<ApiResponse<PageResponse<MatchListItemResponse>>> hostedMatches(
+      @Parameter(hidden = true) UserDetails principal,
+      @Parameter(description = "조회할 회원 ID", example = "1") Long userId,
+      @Parameter(description = "0부터 시작하는 페이지")
+      @Min(0) @Max(10000) int page,
+      @Parameter(description = "페이지당 요청할 최대 항목 수")
+      @Min(1) @Max(50) int size);
 }

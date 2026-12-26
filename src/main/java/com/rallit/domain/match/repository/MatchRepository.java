@@ -41,6 +41,8 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			and s.startsAt > timestampadd(hour, 1, :now) and m.recruitmentDeadline > :now
 			""";
 
+	String HOSTED_RECRUITING_FILTER = RECRUITING_FILTER + "and m.host.id = :hostId ";
+
 	String MATCH_TYPE_EXISTS = """
 			exists (
 				select t from Match candidate join candidate.matchTypes t
@@ -99,7 +101,8 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			+ "and cast(" + LOCAL_STARTS_AT + " as LocalTime) >= :startTime "
 			+ "and (:anyEndTime = true or " + LOCAL_ENDS_AT
 			+ " <= timestampadd(minute, :endMinute, cast(" + LOCAL_START_DATE + " as LocalDateTime))) "
-			+ "and (:applicableOnly = false or (" + APPLICABLE_CONDITION + ")) ";
+			+ "and (:applicableOnly = false or (" + APPLICABLE_CONDITION + ")) "
+			+ "and (:rankedOnly = false or m.ranked = true) ";
 
 	String HOME_RECOMMENDATION_FILTER = RECRUITING_FILTER + MATCH_TYPE_FILTER + APPLICANT_FILTER
 			+ SAME_GENDER_PREFERENCE_FILTER + """
@@ -128,7 +131,7 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			boolean allTypes, Collection<MatchType> types, boolean allDates, Instant from, Instant before,
 			Collection<LocalDate> dates, LocalTime startTime, boolean anyEndTime, long endMinute,
 			boolean allAreas, Collection<String> areaCodes, BigDecimal minimumNtrp, BigDecimal maximumNtrp,
-			boolean sameGenderOnly, boolean applicableOnly, Long applicantId, Gender gender,
+			boolean sameGenderOnly, boolean applicableOnly, boolean rankedOnly, Long applicantId, Gender gender,
 			Collection<MatchApplicationStatus> blockingStatuses, boolean recommended,
 			Collection<String> activityAreaCodes, BigDecimal ntrp, Pageable pageable);
 
@@ -174,6 +177,17 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			where m.id = :id and m.status = :matchStatus and s.startsAt > :now
 			""")
 	Optional<Match> findDiscoveryDetail(Long id, MatchStatus matchStatus, Instant now);
+
+	@Query(value = """
+			select m from Match m
+			join fetch m.host
+			join fetch m.courtSlot s
+			join fetch s.court c
+			left join fetch c.area
+			""" + HOSTED_RECRUITING_FILTER + "order by " + START_ORDER, countQuery = """
+			select count(m) from Match m join m.courtSlot s
+			""" + HOSTED_RECRUITING_FILTER)
+	Page<Match> findRecruitingMatchesByHostId(Long hostId, MatchStatus matchStatus, Instant now, Pageable pageable);
 
 	@Query("select m.host.id from Match m where m.id = :id")
 	Optional<Long> findHostIdById(@Param("id") Long id);
