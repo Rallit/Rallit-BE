@@ -62,9 +62,11 @@ public class WebPushClient {
 		var endpoint = URI.create(subscription.getEndpoint());
 		try {
 			var status = retry.execute(() -> {
+				if (!stillOwned.getAsBoolean()) {
+					return null;
+				}
 				var timeToLive = timeToLive(pushUntil);
-				return timeToLive.isPositive() && stillOwned.getAsBoolean()
-						? post(endpoint, subscription, payload, timeToLive) : null;
+				return timeToLive.isPositive() ? post(endpoint, subscription, payload, timeToLive) : null;
 			});
 			if (status == null) {
 				return Result.SKIPPED;

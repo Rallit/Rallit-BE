@@ -1,6 +1,8 @@
 package com.rallit.domain.notification.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
 import java.security.Signature;
@@ -146,6 +148,20 @@ class WebPushClientTest {
 	}
 
 	@Test
+	void sendsNothingWhenTheMessageStopsBeingTrueWhileCheckingTheRecipient() throws Exception {
+		Clock clock = mock();
+		when(clock.instant()).thenReturn(NOW);
+
+		assertThat(client(keys.publicKey(), keys.privateKey(), clock).send(push.subscription(null, "/device"), PAYLOAD,
+				NOW.plusSeconds(1), () -> {
+					when(clock.instant()).thenReturn(NOW.plusSeconds(1));
+					return true;
+				})).isEqualTo(Result.SKIPPED);
+
+		assertThat(push.takeWithin(200)).isNull();
+	}
+
+	@Test
 	void isOffWithoutKeys() {
 		assertThat(client("", "").isEnabled()).isFalse();
 		assertThat(client.isEnabled()).isTrue();
@@ -156,9 +172,12 @@ class WebPushClientTest {
 	}
 
 	private static WebPushClient client(String publicKey, String privateKey) {
+		return client(publicKey, privateKey, Clock.fixed(NOW, ZoneOffset.UTC));
+	}
+
+	private static WebPushClient client(String publicKey, String privateKey, Clock clock) {
 		var properties = new WebPushProperties(publicKey, privateKey, "https://rallit.co.kr", Duration.ofDays(1),
 				Duration.ofSeconds(1), Duration.ofSeconds(1));
-		return new WebPushClient(new WebPushConfiguration().webPushRestClient(properties), properties,
-				Clock.fixed(NOW, ZoneOffset.UTC));
+		return new WebPushClient(new WebPushConfiguration().webPushRestClient(properties), properties, clock);
 	}
 }
