@@ -58,4 +58,18 @@ final class NotificationExamples {
 	static final String UNAUTHORIZED = "{\"isSuccess\":false,\"code\":\"AUTH401\",\"message\":\"인증이 필요합니다.\"}";
 	static final String NOT_FOUND =
 			"{\"isSuccess\":false,\"code\":\"NOTIFICATION_NOT_FOUND\",\"message\":\"알림을 찾을 수 없습니다.\"}";
+	static final String PUBLIC_KEY = """
+			{
+			  "isSuccess": true,
+			  "code": "COMMON200",
+			  "message": "성공입니다.",
+			  "result": {
+			    "publicKey": "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8"
+			  }
+			}
+			""";
+	static final String SUBSCRIBED =
+			"{\"isSuccess\":true,\"code\":\"COMMON200\",\"message\":\"성공입니다.\",\"result\":{\"subscriptionId\":7}}";
+	static final String WEB_PUSH_UNAVAILABLE =
+			"{\"isSuccess\":false,\"code\":\"WEB_PUSH_UNAVAILABLE\",\"message\":\"웹 푸시를 사용할 수 없습니다.\"}";
 }

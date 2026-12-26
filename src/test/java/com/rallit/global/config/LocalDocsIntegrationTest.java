@@ -34,7 +34,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
     mvc.perform(get("/v3/api-docs"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.tags[*].name",
-            containsInAnyOrder("인증", "회원", "플레이어", "홈 필터", "매치 조회", "코트", "이미지 업로드", "매치 추천", "매치 참가 신청", "호스트 - 참가 신청자 관리", "호스트 - 매치 관리", "운영자", "매치 개설", "경기 제안", "알림")))
+            containsInAnyOrder("인증", "회원", "플레이어", "홈 필터", "매치 조회", "코트", "이미지 업로드", "매치 추천", "매치 참가 신청", "호스트 - 참가 신청자 관리", "호스트 - 매치 관리", "운영자", "매치 개설", "경기 제안", "알림", "웹 푸시")))
         .andExpect(jsonPath("$.paths['/api/v1/auth/kakao'].get.tags[0]").value("인증"))
         .andExpect(jsonPath("$.paths['/api/v1/auth/kakao'].get.responses['302']").exists())
         .andExpect(jsonPath("$.paths['/api/v1/auth/kakao'].get.parameters[*].name",
@@ -134,6 +134,23 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath(read + ".tags[0]").value("알림"))
         .andExpect(jsonPath(read + ".responses['404'].content['application/json'].examples['알림 없음'].value.code")
             .value("NOTIFICATION_NOT_FOUND"));
+  }
+
+  @Test
+  void swaggerDocumentsWebPush() throws Exception {
+    String key = "$.paths['/api/v1/web-push/public-key'].get";
+    String register = "$.paths['/api/v1/users/me/push-subscriptions'].put";
+    String remove = "$.paths['/api/v1/users/me/push-subscriptions/{subscriptionId}'].delete";
+    mvc.perform(get("/v3/api-docs"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(key + ".tags[0]").value("웹 푸시"))
+        .andExpect(jsonPath(key + ".responses['503']").exists())
+        .andExpect(jsonPath(register + ".security[0].bearerAuth").exists())
+        .andExpect(jsonPath(register + ".responses['200']").exists())
+        .andExpect(jsonPath(register + ".responses['400']").exists())
+        .andExpect(jsonPath("$.components.schemas.PushSubscriptionRequest.required",
+            containsInAnyOrder("endpoint", "keys")))
+        .andExpect(jsonPath(remove + ".responses['204']").exists());
   }
 
   @Test

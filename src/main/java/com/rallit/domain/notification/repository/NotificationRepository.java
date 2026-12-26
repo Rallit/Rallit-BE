@@ -39,6 +39,9 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 	@Query("select n from Notification n where n.id = :id and n.recipient.id = :recipientId")
 	Optional<Notification> findByIdAndRecipientIdForUpdate(Long id, Long recipientId);
 
+	@Query("select n.id from Notification n where n.dedupeKey = :dedupeKey")
+	Long findIdByDedupeKey(String dedupeKey);
+
 	@Modifying
 	@Query("""
 			insert into Notification (recipient, match, application, proposal, type, title, body, dedupeKey,

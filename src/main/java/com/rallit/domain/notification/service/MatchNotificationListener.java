@@ -16,9 +16,11 @@ import com.rallit.domain.match.repository.MatchApplicationRepository;
 import com.rallit.domain.match.repository.MatchProposalRepository;
 import com.rallit.domain.notification.entity.Notification;
 import com.rallit.domain.notification.enums.NotificationType;
+import com.rallit.domain.notification.event.NotificationSaved;
 import com.rallit.domain.notification.repository.NotificationRepository;
 import com.rallit.global.config.TimeConfig;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -35,6 +37,7 @@ public class MatchNotificationListener {
 	private final NotificationRepository notifications;
 	private final MatchApplicationRepository applications;
 	private final MatchProposalRepository proposals;
+	private final ApplicationEventPublisher events;
 	private final Clock clock;
 
 	@EventListener
@@ -107,7 +110,9 @@ public class MatchNotificationListener {
 	}
 
 	private void save(Notification notification) {
-		notifications.saveIfAbsent(notification, clock.instant().truncatedTo(ChronoUnit.MICROS));
+		if (notifications.saveIfAbsent(notification, clock.instant().truncatedTo(ChronoUnit.MICROS)) == 1) {
+			events.publishEvent(new NotificationSaved(notifications.findIdByDedupeKey(notification.getDedupeKey())));
+		}
 	}
 
 	private static String summary(Match match) {
