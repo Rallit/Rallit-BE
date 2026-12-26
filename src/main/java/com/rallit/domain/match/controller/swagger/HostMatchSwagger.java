@@ -73,6 +73,7 @@ public interface HostMatchSwagger {
 					- 취소 사유는 신청자 관리 조회(`match.cancellation`, MCH-02-08)와 참가자의 신청 상세(`match.cancellation`, MCH-04-05)에서 확인합니다.
 					- 남은 참가 신청(`PENDING`, `PAYMENT_PENDING`, `CONFIRMED`)은 모두 `CANCELED`가 되고 취소 사유는 `MATCH_CANCELED`입니다.
 					  참가자의 신청 내역에서는 `cancelReason`으로 본인 취소와 구분합니다.
+					- 응답 대기 중인 경기 제안은 모두 `EXPIRED`가 되고, 거절한 제안도 되돌릴 수 없습니다.
 					- 취소한 매치와 같은 코트·코트 번호·시간대로 다시 개설할 수 있습니다.
 					""")
 	@ApiResponses({
@@ -163,6 +164,7 @@ public interface HostMatchSwagger {
 					  고를 수 있습니다. 경기 시작 전까지 고를 수 있습니다.
 					- 매치 상태는 확정(`CONFIRMED`)이 되고 매치 목록에서 빠집니다. 이후 새 신청과 수락은 할 수 없습니다.
 					- 남은 새 신청(`PENDING`)은 모두 만료(`EXPIRED`)됩니다. 거절이 아니므로 신청자의 재신청을 막지 않습니다.
+					- 응답 대기 중인 경기 제안도 모두 `EXPIRED`가 됩니다.
 					- 확정된 매치도 경기 시작 전까지 매치 취소 API로 취소할 수 있습니다.
 					""")
 	@ApiResponses({

@@ -34,7 +34,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
     mvc.perform(get("/v3/api-docs"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.tags[*].name",
-            containsInAnyOrder("인증", "회원", "플레이어", "홈 필터", "매치 조회", "코트", "이미지 업로드", "매치 추천", "매치 참가 신청", "호스트 - 참가 신청자 관리", "호스트 - 매치 관리", "운영자", "매치 개설")))
+            containsInAnyOrder("인증", "회원", "플레이어", "홈 필터", "매치 조회", "코트", "이미지 업로드", "매치 추천", "매치 참가 신청", "호스트 - 참가 신청자 관리", "호스트 - 매치 관리", "운영자", "매치 개설", "경기 제안")))
         .andExpect(jsonPath("$.paths['/api/v1/auth/kakao'].get.tags[0]").value("인증"))
         .andExpect(jsonPath("$.paths['/api/v1/auth/kakao'].get.responses['302']").exists())
         .andExpect(jsonPath("$.paths['/api/v1/auth/kakao'].get.parameters[*].name",
@@ -416,6 +416,56 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
       assertThat(paginationSchema(openApi, path).at("/properties/items/items/$ref").asText())
           .isEqualTo("#/components/schemas/MatchListItemResponse");
     }
+  }
+
+  @Test
+  void swaggerDocumentsProposals() throws Exception {
+    String json = ".content['application/json']";
+    String propose = "$.paths['/api/v1/proposals'].post";
+    String reject = "$.paths['/api/v1/proposals/{proposalId}/reject'].post";
+    String undo = "$.paths['/api/v1/proposals/{proposalId}/cancel-rejection'].post";
+    String received = "$.paths['/api/v1/users/me/proposals/received'].get";
+    String sent = "$.paths['/api/v1/users/me/proposals/sent'].get";
+    var docs = mvc.perform(get("/v3/api-docs"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(propose + ".tags[0]").value("경기 제안"))
+        .andExpect(jsonPath(propose + ".security[0].bearerAuth").exists())
+        .andExpect(jsonPath(propose + ".responses['201']" + json
+            + ".examples['응답 대기'].value.result.proposalStatus").value("PENDING"))
+        .andExpect(jsonPath(propose + ".responses['400']" + json
+            + ".examples['매치 선택 오류'].value.code").value("PROPOSAL_MATCH_REQUIRED"))
+        .andExpect(jsonPath(propose + ".responses['401']" + json).exists())
+        .andExpect(jsonPath(propose + ".responses['403']" + json).exists())
+        .andExpect(jsonPath(propose + ".responses['404']" + json).exists())
+        .andExpect(jsonPath(propose + ".responses['409']" + json
+            + ".examples['이미 제안한 회원'].value.code").value("PROPOSAL_DUPLICATED"))
+        .andExpect(jsonPath("$.components.schemas.MatchProposalCreateRequest.required",
+            containsInAnyOrder("recipientUserId")))
+        .andExpect(jsonPath("$.components.schemas.MatchProposalCreateRequest.properties.message.maxLength").value(100))
+        .andExpect(jsonPath(reject + ".responses['200']" + json
+            + ".examples['거절'].value.result.proposalStatus").value("REJECTED"))
+        .andExpect(jsonPath(reject + ".responses['401']" + json).exists())
+        .andExpect(jsonPath(reject + ".responses['404']" + json).exists())
+        .andExpect(jsonPath(reject + ".responses['409']" + json
+            + ".examples['만료'].value.code").value("PROPOSAL_EXPIRED"))
+        .andExpect(jsonPath(undo + ".responses['200']" + json
+            + ".examples['거절 되돌리기'].value.result.proposalStatus").value("PENDING"))
+        .andExpect(jsonPath(undo + ".responses['409']" + json
+            + ".examples['모집 중 아님'].value.code").value("MATCH_NOT_RECRUITING"))
+        .andExpect(jsonPath(received + ".parameters[*].name", containsInAnyOrder("page", "size")))
+        .andExpect(jsonPath(received + ".responses['200']" + json
+            + ".examples['받은 제안'].value.result.items[0].proposer.nickname").exists())
+        .andExpect(jsonPath(received + ".responses['400']" + json).exists())
+        .andExpect(jsonPath(sent + ".parameters[?(@.name == 'size')].schema.maximum").value(50))
+        .andExpect(jsonPath(sent + ".responses['200']" + json
+            + ".examples['보낸 제안'].value.result.items[0].recipient.nickname").exists())
+        .andReturn().getResponse();
+    JsonNode openApi = this.json.readTree(docs.getContentAsString());
+
+    assertThat(paginationSchema(openApi, "/api/v1/users/me/proposals/received")
+        .at("/properties/items/items/$ref").asText()).isEqualTo("#/components/schemas/ReceivedProposalResponse");
+    assertThat(paginationSchema(openApi, "/api/v1/users/me/proposals/sent")
+        .at("/properties/items/items/$ref").asText()).isEqualTo("#/components/schemas/SentProposalResponse");
   }
 
   private JsonNode paginationSchema(JsonNode openApi, String path) {

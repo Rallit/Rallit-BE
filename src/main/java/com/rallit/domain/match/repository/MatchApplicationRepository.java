@@ -112,6 +112,15 @@ public interface MatchApplicationRepository extends JpaRepository<MatchApplicati
 	List<MatchApplicant> findApplicantsByMatchIdsAndStatus(@Param("matchIds") Collection<Long> matchIds,
 			@Param("status") MatchApplicationStatus status);
 
+	@Query("""
+			select a from MatchApplication a
+			join fetch a.applicant
+			where a.match.id in :matchIds and a.status in :statuses
+			order by a.id
+			""")
+	List<MatchApplication> findAllWithApplicantByMatchIdsAndStatuses(@Param("matchIds") Collection<Long> matchIds,
+			@Param("statuses") Collection<MatchApplicationStatus> statuses);
+
 	interface MatchApplicant {
 
 		Long getMatchId();

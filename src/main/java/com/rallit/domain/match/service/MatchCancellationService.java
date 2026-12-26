@@ -9,8 +9,10 @@ import com.rallit.domain.match.dto.response.MatchCancelResponse;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.enums.MatchApplicationCancelReason;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
+import com.rallit.domain.match.enums.MatchProposalStatus;
 import com.rallit.domain.match.exception.MatchErrorStatus;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
+import com.rallit.domain.match.repository.MatchProposalRepository;
 import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.global.apiPayload.exception.GeneralException;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +25,7 @@ public class MatchCancellationService {
 
 	private final MatchRepository matchRepository;
 	private final MatchApplicationRepository matchApplicationRepository;
+	private final MatchProposalRepository matchProposalRepository;
 	private final Clock clock;
 
 	@Transactional
@@ -38,6 +41,8 @@ public class MatchCancellationService {
 		match.cancel(request.reason(), request.detail(), now);
 		matchApplicationRepository.findAllByMatchIdAndStatusInForUpdate(matchId, MatchApplicationStatus.ACTIVE)
 				.forEach(application -> application.cancel(MatchApplicationCancelReason.MATCH_CANCELED, now));
+		matchProposalRepository.findAllByMatchIdAndStatusForUpdate(matchId, MatchProposalStatus.PENDING)
+				.forEach(proposal -> proposal.expire(now));
 		return MatchCancelResponse.from(match);
 	}
 }
