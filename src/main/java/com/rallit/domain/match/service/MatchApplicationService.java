@@ -97,7 +97,7 @@ public class MatchApplicationService {
 	@Transactional(readOnly = true)
 	public PageResponse<MyMatchApplicationListItemResponse> getMyClosedApplications(Long userId, int page, int size) {
 		return listResponse(matchApplicationRepository.findClosedByApplicantId(userId,
-				MatchApplicationStatus.CLOSED, clock.instant().minus(CLOSED_APPLICATION_VISIBLE_PERIOD),
+				MatchApplicationStatus.CLOSED, now().minus(CLOSED_APPLICATION_VISIBLE_PERIOD),
 				PageRequest.of(page, size)));
 	}
 

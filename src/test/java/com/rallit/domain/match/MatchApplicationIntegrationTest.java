@@ -577,7 +577,8 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 		Match match = recruitingMatch(activeUser(Gender.MALE));
 		User applicant = activeUser(Gender.FEMALE);
 		long applicationId = id(apply(applicant, match.getId(), AGREED));
-		jdbcTemplate.update("UPDATE match_application SET status = 'REJECTED' WHERE id = ?", applicationId);
+		jdbcTemplate.update("UPDATE match_application SET status = 'REJECTED', closed_at = now() WHERE id = ?",
+				applicationId);
 
 		detail(applicant, applicationId)
 				.andExpect(status().isOk())
@@ -641,7 +642,8 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 		Match match = recruitingMatch(activeUser(Gender.MALE));
 		User applicant = activeUser(Gender.FEMALE);
 		long applicationId = id(apply(applicant, match.getId(), AGREED));
-		jdbcTemplate.update("UPDATE match_application SET status = 'EXPIRED' WHERE id = ?", applicationId);
+		jdbcTemplate.update("UPDATE match_application SET status = 'EXPIRED', closed_at = now() WHERE id = ?",
+				applicationId);
 
 		long reappliedId = id(apply(applicant, match.getId(), AGREED));
 		assertThat(reappliedId).isNotEqualTo(applicationId);
@@ -676,7 +678,8 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 		assertThat(applicationStatus(applicationId)).isEqualTo("PENDING");
 
 		for (String status : List.of("REJECTED", "EXPIRED")) {
-			jdbcTemplate.update("UPDATE match_application SET status = ? WHERE id = ?", status, applicationId);
+			jdbcTemplate.update("UPDATE match_application SET status = ?, closed_at = now() WHERE id = ?", status,
+					applicationId);
 			cancel(applicant, applicationId, null)
 					.andExpect(status().isConflict())
 					.andExpect(jsonPath("$.code").value("APPLICATION_NOT_CANCELABLE"));

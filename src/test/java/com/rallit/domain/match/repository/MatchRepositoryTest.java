@@ -247,7 +247,8 @@ class MatchRepositoryTest extends IntegrationTestSupport {
 		User applicant = userRepository.save(EntityFixtures.user(entityManager, "재신청", Gender.FEMALE));
 		MatchApplication canceled = matchApplicationRepository.saveAndFlush(
 				EntityFixtures.matchApplication(match, applicant));
-		jdbcTemplate.update("UPDATE match_application SET status = 'CANCELED' WHERE id = ?", canceled.getId());
+		jdbcTemplate.update("UPDATE match_application SET status = 'CANCELED', closed_at = now() WHERE id = ?",
+				canceled.getId());
 
 		matchApplicationRepository.saveAndFlush(EntityFixtures.matchApplication(match, applicant));
 
