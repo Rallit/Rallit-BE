@@ -55,7 +55,7 @@ public class UnderCapacityAlert implements ScheduledNotification {
 		if (match.getStatus() == MatchStatus.RECRUITING && isDue(clock.instant(), match.getCreatedAt(), startsAt)
 				&& match.hasOpenSeat(occupiedCount(matchId, Gender.MALE), occupiedCount(matchId, Gender.FEMALE))) {
 			writer.save(Notification.of(type(), match.getHost(), match, null, "인원이 아직 모이지 않았어요",
-					MatchNotificationText.summary(match), dedupeKey(matchId, match.getHost().getId(), startsAt)));
+					MatchNotificationText.summary(match), dedupeKey(matchId, match.getHost().getId(), startsAt)), startsAt);
 		}
 	}
 

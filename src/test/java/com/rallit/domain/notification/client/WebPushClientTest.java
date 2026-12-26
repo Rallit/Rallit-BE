@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.charset.StandardCharsets;
 import java.security.Signature;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Base64;
 
 import com.jayway.jsonpath.JsonPath;
@@ -18,6 +20,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -26,6 +29,8 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 class WebPushClientTest {
 
 	private static final byte[] PAYLOAD = "{\"title\":\"테니스초보님이 매치를 신청했어요\"}".getBytes(StandardCharsets.UTF_8);
+
+	private static final Instant NOW = Instant.parse("2026-12-22T09:00:00Z");
 
 	private final FakePushService push = new FakePushService();
 	private final FakePushService.VapidKeyPair keys = FakePushService.vapidKeys();
@@ -102,7 +107,7 @@ class WebPushClientTest {
 		var subscription = push.subscription(null, "/device-secret");
 		push.close();
 
-		assertThat(client.send(subscription, PAYLOAD, () -> true)).isEqualTo(Result.FAILED);
+		assertThat(client.send(subscription, PAYLOAD, null, () -> true)).isEqualTo(Result.FAILED);
 
 		assertThat(output).contains("Web push failed: host=127.0.0.1").doesNotContain("device-secret");
 	}
@@ -112,14 +117,30 @@ class WebPushClientTest {
 		var subscription = new PushSubscription(null, "https://rallit.invalid/device-secret", push.p256dh(), push.auth());
 		var startedAt = Instant.now();
 
-		assertThat(client.send(subscription, PAYLOAD, () -> true)).isEqualTo(Result.FAILED);
+		assertThat(client.send(subscription, PAYLOAD, null, () -> true)).isEqualTo(Result.FAILED);
 
 		assertThat(Duration.between(startedAt, Instant.now())).isLessThan(Duration.ofSeconds(1));
 	}
 
 	@Test
 	void sendsNothingWhenTheBrowserIsNoLongerTheRecipients() throws Exception {
-		assertThat(client.send(push.subscription(null, "/device"), PAYLOAD, () -> false)).isEqualTo(Result.SKIPPED);
+		assertThat(client.send(push.subscription(null, "/device"), PAYLOAD, null, () -> false)).isEqualTo(Result.SKIPPED);
+
+		assertThat(push.takeWithin(200)).isNull();
+	}
+
+	@ParameterizedTest
+	@CsvSource({"PT6H, 21600", "PT0.5S, 0", "PT24H, 86400", "PT25H, 86400"})
+	void keepsTheMessageOnlyWhileItIsTrue(Duration remaining, String timeToLive) throws Exception {
+		assertThat(client.send(push.subscription(null, "/device"), PAYLOAD, NOW.plus(remaining), () -> true))
+				.isEqualTo(Result.SENT);
+
+		assertThat(push.take().header("Ttl")).isEqualTo(timeToLive);
+	}
+
+	@Test
+	void sendsNothingAfterTheMessageStopsBeingTrue() throws Exception {
+		assertThat(client.send(push.subscription(null, "/device"), PAYLOAD, NOW, () -> true)).isEqualTo(Result.SKIPPED);
 
 		assertThat(push.takeWithin(200)).isNull();
 	}
@@ -131,12 +152,13 @@ class WebPushClientTest {
 	}
 
 	private Result send(String path) {
-		return client.send(push.subscription(null, path), PAYLOAD, () -> true);
+		return client.send(push.subscription(null, path), PAYLOAD, null, () -> true);
 	}
 
 	private static WebPushClient client(String publicKey, String privateKey) {
 		var properties = new WebPushProperties(publicKey, privateKey, "https://rallit.co.kr", Duration.ofDays(1),
 				Duration.ofSeconds(1), Duration.ofSeconds(1));
-		return new WebPushClient(new WebPushConfiguration().webPushRestClient(properties), properties);
+		return new WebPushClient(new WebPushConfiguration().webPushRestClient(properties), properties,
+				Clock.fixed(NOW, ZoneOffset.UTC));
 	}
 }

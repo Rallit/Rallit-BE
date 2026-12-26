@@ -2,6 +2,7 @@ package com.rallit.domain.notification.service;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,7 @@ import com.rallit.domain.notification.enums.MatchReminderTiming;
 import com.rallit.domain.notification.enums.NotificationType;
 import com.rallit.domain.notification.repository.ScheduledNotificationRepository;
 import com.rallit.domain.user.entity.User;
+import com.rallit.global.config.TimeConfig;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -71,19 +73,24 @@ public class MatchReminder implements ScheduledNotification {
 					.filter(application -> timing.covers(application.getAcceptedAt(), startsAt))
 					.toList();
 			if (!participants.isEmpty()) {
-				String title = MatchNotificationText.dayAndHour(startsAt, now);
-				remind(timing, match, match.getHost(), null, title);
-				participants.forEach(application ->
-						remind(timing, match, application.getApplicant(), application, title));
+				remind(timing, match, match.getHost(), null, now);
+				participants.forEach(application -> remind(timing, match, application.getApplicant(), application, now));
 			}
 		});
 	}
 
 	private void remind(MatchReminderTiming timing, Match match, User recipient, MatchApplication application,
-			String title) {
-		var slot = match.getCourtSlot();
-		writer.save(Notification.of(type(), recipient, match, application, title, slot.getCourt().getName(),
-				dedupeKey(timing, match.getId(), recipient.getId(), slot.getStartsAt())));
+			Instant now) {
+		Instant startsAt = match.getCourtSlot().getStartsAt();
+		writer.save(Notification.of(type(), recipient, match, application, MatchNotificationText.dayAndHour(startsAt, now),
+				match.getCourtSlot().getCourt().getName(),
+				dedupeKey(timing, match.getId(), recipient.getId(), startsAt)), pushUntil(startsAt, now));
+	}
+
+	private static Instant pushUntil(Instant startsAt, Instant now) {
+		Instant midnight = LocalDate.ofInstant(now, TimeConfig.SERVICE_ZONE).plusDays(1)
+				.atStartOfDay(TimeConfig.SERVICE_ZONE).toInstant();
+		return midnight.isBefore(startsAt) ? midnight : startsAt;
 	}
 
 	private String dedupeKey(MatchReminderTiming timing, Long matchId, Long recipientId, Instant startsAt) {

@@ -55,7 +55,7 @@ class SchedulingConfigTest {
 		var subscriptions = mock(PushSubscriptionRepository.class);
 		var client = mock(WebPushClient.class);
 		when(client.isEnabled()).thenAnswer(call -> threads.add(Thread.currentThread().getName()));
-		when(client.send(any(), any(), any())).thenAnswer(call -> {
+		when(client.send(any(), any(), any(), any())).thenAnswer(call -> {
 			threads.add(Thread.currentThread().getName());
 			return WebPushClient.Result.SENT;
 		});
@@ -70,7 +70,7 @@ class SchedulingConfigTest {
 				.run(context -> {
 					assertThat(context).hasSingleBean(ThreadPoolTaskScheduler.class);
 
-					context.getBean(PushNotificationListener.class).on(new NotificationSaved(1L));
+					context.getBean(PushNotificationListener.class).on(new NotificationSaved(1L, null));
 
 					await().untilAsserted(() -> assertThat(threads).hasSize(2)
 							.allSatisfy(name -> assertThat(name).startsWith("async-")));

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -21,6 +22,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import com.jayway.jsonpath.JsonPath;
 import com.rallit.domain.court.entity.Court;
 import com.rallit.domain.court.repository.CourtRepository;
 import com.rallit.domain.court.repository.CourtSlotRepository;
@@ -36,10 +38,12 @@ import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.match.service.MatchCancellationService;
 import com.rallit.domain.match.service.MatchProposalService;
 import com.rallit.domain.notification.repository.NotificationRepository;
+import com.rallit.domain.notification.repository.PushSubscriptionRepository;
 import com.rallit.domain.notification.service.ScheduledNotificationJob;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
 import com.rallit.domain.user.repository.UserRepository;
+import com.rallit.global.config.TimeConfig;
 import com.rallit.support.EntityFixtures;
 import com.rallit.support.IntegrationTestSupport;
 import jakarta.persistence.EntityManager;
@@ -47,24 +51,30 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(properties = "RALLIT_ENV_FILE=.env.test-disabled")
-class ScheduledNotificationConcurrencyTest extends IntegrationTestSupport {
+class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 
 	private static final int ROUNDS = 5;
+	private static final FakePushService.VapidKeyPair KEYS = FakePushService.vapidKeys();
 	private static final Instant OPENED_AT = Instant.parse("2026-12-20T03:00:00Z");
 	private static final Instant EVENING_BEFORE = Instant.parse("2026-12-22T09:00:00Z");
 	private static final Instant STARTS_AT = Instant.parse("2026-12-23T05:00:00Z");
 
 	@Autowired private ScheduledNotificationJob job;
 	@Autowired private MatchCancellationService cancellation;
+	@Autowired private PushSubscriptionRepository subscriptions;
 	@Autowired private UserRepository users;
 	@Autowired private CourtRepository courts;
 	@Autowired private CourtSlotRepository courtSlots;
@@ -84,6 +94,12 @@ class ScheduledNotificationConcurrencyTest extends IntegrationTestSupport {
 	private User host;
 	private User member;
 	private long matchId;
+
+	@DynamicPropertySource
+	static void keys(DynamicPropertyRegistry registry) {
+		registry.add("rallit.web-push.public-key", KEYS::publicKey);
+		registry.add("rallit.web-push.private-key", KEYS::privateKey);
+	}
 
 	@BeforeEach
 	void setUp() {
@@ -179,6 +195,52 @@ class ScheduledNotificationConcurrencyTest extends IntegrationTestSupport {
 		assertThat(types(other)).hasSize(2);
 	}
 
+	@ParameterizedTest
+	@CsvSource({
+			"2026-12-22T18:00, 2026-12-23T14:00, 내일 14시, 21600",
+			"2026-12-22T22:30, 2026-12-23T00:00, 내일 0시, 5400",
+			"2026-12-23T08:00, 2026-12-23T14:00, 오늘 14시, 21600",
+			"2026-12-23T12:00, 2026-12-23T14:00, 오늘 14시, 7200"})
+	void keepsTheReminderPushUntilMidnightOrTheStart(LocalDateTime now, LocalDateTime startsAt, String title,
+			String timeToLive) throws Exception {
+		jdbc.update("update match_application set status = 'CANCELED' where match_id = ?", matchId);
+		long upcoming = openWithParticipant("2", seoul(startsAt));
+		when(clock.instant()).thenReturn(seoul(now));
+		try (var push = new FakePushService()) {
+			subscriptions.save(push.subscription(member, "/phone"));
+
+			job.run();
+
+			var request = push.take();
+			assertThat(request.header("Ttl")).isEqualTo(timeToLive);
+			assertThat(JsonPath.<String>read(request.payload(), "$.type")).isEqualTo("MATCH_REMINDER");
+			assertThat(JsonPath.<String>read(request.payload(), "$.title")).isEqualTo(title);
+			assertThat(JsonPath.<Number>read(request.payload(), "$.matchId").longValue()).isEqualTo(upcoming);
+			assertThat(JsonPath.<Number>read(request.payload(), "$.applicationId").longValue()).isPositive();
+		}
+	}
+
+	@Test
+	void keepsTheUnderCapacityPushUntilTheStart() throws Exception {
+		jdbc.update("update match_application set status = 'CANCELED' where match_id = ?", matchId);
+		when(clock.instant()).thenReturn(STARTS_AT.minus(Duration.ofHours(3)));
+		try (var push = new FakePushService()) {
+			subscriptions.save(push.subscription(host, "/phone"));
+
+			job.run();
+
+			var request = push.take();
+			assertThat(request.header("Ttl")).isEqualTo("10800");
+			assertThat(JsonPath.<String>read(request.payload(), "$.type")).isEqualTo("MATCH_UNDER_CAPACITY");
+			assertThat(JsonPath.<Object>read(request.payload(), "$.applicationId")).isNull();
+			assertThat(JsonPath.<Object>read(request.payload(), "$.proposalId")).isNull();
+		}
+	}
+
+	private static Instant seoul(LocalDateTime time) {
+		return time.atZone(TimeConfig.SERVICE_ZONE).toInstant();
+	}
+
 	private Object cancel() {
 		return cancellation.cancelByHost(host.getId(), matchId, new MatchCancelRequest(MatchCancelReason.WEATHER, null));
 	}
@@ -206,10 +268,14 @@ class ScheduledNotificationConcurrencyTest extends IntegrationTestSupport {
 	}
 
 	private long openWithParticipant(String courtNumber) {
-		var slot = courtSlots.save(EntityFixtures.courtSlot(court, host, courtNumber, STARTS_AT));
+		return openWithParticipant(courtNumber, STARTS_AT);
+	}
+
+	private long openWithParticipant(String courtNumber, Instant startsAt) {
+		var slot = courtSlots.save(EntityFixtures.courtSlot(court, host, courtNumber, startsAt));
 		var match = matches.save(Match.builder().courtSlot(slot).host(host).matchTypes(Set.of(MatchType.DOUBLES))
 				.maleRecruitCount(1).femaleRecruitCount(1).participationFee(10000)
-				.recruitmentDeadline(STARTS_AT.minus(Duration.ofHours(1))).build());
+				.recruitmentDeadline(startsAt.minus(Duration.ofHours(1))).build());
 		matchIds.add(match.getId());
 		var application = MatchApplication.create(match, member, OPENED_AT);
 		application.accept(OPENED_AT);

@@ -2,7 +2,9 @@ package com.rallit.domain.notification.client;
 
 import java.net.URI;
 import java.nio.channels.UnresolvedAddressException;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.function.BooleanSupplier;
 
@@ -31,6 +33,7 @@ public class WebPushClient {
 
 	private final RestClient client;
 	private final WebPushProperties properties;
+	private final Clock clock;
 	private final WebPush webPush;
 	private final RetryTemplate retry = new RetryTemplate(RetryPolicy.builder()
 			.maxRetries(2)
@@ -42,9 +45,11 @@ public class WebPushClient {
 			.predicate(failure -> !(NestedExceptionUtils.getRootCause(failure) instanceof UnresolvedAddressException))
 			.build());
 
-	public WebPushClient(@Qualifier("webPushRestClient") RestClient client, WebPushProperties properties) {
+	public WebPushClient(@Qualifier("webPushRestClient") RestClient client, WebPushProperties properties,
+			Clock clock) {
 		this.client = client;
 		this.properties = properties;
+		this.clock = clock;
 		this.webPush = properties.enabled() ? new WebPush(properties.subject(),
 				VapidKeys.fromUncompressedBytes(properties.publicKey(), properties.privateKey())) : null;
 	}
@@ -53,10 +58,14 @@ public class WebPushClient {
 		return properties.enabled();
 	}
 
-	public Result send(PushSubscription subscription, byte[] payload, BooleanSupplier stillOwned) {
+	public Result send(PushSubscription subscription, byte[] payload, Instant pushUntil, BooleanSupplier stillOwned) {
 		var endpoint = URI.create(subscription.getEndpoint());
 		try {
-			var status = retry.execute(() -> stillOwned.getAsBoolean() ? post(endpoint, subscription, payload) : null);
+			var status = retry.execute(() -> {
+				var timeToLive = timeToLive(pushUntil);
+				return timeToLive.isPositive() && stillOwned.getAsBoolean()
+						? post(endpoint, subscription, payload, timeToLive) : null;
+			});
 			if (status == null) {
 				return Result.SKIPPED;
 			}
@@ -71,9 +80,17 @@ public class WebPushClient {
 		}
 	}
 
-	private HttpStatusCode post(URI endpoint, PushSubscription subscription, byte[] payload) {
-		var headers = webPush.getHeaders(endpoint.toString(), (int) properties.timeToLive().toSeconds(), null,
-				WebPush.Urgency.High);
+	private Duration timeToLive(Instant pushUntil) {
+		var limit = properties.timeToLive();
+		if (pushUntil == null) {
+			return limit;
+		}
+		var remaining = Duration.between(clock.instant(), pushUntil);
+		return remaining.compareTo(limit) < 0 ? remaining : limit;
+	}
+
+	private HttpStatusCode post(URI endpoint, PushSubscription subscription, byte[] payload, Duration timeToLive) {
+		var headers = webPush.getHeaders(endpoint.toString(), (int) timeToLive.toSeconds(), null, WebPush.Urgency.High);
 		var body = webPush.getBody(payload, decode(subscription.getP256dh()), decode(subscription.getAuth()));
 		return client.post().uri(endpoint)
 				.headers(target -> headers.forEach(target::set))
