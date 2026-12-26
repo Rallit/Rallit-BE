@@ -10,6 +10,7 @@ import com.rallit.domain.notification.entity.PushSubscription;
 import com.rallit.domain.notification.exception.NotificationErrorStatus;
 import com.rallit.domain.notification.repository.PushSubscriptionRepository;
 import com.rallit.domain.user.repository.UserRepository;
+import com.rallit.global.apiPayload.code.status.ErrorStatus;
 import com.rallit.global.apiPayload.exception.GeneralException;
 import com.rallit.global.config.WebPushProperties;
 import lombok.RequiredArgsConstructor;
@@ -33,7 +34,8 @@ public class PushSubscriptionService {
 	@Transactional
 	public PushSubscriptionResponse register(Long userId, PushSubscriptionRequest request) {
 		requireEnabled();
-		subscriptions.register(new PushSubscription(users.getReferenceById(userId), request.endpoint(),
+		var user = users.findByIdForUpdate(userId).orElseThrow(() -> new GeneralException(ErrorStatus._UNAUTHORIZED));
+		subscriptions.register(new PushSubscription(user, request.endpoint(),
 				request.keys().p256dh(), request.keys().auth()), clock.instant().truncatedTo(ChronoUnit.MICROS));
 		subscriptions.deleteAllButRecent(userId, PushSubscription.MAX_PER_USER);
 		return new PushSubscriptionResponse(subscriptions.findIdByEndpoint(request.endpoint()));

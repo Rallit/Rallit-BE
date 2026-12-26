@@ -78,7 +78,7 @@ public interface PushSubscriptionSwagger {
 
 	@Operation(summary = "웹 푸시 구독 해제",
 			description = """
-					이 브라우저로 알림을 그만 받습니다. **로그아웃하기 전에** 부르고, 브라우저에서도 `subscription.unsubscribe()`를 부릅니다. 부르지 않으면 로그아웃한 뒤에도 알림이 옵니다.
+					이 브라우저로 알림을 그만 받습니다. **로그아웃할 때 브라우저의 `subscription.unsubscribe()`를 먼저** 부르고 이 API를 부릅니다. 브라우저에서 해제하면 이 API가 실패해도 알림이 오지 않습니다. 둘 다 부르지 않으면 로그아웃한 뒤에도 알림이 옵니다.
 
 					이미 해제했거나 다른 회원의 구독이어도 204입니다.
 					""")
