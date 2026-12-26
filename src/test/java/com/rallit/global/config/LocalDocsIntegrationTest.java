@@ -397,10 +397,18 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(status().isOk())
         .andExpect(jsonPath(mine + ".tags[0]").value("호스트 - 매치 관리"))
         .andExpect(jsonPath(mine + ".security[0].bearerAuth").exists())
-        .andExpect(jsonPath(mine + ".parameters[*].name", containsInAnyOrder("page", "size")))
+        .andExpect(jsonPath(mine + ".parameters[*].name", containsInAnyOrder("statuses", "page", "size")))
+        .andExpect(jsonPath(mine + ".parameters[?(@.name == 'statuses')].required").value(false))
+        .andExpect(jsonPath(mine + ".parameters[?(@.name == 'statuses')].schema.items.enum[*]",
+            containsInAnyOrder("RECRUITING", "CONFIRMED")))
         .andExpect(jsonPath(mine + ".parameters[?(@.name == 'size')].schema.maximum").value(50))
         .andExpect(jsonPath(mine + ".responses['200'].content['application/json']"
-            + ".examples['내가 연 모집 중 매치'].value.result.items[0].currentParticipantCount").value(2))
+            + ".examples['제안할 매치 고르기'].value.result.items[0].currentParticipantCount").value(2))
+        .andExpect(jsonPath(mine + ".responses['200'].content['application/json']"
+            + ".examples['매치 현황'].value.result.items[*].matchStatus",
+            containsInAnyOrder("RECRUITING", "CONFIRMED")))
+        .andExpect(jsonPath(mine + ".responses['400'].content['application/json']"
+            + ".examples['조회할 수 없는 상태'].value.code").value("COMMON400"))
         .andExpect(jsonPath(mine + ".responses['400'].content['application/json']"
             + ".examples['페이지 범위 초과'].value.code").value("MATCH_PAGE_OUT_OF_RANGE"))
         .andExpect(jsonPath(hosted + ".tags[0]").value("플레이어"))

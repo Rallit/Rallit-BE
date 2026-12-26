@@ -7,6 +7,7 @@ import java.time.YearMonth;
 import java.time.temporal.ChronoField;
 import java.time.temporal.ChronoUnit;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -43,6 +44,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class MatchDiscoveryService {
 
+	private static final Set<MatchStatus> HOST_LISTABLE_STATUSES =
+			EnumSet.of(MatchStatus.RECRUITING, MatchStatus.CONFIRMED);
+
 	private final MatchRepository matches;
 	private final MatchApplicationRepository applications;
 	private final MatchApplicationEligibility eligibility;
@@ -78,6 +82,18 @@ public class MatchDiscoveryService {
 
 	public PageResponse<MatchListItemResponse> hostedBy(Long hostId, int page, int size) {
 		return listItems(matches.findRecruitingMatchesByHostId(hostId, MatchStatus.RECRUITING, now(),
+				PageRequest.of(page, size)));
+	}
+
+	public PageResponse<MatchListItemResponse> hostedByMe(Long userId, List<MatchStatus> statuses, int page, int size) {
+		if (statuses == null || statuses.isEmpty()) {
+			return hostedBy(userId, page, size);
+		}
+		if (!HOST_LISTABLE_STATUSES.containsAll(statuses)) {
+			throw new GeneralException(ErrorStatus._BAD_REQUEST);
+		}
+		var today = LocalDate.ofInstant(clock.instant(), TimeConfig.SERVICE_ZONE);
+		return listItems(matches.findMatchesByHostIdAndStatuses(userId, statuses, startOfDay(today),
 				PageRequest.of(page, size)));
 	}
 

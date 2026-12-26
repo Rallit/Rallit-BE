@@ -6,12 +6,14 @@ import com.rallit.domain.match.dto.response.MatchCancelResponse;
 import com.rallit.domain.match.dto.response.MatchConfirmResponse;
 import com.rallit.domain.match.dto.response.MatchListItemResponse;
 import com.rallit.domain.match.dto.response.MatchRecruitmentExtendResponse;
+import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.service.MatchCancellationService;
 import com.rallit.domain.match.service.MatchDiscoveryService;
 import com.rallit.domain.match.service.MatchFollowUpService;
 import com.rallit.global.apiPayload.ApiResponse;
 import com.rallit.global.apiPayload.PageResponse;
 import com.rallit.global.security.authentication.UserDetails;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -37,10 +39,11 @@ public class HostMatchController implements HostMatchSwagger {
 	@GetMapping
 	public ResponseEntity<ApiResponse<PageResponse<MatchListItemResponse>>> list(
 			@AuthenticationPrincipal UserDetails principal,
+			@RequestParam(required = false) List<MatchStatus> statuses,
 			@RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "20") int size) {
 		return ResponseEntity.ok(ApiResponse.onSuccess(
-				matchDiscoveryService.hostedBy(principal.userId(), page, size)));
+				matchDiscoveryService.hostedByMe(principal.userId(), statuses, page, size)));
 	}
 
 	@Override

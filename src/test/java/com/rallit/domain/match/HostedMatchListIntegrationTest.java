@@ -32,6 +32,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -129,10 +130,8 @@ class HostedMatchListIntegrationTest extends IntegrationTestSupport {
 		open(match(host, court, clock.instant().plus(59, ChronoUnit.MINUTES))
 				.recruitmentDeadline(clock.instant().plus(30, ChronoUnit.MINUTES)));
 		long confirmed = open(match(host, court, base));
-		jdbc.update("update match set status = 'CONFIRMED' where id = ?", confirmed);
-		long canceled = open(match(host, court, base));
-		jdbc.update("update match set status = 'CANCELED', cancel_reason = 'WEATHER', canceled_at = ? where id = ?",
-				Timestamp.from(clock.instant()), canceled);
+		changeStatus(confirmed, "CONFIRMED");
+		cancel(open(match(host, court, base)));
 
 		mine(host).andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(1))
@@ -140,6 +139,72 @@ class HostedMatchListIntegrationTest extends IntegrationTestSupport {
 		hosted(member(Gender.FEMALE), host).andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(1))
 				.andExpect(jsonPath("$.result.items[0].matchId").value(recruiting));
+	}
+
+	@Test
+	void listsClosedAndConfirmedMatchesWhenStatusesAreGiven() throws Exception {
+		var court = court(MAPO);
+		long finallyClosed = open(match(host, court, clock.instant().plus(59, ChronoUnit.MINUTES))
+				.recruitmentDeadline(clock.instant().plus(30, ChronoUnit.MINUTES)));
+		long confirmed = open(match(host, court, base));
+		changeStatus(confirmed, "CONFIRMED");
+		long closed = open(match(host, court, base.plus(1, ChronoUnit.HOURS))
+				.recruitmentDeadline(clock.instant().minusSeconds(1)));
+		long recruiting = open(match(host, court, base.plus(2, ChronoUnit.HOURS)));
+		cancel(open(match(host, court, base)));
+		changeStatus(open(match(host, court, base)), "COMPLETED");
+		var other = member(Gender.FEMALE);
+		open(match(other, court, base));
+		changeStatus(open(match(other, court, base)), "CONFIRMED");
+
+		assertThat(matchIds(mine(host, "statuses", "RECRUITING,CONFIRMED")))
+				.containsExactly(finallyClosed, confirmed, closed, recruiting);
+		assertThat(matchIds(mine(host, "statuses", "CONFIRMED", "statuses", "RECRUITING")))
+				.containsExactly(finallyClosed, confirmed, closed, recruiting);
+		assertThat(matchIds(mine(host, "statuses", "RECRUITING")))
+				.containsExactly(finallyClosed, closed, recruiting);
+		mine(host, "statuses", "CONFIRMED").andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.totalElements").value(1))
+				.andExpect(jsonPath("$.result.items[0].matchId").value(confirmed))
+				.andExpect(jsonPath("$.result.items[0].matchStatus").value("CONFIRMED"));
+	}
+
+	@Test
+	void keepsTheRecruitingListWhenStatusesAreBlankAndOnTheProfile() throws Exception {
+		var court = court(MAPO);
+		long recruiting = open(match(host, court, base));
+		open(match(host, court, base).recruitmentDeadline(clock.instant().minusSeconds(1)));
+		changeStatus(open(match(host, court, base)), "CONFIRMED");
+
+		assertThat(matchIds(mine(host, "statuses", ""))).containsExactly(recruiting);
+		assertThat(matchIds(hosted(member(Gender.FEMALE), host, "statuses", "RECRUITING,CONFIRMED")))
+				.containsExactly(recruiting);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"CANCELED", "COMPLETED", "RECRUITING,CANCELED", "RECRUITING,", "UNKNOWN"})
+	void rejectsStatusesThatCannotBeListed(String statuses) throws Exception {
+		mine(host, "statuses", statuses).andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("COMMON400"));
+	}
+
+	@Test
+	void pagesThroughMatchesOfTheGivenStatuses() throws Exception {
+		var court = court(MAPO);
+		open(match(host, court, base).recruitmentDeadline(clock.instant().minusSeconds(1)));
+		long confirmed = open(match(host, court, base.plus(1, ChronoUnit.HOURS)));
+		changeStatus(confirmed, "CONFIRMED");
+
+		mine(host, "statuses", "RECRUITING,CONFIRMED", "size", "1", "page", "1").andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.items.length()").value(1))
+				.andExpect(jsonPath("$.result.items[0].matchId").value(confirmed))
+				.andExpect(jsonPath("$.result.totalElements").value(2))
+				.andExpect(jsonPath("$.result.hasNext").value(false));
+		mine(host, "statuses", "RECRUITING,CONFIRMED", "size", "1", "page", "2").andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("MATCH_PAGE_OUT_OF_RANGE"));
+		mine(member(Gender.FEMALE), "statuses", "CONFIRMED").andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.items").isEmpty())
+				.andExpect(jsonPath("$.result.totalElements").value(0));
 	}
 
 	@Test
@@ -225,12 +290,14 @@ class HostedMatchListIntegrationTest extends IntegrationTestSupport {
 		open(match(host, court(MAPO), base));
 		String auth = bearer(host);
 		long mine = countQueries(auth, "/api/v1/host/matches", 1);
+		long byStatus = countQueries(auth, "/api/v1/host/matches?statuses=RECRUITING,CONFIRMED", 1);
 		long hosted = countQueries(auth, "/api/v1/users/" + host.getId() + "/hosted-matches", 1);
 
 		open(match(host, court(JUNG), base.plus(1, ChronoUnit.HOURS)));
 		open(match(host, court(null), base.plus(2, ChronoUnit.HOURS)));
 
 		assertThat(countQueries(auth, "/api/v1/host/matches", 3)).isEqualTo(mine);
+		assertThat(countQueries(auth, "/api/v1/host/matches?statuses=RECRUITING,CONFIRMED", 3)).isEqualTo(byStatus);
 		assertThat(countQueries(auth, "/api/v1/users/" + host.getId() + "/hosted-matches", 3)).isEqualTo(hosted);
 	}
 
@@ -269,6 +336,11 @@ class HostedMatchListIntegrationTest extends IntegrationTestSupport {
 		return mvc.perform(request);
 	}
 
+	private List<Long> matchIds(ResultActions result) throws Exception {
+		String body = result.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		return JsonPath.<List<Number>>read(body, "$.result.items[*].matchId").stream().map(Number::longValue).toList();
+	}
+
 	private Match.MatchBuilder match(User host, Court court, Instant startsAt) {
 		var slot = EntityFixtures.courtSlot(court, host, UUID.randomUUID().toString().substring(0, 8), startsAt);
 		entityManager.persist(slot);
@@ -282,6 +354,15 @@ class HostedMatchListIntegrationTest extends IntegrationTestSupport {
 		entityManager.persist(match);
 		entityManager.flush();
 		return match.getId();
+	}
+
+	private void changeStatus(long matchId, String status) {
+		jdbc.update("update match set status = ? where id = ?", status, matchId);
+	}
+
+	private void cancel(long matchId) {
+		jdbc.update("update match set status = 'CANCELED', cancel_reason = 'WEATHER', canceled_at = ? where id = ?",
+				Timestamp.from(clock.instant()), matchId);
 	}
 
 	private void confirm(long matchId, User participant) {

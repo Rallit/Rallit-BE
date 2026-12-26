@@ -143,6 +143,56 @@ final class HostMatchApplicationExamples {
 			  }
 			}
 			""";
+	static final String HOST_MATCHES_BY_STATUS = """
+			{
+			  "isSuccess": true,
+			  "code": "COMMON200",
+			  "message": "성공입니다.",
+			  "result": {
+			    "items": [{
+			      "matchId": 41,
+			      "matchStatus": "CONFIRMED",
+			      "matchTypes": ["MIXED_DOUBLES"],
+			      "startsAt": "2026-11-14T05:00:00Z",
+			      "endsAt": "2026-11-14T07:00:00Z",
+			      "courtName": "장충테니스장",
+			      "areaCode": "11140",
+			      "areaName": "중구",
+			      "courtThumbnailUrl": "/api/v1/courts/1/thumbnail",
+			      "participationFee": 3500,
+			      "minNtrp": 2.5,
+			      "maxNtrp": 3.5,
+			      "currentParticipantCount": 3,
+			      "capacity": 4,
+			      "sameGenderOnly": false,
+			      "hostGender": null,
+			      "ranked": false
+			    }, {
+			      "matchId": 42,
+			      "matchStatus": "RECRUITING",
+			      "matchTypes": ["SINGLES"],
+			      "startsAt": "2026-11-15T05:00:00Z",
+			      "endsAt": "2026-11-15T07:00:00Z",
+			      "courtName": "장충테니스장",
+			      "areaCode": "11140",
+			      "areaName": "중구",
+			      "courtThumbnailUrl": "/api/v1/courts/1/thumbnail",
+			      "participationFee": 5000,
+			      "minNtrp": 2.0,
+			      "maxNtrp": 3.0,
+			      "currentParticipantCount": 1,
+			      "capacity": 2,
+			      "sameGenderOnly": false,
+			      "hostGender": null,
+			      "ranked": false
+			    }],
+			    "page": 0,
+			    "size": 20,
+			    "hasNext": false,
+			    "totalElements": 2
+			  }
+			}
+			""";
 	static final String CANCEL = """
 			{
 			  "isSuccess": true,

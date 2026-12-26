@@ -5,11 +5,13 @@ import com.rallit.domain.match.dto.response.MatchCancelResponse;
 import com.rallit.domain.match.dto.response.MatchConfirmResponse;
 import com.rallit.domain.match.dto.response.MatchListItemResponse;
 import com.rallit.domain.match.dto.response.MatchRecruitmentExtendResponse;
+import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.global.apiPayload.ApiResponse;
 import com.rallit.global.apiPayload.PageResponse;
 import com.rallit.global.security.authentication.UserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -19,6 +21,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import java.util.List;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
@@ -26,28 +30,43 @@ import org.springframework.http.ResponseEntity;
 @SecurityRequirement(name = "bearerAuth")
 public interface HostMatchSwagger {
 
-	@Operation(summary = "내가 연 모집 중 매치",
+	@Operation(summary = "내가 연 매치 목록",
 			description = """
-					경기 제안 보내기 화면의 [내가 연 매치에서 고르기](PLY-02-02)에서 제안할 매치를 고를 때 씁니다.
+					매치 현황 화면(MCH-01)과 경기 제안 보내기 화면의 [내가 연 매치에서 고르기](PLY-02-02)에서 씁니다. `statuses`를 보내는지에 따라 나오는 매치가 다릅니다.
 
-					- 내가 연 매치 중 모집 중(`RECRUITING`)이고 모집 마감과 최종 마감(경기 시작 1시간 전)이 모두 지나지 않은 매치만 나옵니다. 하나도 없으면 빈 목록입니다.
-					- 경기 시작 시각이 빠른 순이고, 같으면 매치 ID가 작은 순입니다.
+					**`statuses`를 보낼 때 (매치 현황)**
+
+					- 내가 연 매치 중 보낸 상태이고 서울 기준 오늘 0시 이후에 시작하는 매치가 나옵니다. 모집 마감이 지난 `RECRUITING` 매치와 오늘 이미 끝난 매치도 나옵니다.
+					- `RECRUITING`(모집 중)과 `CONFIRMED`(확정)만 보낼 수 있습니다. 다른 값이 섞여 있으면 400입니다.
+
+					**`statuses`를 생략하거나 빈 값으로 보낼 때 (제안할 매치 고르기)**
+
+					- 내가 연 매치 중 모집 중(`RECRUITING`)이고 모집 마감과 최종 마감(경기 시작 1시간 전)이 모두 지나지 않은 매치만 나옵니다.
+
+					**공통**
+
+					- 경기 시작 시각이 빠른 순이고, 같으면 매치 ID가 작은 순입니다. 하나도 없으면 빈 목록입니다.
 					- 항목은 홈의 매치 목록과 같은 형식입니다.
-					- 자리가 모두 찬 매치도 나옵니다. `currentParticipantCount`와 `capacity`로 구분합니다.
+					- 자리가 모두 찬 매치도 상태는 `RECRUITING`입니다. `currentParticipantCount`와 `capacity`로 구분합니다. `CONFIRMED`는 호스트가 인원 미달 매치를 지금 인원으로 확정한 매치입니다.
 					""")
 	@ApiResponses({
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공",
 					useReturnTypeSchema = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							examples = {
-									@ExampleObject(name = "내가 연 모집 중 매치", value = HostMatchApplicationExamples.HOST_MATCHES),
+									@ExampleObject(name = "매치 현황",
+											value = HostMatchApplicationExamples.HOST_MATCHES_BY_STATUS),
+									@ExampleObject(name = "제안할 매치 고르기",
+											value = HostMatchApplicationExamples.HOST_MATCHES),
 									@ExampleObject(name = "연 매치 없음", value = MatchDiscoveryExamples.EMPTY_LIST)
 							})),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
-					description = "페이지 값이 올바르지 않거나 결과 범위를 벗어났습니다.",
+					description = "조회할 수 없는 상태가 있거나, 페이지 값이 올바르지 않거나 결과 범위를 벗어났습니다.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-							schema = @Schema(implementation = ApiResponse.class),
-							examples = @ExampleObject(name = "페이지 범위 초과",
-									value = MatchDiscoveryExamples.PAGE_OUT_OF_RANGE))),
+							schema = @Schema(implementation = ApiResponse.class), examples = {
+									@ExampleObject(name = "조회할 수 없는 상태", value = MatchDiscoveryExamples.BAD_REQUEST),
+									@ExampleObject(name = "페이지 범위 초과",
+											value = MatchDiscoveryExamples.PAGE_OUT_OF_RANGE)
+							})),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401",
 					description = "서비스 Bearer 토큰 누락, 만료 또는 인증 실패",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -56,6 +75,12 @@ public interface HostMatchSwagger {
 	})
 	ResponseEntity<ApiResponse<PageResponse<MatchListItemResponse>>> list(
 			@Parameter(hidden = true) UserDetails principal,
+			@Parameter(description = "조회할 매치 상태. 하나 이상 일치하면 포함합니다. "
+					+ "`statuses=RECRUITING&statuses=CONFIRMED` 또는 `statuses=RECRUITING,CONFIRMED`로 전달할 수 있습니다. "
+					+ "생략하면 모집 마감 전인 매치만 조회합니다.",
+					array = @ArraySchema(schema = @Schema(type = "string",
+							allowableValues = {"RECRUITING", "CONFIRMED"})))
+			List<@NotNull MatchStatus> statuses,
 			@Parameter(description = "0부터 시작하는 페이지. 첫 페이지 이후 결과 범위를 벗어나면 400입니다.")
 			@Min(0) @Max(10000) int page,
 			@Parameter(description = "페이지당 요청할 최대 항목 수")
