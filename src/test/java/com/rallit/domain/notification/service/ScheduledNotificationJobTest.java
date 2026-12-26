@@ -2,7 +2,6 @@ package com.rallit.domain.notification.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -40,7 +39,7 @@ class ScheduledNotificationJobTest {
 	void opensOnlyTheMatchesWithSomethingLeftToSend() {
 		when(reminder.findDueMatchIdsByDedupeKey()).thenReturn(Map.of("1:host", 1L, "1:guest", 1L, "2:host", 2L,
 				"3:host", 3L, "3:guest", 3L));
-		when(notifications.findSavedDedupeKeys(anyCollection())).thenReturn(Set.of("1:host", "1:guest", "3:host"));
+		when(notifications.findSavedDedupeKeys(any())).thenReturn(Set.of("1:host", "1:guest", "3:host"));
 
 		job.run();
 

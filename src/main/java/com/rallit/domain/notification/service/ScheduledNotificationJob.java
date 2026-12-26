@@ -35,7 +35,7 @@ public class ScheduledNotificationJob {
 	private Set<Long> findUnsentMatchIds(ScheduledNotification notification) {
 		var matchIds = new LinkedHashMap<>(notification.findDueMatchIdsByDedupeKey());
 		if (!matchIds.isEmpty()) {
-			matchIds.keySet().removeAll(notifications.findSavedDedupeKeys(matchIds.keySet()));
+			matchIds.keySet().removeAll(notifications.findSavedDedupeKeys(matchIds.keySet().toArray(String[]::new)));
 		}
 		return new LinkedHashSet<>(matchIds.values());
 	}

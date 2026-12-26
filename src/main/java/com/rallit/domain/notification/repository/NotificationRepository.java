@@ -12,6 +12,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
@@ -43,8 +44,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 	@Query("select n.id from Notification n where n.dedupeKey = :dedupeKey")
 	Long findIdByDedupeKey(String dedupeKey);
 
-	@Query("select n.dedupeKey from Notification n where n.dedupeKey in :dedupeKeys")
-	Set<String> findSavedDedupeKeys(Collection<String> dedupeKeys);
+	@NativeQuery("select dedupe_key from notification where dedupe_key = any(:dedupeKeys)")
+	Set<String> findSavedDedupeKeys(String[] dedupeKeys);
 
 	@Modifying
 	@Query("""
