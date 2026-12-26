@@ -37,7 +37,7 @@ public class NotificationService {
 
 	@Transactional
 	public void read(Long userId, Long notificationId) {
-		notifications.findByIdAndRecipientId(notificationId, userId)
+		notifications.findByIdAndRecipientIdForUpdate(notificationId, userId)
 				.orElseThrow(() -> new GeneralException(NotificationErrorStatus.NOTIFICATION_NOT_FOUND))
 				.read(clock.instant().truncatedTo(ChronoUnit.MICROS));
 	}

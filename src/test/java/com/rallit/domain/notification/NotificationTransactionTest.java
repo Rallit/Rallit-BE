@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -14,6 +15,8 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.rallit.domain.court.entity.Court;
 import com.rallit.domain.court.repository.CourtRepository;
@@ -29,6 +32,7 @@ import com.rallit.domain.match.service.MatchApplicationService;
 import com.rallit.domain.match.service.MatchCancellationService;
 import com.rallit.domain.match.service.MatchProposalService;
 import com.rallit.domain.notification.repository.NotificationRepository;
+import com.rallit.domain.notification.service.NotificationService;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
 import com.rallit.domain.user.repository.UserRepository;
@@ -46,6 +50,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(properties = "RALLIT_ENV_FILE=.env.test-disabled")
 class NotificationTransactionTest extends IntegrationTestSupport {
@@ -62,6 +67,8 @@ class NotificationTransactionTest extends IntegrationTestSupport {
 	@Autowired private MatchRepository matches;
 	@Autowired private EntityManager entityManager;
 	@Autowired private JdbcTemplate jdbc;
+	@Autowired private NotificationService service;
+	@Autowired private TransactionTemplate transaction;
 	@MockitoSpyBean private NotificationRepository notifications;
 
 	private Court court;
@@ -132,6 +139,31 @@ class NotificationTransactionTest extends IntegrationTestSupport {
 				() -> proposals.propose(host.getId(), new MatchProposalCreateRequest(man.getId(), matchId, null, null)));
 
 		assertThat(types()).containsExactlyInAnyOrder("APPLICATION_RECEIVED", "PROPOSAL_RECEIVED");
+	}
+
+	@Test
+	void keepsTheFirstReadTimeWhenTwoDevicesReadTogether() throws Exception {
+		applications.apply(woman.getId(), matchId);
+		long id = jdbc.queryForObject("select id from notification where match_id = ?", Long.class, matchId);
+
+		try (var executor = Executors.newSingleThreadExecutor()) {
+			var firstReadAt = new AtomicReference<Timestamp>();
+			var second = transaction.execute(status -> {
+				service.read(host.getId(), id);
+				entityManager.flush();
+				firstReadAt.set(readAt(id));
+				var waiting = executor.submit(() -> service.read(host.getId(), id));
+				assertThatThrownBy(() -> waiting.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+				return waiting;
+			});
+			second.get(10, TimeUnit.SECONDS);
+
+			assertThat(readAt(id)).isNotNull().isEqualTo(firstReadAt.get());
+		}
+	}
+
+	private Timestamp readAt(long id) {
+		return jdbc.queryForObject("select read_at from notification where id = ?", Timestamp.class, id);
 	}
 
 	private static void race(Callable<?> first, Callable<?> second) throws Exception {
