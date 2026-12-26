@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 
+import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.notification.entity.Notification;
 import org.springframework.data.jpa.repository.Query;
@@ -23,6 +24,35 @@ public interface ScheduledNotificationRepository extends Repository<Notification
 			""")
 	List<UpcomingParticipant> findUpcomingParticipants(Collection<MatchStatus> matchStatuses, Instant now, Instant until);
 
+	@Query("""
+			select p.id as proposalId, m.id as matchId
+			from MatchProposal p
+			join p.match m
+			join m.courtSlot s
+			where p.status = com.rallit.domain.match.enums.MatchProposalStatus.PENDING
+			and p.replyDueAt <= :now and s.startsAt > :now
+			order by p.replyDueAt, p.id
+			""")
+	List<OverdueProposal> findOverdueProposals(Instant now);
+
+	@Query("""
+			select m.id as matchId, m.host.id as hostId, m.createdAt as openedAt, s.startsAt as startsAt
+			from Match m
+			join m.courtSlot s
+			where m.status = com.rallit.domain.match.enums.MatchStatus.RECRUITING
+			and s.startsAt > :now and s.startsAt <= :until
+			and (m.maleRecruitCount > (
+					select count(a) from MatchApplication a
+					where a.match.id = m.id and a.status in :occupying
+					and a.applicantGender = com.rallit.domain.user.enums.Gender.MALE)
+				or m.femaleRecruitCount > (
+					select count(a) from MatchApplication a
+					where a.match.id = m.id and a.status in :occupying
+					and a.applicantGender = com.rallit.domain.user.enums.Gender.FEMALE))
+			order by s.startsAt, m.id
+			""")
+	List<UnfilledMatch> findUnfilledMatches(Collection<MatchApplicationStatus> occupying, Instant now, Instant until);
+
 	interface UpcomingParticipant {
 
 		Long getMatchId();
@@ -32,6 +62,24 @@ public interface ScheduledNotificationRepository extends Repository<Notification
 		Long getApplicantId();
 
 		Instant getAcceptedAt();
+
+		Instant getStartsAt();
+	}
+
+	interface OverdueProposal {
+
+		Long getProposalId();
+
+		Long getMatchId();
+	}
+
+	interface UnfilledMatch {
+
+		Long getMatchId();
+
+		Long getHostId();
+
+		Instant getOpenedAt();
 
 		Instant getStartsAt();
 	}

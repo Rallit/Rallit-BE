@@ -27,11 +27,14 @@ import com.rallit.domain.court.repository.CourtSlotRepository;
 import com.rallit.domain.match.dto.request.MatchCancelRequest;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchApplication;
+import com.rallit.domain.match.entity.MatchProposal;
 import com.rallit.domain.match.enums.MatchCancelReason;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
+import com.rallit.domain.match.repository.MatchProposalRepository;
 import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.match.service.MatchCancellationService;
+import com.rallit.domain.match.service.MatchProposalService;
 import com.rallit.domain.notification.repository.NotificationRepository;
 import com.rallit.domain.notification.service.ScheduledNotificationJob;
 import com.rallit.domain.user.entity.User;
@@ -67,6 +70,8 @@ class ScheduledNotificationConcurrencyTest extends IntegrationTestSupport {
 	@Autowired private CourtSlotRepository courtSlots;
 	@Autowired private MatchRepository matches;
 	@Autowired private MatchApplicationRepository applications;
+	@Autowired private MatchProposalRepository matchProposals;
+	@Autowired private MatchProposalService proposals;
 	@Autowired private EntityManager entityManager;
 	@Autowired private JdbcTemplate jdbc;
 	@Autowired private TransactionTemplate transaction;
@@ -74,6 +79,7 @@ class ScheduledNotificationConcurrencyTest extends IntegrationTestSupport {
 	@MockitoBean private Clock clock;
 
 	private final List<Long> matchIds = new ArrayList<>();
+	private final List<User> members = new ArrayList<>();
 	private Court court;
 	private User host;
 	private User member;
@@ -99,7 +105,7 @@ class ScheduledNotificationConcurrencyTest extends IntegrationTestSupport {
 		}
 		jdbc.update("delete from court_slot where court_id = ?", court.getId());
 		jdbc.update("delete from court where id = ?", court.getId());
-		for (User user : List.of(host, member)) {
+		for (User user : members) {
 			jdbc.update("delete from users where id = ?", user.getId());
 		}
 	}
@@ -134,6 +140,26 @@ class ScheduledNotificationConcurrencyTest extends IntegrationTestSupport {
 		}
 
 		assertThat(types(matchId)).containsExactly("MATCH_CANCELED");
+	}
+
+	@Test
+	void waitsForARejectionSentJustBeforeTheDeadline() throws Exception {
+		var man = member(Gender.MALE);
+		long proposalId = matchProposals.save(MatchProposal.create(matches.getReferenceById(matchId), man, null,
+				EVENING_BEFORE.plusSeconds(60))).getId();
+
+		try (var executor = Executors.newSingleThreadExecutor()) {
+			transaction.execute(status -> {
+				proposals.reject(man.getId(), proposalId);
+				entityManager.flush();
+				when(clock.instant()).thenReturn(EVENING_BEFORE.plusSeconds(60));
+				var waiting = executor.submit(job::run);
+				assertThatThrownBy(() -> waiting.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+				return waiting;
+			}).get(10, TimeUnit.SECONDS);
+		}
+
+		assertThat(types(matchId)).contains("PROPOSAL_REJECTED").doesNotContain("PROPOSAL_EXPIRED");
 	}
 
 	@Test
@@ -192,6 +218,9 @@ class ScheduledNotificationConcurrencyTest extends IntegrationTestSupport {
 	}
 
 	private User member(Gender gender) {
-		return users.save(EntityFixtures.user(entityManager, "예약" + UUID.randomUUID().toString().substring(0, 8), gender));
+		var user = users.save(
+				EntityFixtures.user(entityManager, "예약" + UUID.randomUUID().toString().substring(0, 8), gender));
+		members.add(user);
+		return user;
 	}
 }
