@@ -141,6 +141,15 @@ class WebPushClientTest {
 	}
 
 	@Test
+	void deliversOnlyToOnlineBrowsersWhenMessagesAreNotKept() throws Exception {
+		var keepsNothing = client(keys.publicKey(), keys.privateKey(), Clock.fixed(NOW, ZoneOffset.UTC), Duration.ZERO);
+
+		assertThat(keepsNothing.send(push.subscription(null, "/device"), PAYLOAD, null, () -> true)).isEqualTo(Result.SENT);
+
+		assertThat(push.take().header("Ttl")).isEqualTo("0");
+	}
+
+	@Test
 	void sendsNothingAfterTheMessageStopsBeingTrue() throws Exception {
 		assertThat(client.send(push.subscription(null, "/device"), PAYLOAD, NOW, () -> true)).isEqualTo(Result.SKIPPED);
 
@@ -176,7 +185,11 @@ class WebPushClientTest {
 	}
 
 	private static WebPushClient client(String publicKey, String privateKey, Clock clock) {
-		var properties = new WebPushProperties(publicKey, privateKey, "https://rallit.co.kr", Duration.ofDays(1),
+		return client(publicKey, privateKey, clock, Duration.ofDays(1));
+	}
+
+	private static WebPushClient client(String publicKey, String privateKey, Clock clock, Duration timeToLive) {
+		var properties = new WebPushProperties(publicKey, privateKey, "https://rallit.co.kr", timeToLive,
 				Duration.ofSeconds(1), Duration.ofSeconds(1));
 		return new WebPushClient(new WebPushConfiguration().webPushRestClient(properties), properties, clock);
 	}

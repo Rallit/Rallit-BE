@@ -65,8 +65,11 @@ public class WebPushClient {
 				if (!stillOwned.getAsBoolean()) {
 					return null;
 				}
-				var timeToLive = timeToLive(pushUntil);
-				return timeToLive.isPositive() ? post(endpoint, subscription, payload, timeToLive) : null;
+				var now = clock.instant();
+				if (pushUntil != null && !now.isBefore(pushUntil)) {
+					return null;
+				}
+				return post(endpoint, subscription, payload, timeToLive(now, pushUntil));
 			});
 			if (status == null) {
 				return Result.SKIPPED;
@@ -82,12 +85,12 @@ public class WebPushClient {
 		}
 	}
 
-	private Duration timeToLive(Instant pushUntil) {
+	private Duration timeToLive(Instant now, Instant pushUntil) {
 		var limit = properties.timeToLive();
 		if (pushUntil == null) {
 			return limit;
 		}
-		var remaining = Duration.between(clock.instant(), pushUntil);
+		var remaining = Duration.between(now, pushUntil);
 		return remaining.compareTo(limit) < 0 ? remaining : limit;
 	}
 
