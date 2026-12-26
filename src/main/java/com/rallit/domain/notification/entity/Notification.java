@@ -3,6 +3,9 @@ package com.rallit.domain.notification.entity;
 import java.time.Instant;
 
 import com.rallit.domain.match.entity.Match;
+import com.rallit.domain.match.entity.MatchApplication;
+import com.rallit.domain.match.entity.MatchProposal;
+import com.rallit.domain.notification.enums.NotificationCategory;
 import com.rallit.domain.notification.enums.NotificationType;
 import com.rallit.domain.user.entity.User;
 import com.rallit.global.entity.BaseEntity;
@@ -18,7 +21,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
-import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
@@ -40,6 +42,14 @@ public class Notification extends BaseEntity {
 	@JoinColumn(name = "match_id")
 	private Match match;
 
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "match_application_id")
+	private MatchApplication application;
+
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "match_proposal_id")
+	private MatchProposal proposal;
+
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 30)
 	private NotificationType type;
@@ -55,14 +65,52 @@ public class Notification extends BaseEntity {
 
 	private Instant readAt;
 
-	@Builder
-	private Notification(User recipient, Match match, NotificationType type, String title, String body,
-			String dedupeKey) {
+	private Notification(NotificationType type, User recipient, Match match, MatchApplication application,
+			MatchProposal proposal, String title, String body, String dedupeKey) {
+		this.type = type;
 		this.recipient = recipient;
 		this.match = match;
-		this.type = type;
+		this.application = application;
+		this.proposal = proposal;
 		this.title = title;
 		this.body = body;
 		this.dedupeKey = dedupeKey;
+	}
+
+	public static Notification of(NotificationType type, User recipient, MatchApplication application, String title,
+			String body) {
+		return new Notification(type, recipient, application.getMatch(), application, null, title, body,
+				dedupeKey(type, application.getId()));
+	}
+
+	public static Notification of(NotificationType type, User recipient, MatchProposal proposal, String title,
+			String body) {
+		return new Notification(type, recipient, proposal.getMatch(), null, proposal, title, body,
+				dedupeKey(type, proposal.getId()));
+	}
+
+	public void read(Instant now) {
+		if (readAt == null) {
+			readAt = now;
+		}
+	}
+
+	public NotificationCategory getCategory() {
+		return isForHost() ? NotificationCategory.HOSTING : NotificationCategory.PARTICIPATING;
+	}
+
+	public User getCounterpart() {
+		if (!isForHost()) {
+			return match.getHost();
+		}
+		return application != null ? application.getApplicant() : proposal.getRecipient();
+	}
+
+	private boolean isForHost() {
+		return match.getHost().getId().equals(recipient.getId());
+	}
+
+	public static String dedupeKey(NotificationType type, Long sourceId) {
+		return type + ":" + sourceId;
 	}
 }

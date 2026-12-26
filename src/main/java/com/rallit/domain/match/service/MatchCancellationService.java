@@ -10,12 +10,14 @@ import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.enums.MatchApplicationCancelReason;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.enums.MatchProposalStatus;
+import com.rallit.domain.match.event.MatchEvent;
 import com.rallit.domain.match.exception.MatchErrorStatus;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
 import com.rallit.domain.match.repository.MatchProposalRepository;
 import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.global.apiPayload.exception.GeneralException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +29,7 @@ public class MatchCancellationService {
 	private final MatchApplicationRepository matchApplicationRepository;
 	private final MatchProposalRepository matchProposalRepository;
 	private final Clock clock;
+	private final ApplicationEventPublisher events;
 
 	@Transactional
 	public MatchCancelResponse cancelByHost(Long userId, Long matchId, MatchCancelRequest request) {
@@ -43,6 +46,7 @@ public class MatchCancellationService {
 				.forEach(application -> application.cancel(MatchApplicationCancelReason.MATCH_CANCELED, now));
 		matchProposalRepository.findAllByMatchIdAndStatusForUpdate(matchId, MatchProposalStatus.PENDING)
 				.forEach(proposal -> proposal.expire(now));
+		events.publishEvent(new MatchEvent.MatchCanceled(matchId));
 		return MatchCancelResponse.from(match);
 	}
 }

@@ -22,12 +22,16 @@ erDiagram
     MATCH ||--o{ MATCH_PREFERRED_AGE_GROUP : targets
     MATCH ||--o{ MATCH_APPLICATION : receives
     USERS ||--o{ MATCH_APPLICATION : applies
+    MATCH ||--o{ MATCH_PROPOSAL : "offered by"
+    USERS ||--o{ MATCH_PROPOSAL : receives
     USERS ||--o{ MATCH_REQUEST : saves
     MATCH_APPLICATION ||--o{ PAYMENT : attempts
     PAYMENT ||--o{ PAYMENT_REFUND : refunds
     MATCH ||--o| SETTLEMENT : settles
     USERS ||--o{ NOTIFICATION : receives
     MATCH |o--o{ NOTIFICATION : about
+    MATCH_APPLICATION |o--o{ NOTIFICATION : about
+    MATCH_PROPOSAL |o--o{ NOTIFICATION : about
     USERS ||--o{ IMAGE_UPLOAD : uploads
 
     USERS {
@@ -134,6 +138,15 @@ erDiagram
         timestamptz payment_due_at
         timestamptz canceled_at
     }
+    MATCH_PROPOSAL {
+        bigint id PK
+        bigint match_id FK
+        bigint recipient_user_id FK
+        varchar message
+        varchar status
+        timestamptz reply_due_at
+        timestamptz responded_at
+    }
     MATCH_REQUEST {
         bigint id PK
         bigint owner_id FK
@@ -175,6 +188,8 @@ erDiagram
         bigint id PK
         bigint recipient_user_id FK
         bigint match_id FK
+        bigint match_application_id FK
+        bigint match_proposal_id FK
         varchar type
         varchar title
         varchar body
@@ -203,6 +218,7 @@ erDiagram
 - **참가 신청:** 신청 → 호스트 수락 → PG 결제 → 참가 확정 순서로 진행합니다. 성별 잔여석은 신청 시점의 성별 스냅샷(`applicant_gender`)으로 계산합니다.
 - **매칭 요청:** 사용자가 저장한 검색 조건을 `conditions`(JSONB)에 보관합니다. 만료 시각(`expires_at`)이 지나거나 삭제(`deleted_at`)되면 비활성 요청으로 봅니다.
 - **결제:** 결제 시도와 환불 이력을 분리하고, 결과 불명 상황을 위한 `UNKNOWN` 상태를 관리합니다.
+- **알림:** 매치, 신청, 제안의 상태를 바꾸는 트랜잭션에서 알림(`notification`)을 함께 저장합니다. 제목과 본문은 만들 때의 문구를 그대로 보관하고, 분류와 상대 프로필 사진은 매치, 신청(`match_application_id`), 제안(`match_proposal_id`) 참조로 계산합니다. 같은 일로 두 번 생기지 않도록 `dedupe_key`에 알림 종류와 신청 또는 제안 ID를 저장합니다.
 - **이미지:** 프로필·코트 썸네일 이미지는 S3 Presigned URL로 업로드하고, DB에는 URL 대신 객체 키(`profile_image_key`, `thumbnail_image_key`)만 저장합니다. 업로드 발급 이력은 `image_upload`로 관리하며, `target_id`는 `purpose`에 따라 회원 ID(`PROFILE`, `RESERVATION_SCAN`) 또는 코트 ID(`COURT`)를 가리킵니다.
 - **삭제:** 결제·정산 기록 보존을 위해 회원과 매치는 물리 삭제하지 않습니다.
 

@@ -126,6 +126,7 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 	@AfterEach
 	void tearDown() {
 		executor.shutdownNow();
+		matchIds.forEach(id -> jdbcTemplate.update("DELETE FROM notification WHERE match_id = ?", id));
 		matchIds.forEach(id -> jdbcTemplate.update("DELETE FROM match_application WHERE match_id = ?", id));
 		matchIds.forEach(id -> jdbcTemplate.update("DELETE FROM match WHERE id = ?", id));
 		courtIds.forEach(id -> jdbcTemplate.update("DELETE FROM court_slot WHERE court_id = ?", id));

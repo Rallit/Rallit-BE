@@ -290,12 +290,15 @@ public class SecurityConfig {
                     "/api/v1/users/me/applications/closed",
                     "/api/v1/users/me/proposals/received",
                     "/api/v1/users/me/proposals/sent",
+                    "/api/v1/users/me/notifications",
                     "/api/v1/applications/*")
                 .authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/applications/*/cancel")
                 .authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/proposals", "/api/v1/proposals/*/reject",
                     "/api/v1/proposals/*/cancel-rejection")
+                .authenticated()
+                .requestMatchers(HttpMethod.PUT, "/api/v1/notifications/*/read")
                 .authenticated()
                 .anyRequest()
                 .denyAll());

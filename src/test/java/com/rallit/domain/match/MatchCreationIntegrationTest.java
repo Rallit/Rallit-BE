@@ -80,10 +80,12 @@ class MatchCreationIntegrationTest extends IntegrationTestSupport {
 	@AfterEach
 	void tearDown() {
 		for (Long courtId : courtIds) {
-			jdbc.update("""
-					DELETE FROM match_application WHERE match_id IN (
-					    SELECT m.id FROM match m JOIN court_slot s ON s.id = m.court_slot_id WHERE s.court_id = ?)
-					""", courtId);
+			for (String table : List.of("notification", "match_application")) {
+				jdbc.update("DELETE FROM " + table + """
+						 WHERE match_id IN (
+						    SELECT m.id FROM match m JOIN court_slot s ON s.id = m.court_slot_id WHERE s.court_id = ?)
+						""", courtId);
+			}
 			jdbc.update("DELETE FROM match WHERE court_slot_id IN (SELECT id FROM court_slot WHERE court_id = ?)", courtId);
 			jdbc.update("DELETE FROM court_slot WHERE court_id = ?", courtId);
 			jdbc.update("DELETE FROM court WHERE id = ?", courtId);
