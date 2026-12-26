@@ -21,6 +21,7 @@ import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.enums.MatchApplicationCancelReason;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.enums.MatchStatus;
+import com.rallit.domain.match.event.MatchEvent;
 import com.rallit.domain.match.exception.MatchApplicationErrorStatus;
 import com.rallit.domain.match.exception.MatchApplicationNotCancelableException;
 import com.rallit.domain.match.exception.MatchErrorStatus;
@@ -36,6 +37,7 @@ import com.rallit.global.apiPayload.code.status.ErrorStatus;
 import com.rallit.global.apiPayload.exception.GeneralException;
 import com.rallit.global.config.TimeConfig;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -51,6 +53,7 @@ public class MatchApplicationService {
 	private final UserRepository userRepository;
 	private final Clock clock;
 	private final MatchApplicationEligibility eligibility;
+	private final ApplicationEventPublisher events;
 
 	@Transactional
 	public MatchApplicationCreateResponse apply(Long userId, Long matchId) {
@@ -68,6 +71,7 @@ public class MatchApplicationService {
 		try {
 			MatchApplication application = matchApplicationRepository.saveAndFlush(
 					MatchApplication.create(match, applicant, now));
+			events.publishEvent(new MatchEvent.ApplicationReceived(application.getId()));
 			return MatchApplicationCreateResponse.from(application);
 		} catch (DataIntegrityViolationException failure) {
 			if (!MatchApplicationConstraintViolations.isActiveApplicationConflict(failure)) {
@@ -111,10 +115,14 @@ public class MatchApplicationService {
 		}
 		MatchApplication application = matchApplicationRepository.findByIdAndApplicantIdForUpdate(applicationId, userId)
 				.orElseThrow(() -> new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_FOUND));
+		boolean confirmed = application.getStatus() == MatchApplicationStatus.CONFIRMED;
 		try {
 			application.cancel(reason, now());
 		} catch (MatchApplicationNotCancelableException failure) {
 			throw new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_CANCELABLE, failure);
+		}
+		if (confirmed) {
+			events.publishEvent(new MatchEvent.ParticipationCanceled(applicationId));
 		}
 		return MatchApplicationCancelResponse.from(application);
 	}
@@ -147,6 +155,7 @@ public class MatchApplicationService {
 			throw new GeneralException(MatchApplicationErrorStatus.SEAT_UNAVAILABLE);
 		}
 		application.accept(now);
+		events.publishEvent(new MatchEvent.ApplicationAccepted(applicationId));
 		return MatchApplicationAcceptResponse.from(application);
 	}
 
@@ -155,6 +164,7 @@ public class MatchApplicationService {
 		validateHost(findHostId(matchId), userId);
 		MatchApplication application = findPendingApplicationForUpdate(matchId, applicationId);
 		application.reject();
+		events.publishEvent(new MatchEvent.ApplicationRejected(applicationId));
 		return MatchApplicationRejectResponse.from(application);
 	}
 

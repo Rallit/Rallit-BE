@@ -19,6 +19,7 @@ import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.entity.MatchProposal;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.enums.MatchProposalStatus;
+import com.rallit.domain.match.event.MatchEvent;
 import com.rallit.domain.match.exception.MatchErrorStatus;
 import com.rallit.domain.match.exception.MatchProposalErrorStatus;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
@@ -32,6 +33,7 @@ import com.rallit.global.apiPayload.code.status.ErrorStatus;
 import com.rallit.global.apiPayload.exception.GeneralException;
 import com.rallit.global.config.TimeConfig;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -51,6 +53,7 @@ public class MatchProposalService {
 	private final MatchCreationService creation;
 	private final MatchApplicationEligibility eligibility;
 	private final Clock clock;
+	private final ApplicationEventPublisher events;
 
 	@Transactional
 	public MatchProposalResponse propose(Long userId, MatchProposalCreateRequest request) {
@@ -69,14 +72,17 @@ public class MatchProposalService {
 			throw new GeneralException(reason);
 		});
 		closeLastProposal(match, recipient, now);
-		return MatchProposalResponse.from(proposals.saveAndFlush(
-				MatchProposal.create(match, recipient, messageOf(request), replyDueAt(match, now))));
+		MatchProposal proposal = proposals.saveAndFlush(
+				MatchProposal.create(match, recipient, messageOf(request), replyDueAt(match, now)));
+		events.publishEvent(new MatchEvent.ProposalReceived(proposal.getId()));
+		return MatchProposalResponse.from(proposal);
 	}
 
 	@Transactional
 	public MatchProposalResponse reject(Long userId, Long proposalId) {
 		MatchProposal proposal = lockReceived(userId, proposalId);
 		proposal.reject(now());
+		events.publishEvent(new MatchEvent.ProposalRejected(proposalId));
 		return MatchProposalResponse.from(proposal);
 	}
 
@@ -90,6 +96,7 @@ public class MatchProposalService {
 		MatchApplicationEligibility.closedReason(match, now).ifPresent(reason -> {
 			throw new GeneralException(reason);
 		});
+		events.publishEvent(new MatchEvent.ProposalRejectionCanceled(proposalId));
 		return MatchProposalResponse.from(proposal);
 	}
 

@@ -73,6 +73,7 @@ class MatchProposalConcurrencyTest extends IntegrationTestSupport {
 	@AfterEach
 	void tearDown() {
 		String courtMatches = "(select m.id from match m join court_slot s on s.id = m.court_slot_id where s.court_id = ?)";
+		jdbc.update("delete from notification where match_id in " + courtMatches, court.getId());
 		jdbc.update("delete from match_proposal where match_id in " + courtMatches, court.getId());
 		jdbc.update("delete from match where court_slot_id in (select id from court_slot where court_id = ?)", court.getId());
 		jdbc.update("delete from court_slot where court_id = ?", court.getId());

@@ -1,0 +1,31 @@
+package com.rallit.domain.match.event;
+
+public interface MatchEvent {
+
+	record ApplicationReceived(Long applicationId) implements MatchEvent {
+	}
+
+	record ApplicationAccepted(Long applicationId) implements MatchEvent {
+	}
+
+	record ApplicationRejected(Long applicationId) implements MatchEvent {
+	}
+
+	record ParticipationCanceled(Long applicationId) implements MatchEvent {
+	}
+
+	record MatchConfirmed(Long matchId) implements MatchEvent {
+	}
+
+	record MatchCanceled(Long matchId) implements MatchEvent {
+	}
+
+	record ProposalReceived(Long proposalId) implements MatchEvent {
+	}
+
+	record ProposalRejected(Long proposalId) implements MatchEvent {
+	}
+
+	record ProposalRejectionCanceled(Long proposalId) implements MatchEvent {
+	}
+}
