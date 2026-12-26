@@ -1,8 +1,10 @@
 package com.rallit.domain.notification.client;
 
 import java.net.URI;
+import java.nio.channels.UnresolvedAddressException;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.function.BooleanSupplier;
 
 import com.interaso.webpush.VapidKeys;
 import com.interaso.webpush.WebPush;
@@ -10,6 +12,7 @@ import com.rallit.domain.notification.entity.PushSubscription;
 import com.rallit.global.config.WebPushProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.core.retry.RetryException;
 import org.springframework.core.retry.RetryPolicy;
 import org.springframework.core.retry.RetryTemplate;
@@ -33,8 +36,10 @@ public class WebPushClient {
 			.maxRetries(2)
 			.delay(Duration.ofSeconds(1))
 			.multiplier(3)
+			.timeout(Duration.ofSeconds(10))
 			.includes(ResourceAccessException.class, HttpServerErrorException.class,
 					HttpClientErrorException.TooManyRequests.class)
+			.predicate(failure -> !(NestedExceptionUtils.getRootCause(failure) instanceof UnresolvedAddressException))
 			.build());
 
 	public WebPushClient(@Qualifier("webPushRestClient") RestClient client, WebPushProperties properties) {
@@ -48,10 +53,13 @@ public class WebPushClient {
 		return properties.enabled();
 	}
 
-	public Result send(PushSubscription subscription, byte[] payload) {
+	public Result send(PushSubscription subscription, byte[] payload, BooleanSupplier stillOwned) {
 		var endpoint = URI.create(subscription.getEndpoint());
 		try {
-			var status = retry.execute(() -> post(endpoint, subscription, payload));
+			var status = retry.execute(() -> stillOwned.getAsBoolean() ? post(endpoint, subscription, payload) : null);
+			if (status == null) {
+				return Result.SKIPPED;
+			}
 			return status.is2xxSuccessful() ? Result.SENT : failed(endpoint, status, "UnexpectedStatus");
 		} catch (RetryException exhausted) {
 			var failure = exhausted.getLastException();
@@ -88,6 +96,7 @@ public class WebPushClient {
 	public enum Result {
 		SENT,
 		EXPIRED,
+		SKIPPED,
 		FAILED
 	}
 }

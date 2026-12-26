@@ -1,6 +1,8 @@
 package com.rallit.domain.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -8,16 +10,24 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import com.jayway.jsonpath.JsonPath;
 import com.rallit.domain.court.entity.Court;
 import com.rallit.domain.court.repository.CourtRepository;
 import com.rallit.domain.court.repository.CourtSlotRepository;
+import com.rallit.domain.match.dto.request.MatchProposalCreateRequest;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.match.service.MatchApplicationService;
+import com.rallit.domain.match.service.MatchProposalService;
+import com.rallit.domain.notification.dto.PushSubscriptionRequest;
+import com.rallit.domain.notification.entity.PushSubscription;
 import com.rallit.domain.notification.repository.PushSubscriptionRepository;
+import com.rallit.domain.notification.service.PushSubscriptionService;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
 import com.rallit.domain.user.repository.UserRepository;
@@ -40,6 +50,8 @@ class PushNotificationIntegrationTest extends IntegrationTestSupport {
 	private static final FakePushService.VapidKeyPair KEYS = FakePushService.vapidKeys();
 
 	@Autowired private MatchApplicationService applications;
+	@Autowired private MatchProposalService proposals;
+	@Autowired private PushSubscriptionService registration;
 	@Autowired private PushSubscriptionRepository subscriptions;
 	@Autowired private UserRepository users;
 	@Autowired private CourtRepository courts;
@@ -76,7 +88,7 @@ class PushNotificationIntegrationTest extends IntegrationTestSupport {
 	@AfterEach
 	void tearDown() {
 		push.close();
-		for (String table : List.of("notification", "match_application")) {
+		for (String table : List.of("notification", "match_proposal", "match_application")) {
 			jdbc.update("delete from " + table + " where match_id = ?", matchId);
 		}
 		jdbc.update("delete from match where id = ?", matchId);
@@ -146,8 +158,74 @@ class PushNotificationIntegrationTest extends IntegrationTestSupport {
 
 		assertThat(List.of(push.take(), push.take(), push.take())).extracting(FakePushService.Request::path)
 				.containsExactlyInAnyOrder("/gone", "/refused", "/phone");
-		assertThat(jdbc.queryForList("select endpoint from push_subscription where user_id = ? order by id", String.class,
-				host.getId())).containsExactly(push.origin() + "/refused", push.origin() + "/phone");
+		await().untilAsserted(() -> assertThat(
+				jdbc.queryForList("select endpoint from push_subscription where user_id = ? order by id", String.class,
+						host.getId())).containsExactly(push.origin() + "/refused", push.origin() + "/phone"));
+	}
+
+	@Test
+	void doesNotLetASlowBrowserDelayTheOthers() throws Exception {
+		subscribe(host, "/slow");
+		subscribe(host, "/phone");
+		push.replySlowly("/slow", 3000);
+
+		applications.apply(member.getId(), matchId);
+
+		assertThat(List.of(push.take(), push.takeWithin(2000))).extracting(FakePushService.Request::path)
+				.containsExactlyInAnyOrder("/slow", "/phone");
+	}
+
+	@Test
+	void stopsRetryingWhenAnotherMemberTakesOverTheBrowser() throws Exception {
+		subscribe(host, "/shared");
+		push.reply("/shared", 503, 201);
+		applications.apply(member.getId(), matchId);
+		assertThat(push.take()).isNotNull();
+
+		jdbc.update("update push_subscription set user_id = ? where user_id = ?", member.getId(), host.getId());
+
+		assertThat(push.takeWithin(2500)).isNull();
+	}
+
+	@Test
+	void pushesOnlyTheLatestRejectionWhenTheMemberChangesTheirMind() throws Exception {
+		subscribe(host, "/phone");
+		long proposalId = proposals.propose(host.getId(),
+				new MatchProposalCreateRequest(member.getId(), matchId, null, null)).proposalId();
+
+		transaction.executeWithoutResult(status -> {
+			proposals.reject(member.getId(), proposalId);
+			proposals.cancelRejection(member.getId(), proposalId);
+			proposals.reject(member.getId(), proposalId);
+		});
+
+		assertThat(JsonPath.<String>read(push.take().payload(), "$.type")).isEqualTo("PROPOSAL_REJECTED");
+		assertThat(push.takeWithin(1000)).isNull();
+	}
+
+	@Test
+	void keepsTheBrowserLimitWhenTwoBrowsersRegisterTogether() throws Exception {
+		for (int device = 1; device < PushSubscription.MAX_PER_USER; device++) {
+			subscribe(host, "/device" + device);
+		}
+
+		try (var executor = Executors.newSingleThreadExecutor()) {
+			transaction.execute(status -> {
+				registration.register(host.getId(), request("/phone"));
+				var other = executor.submit(() -> registration.register(host.getId(), request("/laptop")));
+				assertThatThrownBy(() -> other.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+				return other;
+			}).get(10, TimeUnit.SECONDS);
+		}
+
+		assertThat(jdbc.queryForList("select endpoint from push_subscription where user_id = ?", String.class,
+				host.getId())).hasSize(PushSubscription.MAX_PER_USER)
+				.contains(push.origin() + "/phone", push.origin() + "/laptop");
+	}
+
+	private PushSubscriptionRequest request(String path) {
+		return new PushSubscriptionRequest(push.origin() + path,
+				new PushSubscriptionRequest.Keys(push.p256dh(), push.auth()));
 	}
 
 	private void subscribe(User user, String path) {

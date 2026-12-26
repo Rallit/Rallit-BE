@@ -21,8 +21,8 @@ spring:
     execution:
       thread-name-prefix: async-
       pool:
-        core-size: 4
-        max-size: 4
+        core-size: 32
+        max-size: 32
         queue-capacity: 1000
       shutdown:
         await-termination: true

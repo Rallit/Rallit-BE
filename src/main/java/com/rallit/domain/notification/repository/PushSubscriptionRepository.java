@@ -13,6 +13,8 @@ public interface PushSubscriptionRepository extends JpaRepository<PushSubscripti
 
 	List<PushSubscription> findAllByUserIdOrderById(Long userId);
 
+	boolean existsByIdAndUserId(Long id, Long userId);
+
 	@Query("select s.id from PushSubscription s where s.endpoint = :endpoint")
 	Long findIdByEndpoint(String endpoint);
 

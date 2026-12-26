@@ -111,7 +111,7 @@ public class MatchNotificationListener {
 
 	private void save(Notification notification) {
 		if (notifications.saveIfAbsent(notification, clock.instant().truncatedTo(ChronoUnit.MICROS)) == 1) {
-			events.publishEvent(new NotificationSaved(notification.getDedupeKey()));
+			events.publishEvent(new NotificationSaved(notifications.findIdByDedupeKey(notification.getDedupeKey())));
 		}
 	}
 

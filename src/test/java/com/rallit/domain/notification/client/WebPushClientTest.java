@@ -11,6 +11,7 @@ import java.util.Base64;
 import com.jayway.jsonpath.JsonPath;
 import com.rallit.domain.notification.FakePushService;
 import com.rallit.domain.notification.client.WebPushClient.Result;
+import com.rallit.domain.notification.entity.PushSubscription;
 import com.rallit.global.config.WebPushConfiguration;
 import com.rallit.global.config.WebPushProperties;
 import org.junit.jupiter.api.AfterEach;
@@ -101,9 +102,26 @@ class WebPushClientTest {
 		var subscription = push.subscription(null, "/device-secret");
 		push.close();
 
-		assertThat(client.send(subscription, PAYLOAD)).isEqualTo(Result.FAILED);
+		assertThat(client.send(subscription, PAYLOAD, () -> true)).isEqualTo(Result.FAILED);
 
 		assertThat(output).contains("Web push failed: host=127.0.0.1").doesNotContain("device-secret");
+	}
+
+	@Test
+	void doesNotKeepTryingAnAddressThatDoesNotExist() {
+		var subscription = new PushSubscription(null, "https://rallit.invalid/device-secret", push.p256dh(), push.auth());
+		var startedAt = Instant.now();
+
+		assertThat(client.send(subscription, PAYLOAD, () -> true)).isEqualTo(Result.FAILED);
+
+		assertThat(Duration.between(startedAt, Instant.now())).isLessThan(Duration.ofSeconds(1));
+	}
+
+	@Test
+	void sendsNothingWhenTheBrowserIsNoLongerTheRecipients() throws Exception {
+		assertThat(client.send(push.subscription(null, "/device"), PAYLOAD, () -> false)).isEqualTo(Result.SKIPPED);
+
+		assertThat(push.takeWithin(200)).isNull();
 	}
 
 	@Test
@@ -113,7 +131,7 @@ class WebPushClientTest {
 	}
 
 	private Result send(String path) {
-		return client.send(push.subscription(null, path), PAYLOAD);
+		return client.send(push.subscription(null, path), PAYLOAD, () -> true);
 	}
 
 	private static WebPushClient client(String publicKey, String privateKey) {
