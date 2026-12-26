@@ -344,8 +344,10 @@ class RecentPlayerIntegrationTest extends IntegrationTestSupport {
 
   private void changeApplication(Match match, User applicant, String applicationStatus) {
     assertThat(jdbc.update("""
-        update match_application set status = ? where match_id = ? and applicant_user_id = ?
-        """, applicationStatus, match.getId(), applicant.getId())).isOne();
+        update match_application
+        set status = ?, closed_at = case when ? in ('REJECTED', 'CANCELED', 'EXPIRED') then now() end
+        where match_id = ? and applicant_user_id = ?
+        """, applicationStatus, applicationStatus, match.getId(), applicant.getId())).isOne();
   }
 
   private User user() {

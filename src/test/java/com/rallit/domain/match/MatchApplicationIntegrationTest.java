@@ -367,21 +367,32 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 		cancel(applicant, canceledId, null).andExpect(status().isOk());
 		reschedule(yesterday, seoul(today.minusDays(1).atTime(10, 0)));
 		reschedule(earlyToday, today.atStartOfDay(SEOUL).toInstant());
+		Long earlyTodayCourtId = earlyToday.getCourtSlot().getCourt().getId();
+		jdbcTemplate.update("UPDATE court SET area_id = (SELECT id FROM areas WHERE code = '11440'), "
+				+ "thumbnail_image_key = 'courts/thumbnail.webp' WHERE id = ?", earlyTodayCourtId);
 
 		myApplications(applicant)
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.items.length()").value(3))
 				.andExpect(jsonPath("$.result.items[0].applicationId").value(earlyTodayId))
 				.andExpect(jsonPath("$.result.items[0].applicationStatus").value("PENDING"))
+				.andExpect(jsonPath("$.result.items[0].closedAt").value(nullValue()))
 				.andExpect(jsonPath("$.result.items[0].matchStatus").value("RECRUITING"))
 				.andExpect(jsonPath("$.result.items[0].matchTypes[0]").value("MIXED_DOUBLES"))
 				.andExpect(jsonPath("$.result.items[0].courtName").value("장충테니스장"))
 				.andExpect(jsonPath("$.result.items[0].courtNumber").value("1"))
+				.andExpect(jsonPath("$.result.items[0].areaName").value("마포구"))
+				.andExpect(jsonPath("$.result.items[0].courtThumbnailUrl")
+						.value("/api/v1/courts/" + earlyTodayCourtId + "/thumbnail"))
 				.andExpect(jsonPath("$.result.items[0].participationFee").value(3500))
+				.andExpect(jsonPath("$.result.items[0].minNtrp").value(2.5))
+				.andExpect(jsonPath("$.result.items[0].maxNtrp").value(3.5))
 				.andExpect(jsonPath("$.result.items[0].currentParticipantCount").value(1))
 				.andExpect(jsonPath("$.result.items[0].capacity").value(4))
 				.andExpect(jsonPath("$.result.items[1].applicationId").value(tomorrowId))
 				.andExpect(jsonPath("$.result.items[1].applicationStatus").value("PAYMENT_PENDING"))
+				.andExpect(jsonPath("$.result.items[1].areaName").value(nullValue()))
+				.andExpect(jsonPath("$.result.items[1].courtThumbnailUrl").value(nullValue()))
 				.andExpect(jsonPath("$.result.items[1].matchTypes[0]").value("RALLY"))
 				.andExpect(jsonPath("$.result.items[1].matchTypes[1]").value("DOUBLES"))
 				.andExpect(jsonPath("$.result.items[1].currentParticipantCount").value(3))
@@ -424,26 +435,37 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void listsMyClosedApplicationsByRecentChange() throws Exception {
+	void listsMyClosedApplicationsWithinSevenDaysByClosedTime() throws Exception {
 		User host = activeUser(Gender.MALE);
 		User applicant = activeUser(Gender.FEMALE);
-		long rejectedId = id(apply(applicant, recruitingMatch(host).getId(), AGREED));
-		jdbcTemplate.update("UPDATE match_application SET status = 'REJECTED' WHERE id = ?", rejectedId);
-		long expiredId = id(apply(applicant, recruitingMatch(host).getId(), AGREED));
-		jdbcTemplate.update("UPDATE match_application SET status = 'EXPIRED' WHERE id = ?", expiredId);
+		Match rejectedMatch = recruitingMatch(host);
+		long rejectedId = id(apply(applicant, rejectedMatch.getId(), AGREED));
+		reject(host, rejectedMatch, rejectedId).andExpect(status().isOk());
 		long canceledId = id(apply(applicant, recruitingMatch(host).getId(), AGREED));
 		cancel(applicant, canceledId, null).andExpect(status().isOk());
+		long expiredId = id(apply(applicant, recruitingMatch(host).getId(), AGREED));
+		close(expiredId, "EXPIRED", clock.instant().minus(7, ChronoUnit.DAYS).plus(1, ChronoUnit.MINUTES));
+		long oldId = id(apply(applicant, recruitingMatch(host).getId(), AGREED));
+		close(oldId, "EXPIRED", clock.instant().minus(7, ChronoUnit.DAYS).minus(1, ChronoUnit.MINUTES));
 		apply(applicant, recruitingMatch(host).getId(), AGREED).andExpect(status().isCreated());
 		apply(activeUser(Gender.FEMALE), recruitingMatch(host).getId(), AGREED).andExpect(status().isCreated());
+		Instant rejectedAt = closedAt(rejectedId);
+		Instant canceledAt = closedAt(canceledId);
+		assertThat(canceledAt).isAfter(rejectedAt);
+		assertThat(jdbcTemplate.queryForObject("SELECT canceled_at FROM match_application WHERE id = ?",
+				Timestamp.class, canceledId).toInstant()).isEqualTo(canceledAt);
 
 		mvc.perform(get("/api/v1/users/me/applications/closed").header("Authorization", bearer(applicant)))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.items.length()").value(3))
 				.andExpect(jsonPath("$.result.items[0].applicationId").value(canceledId))
 				.andExpect(jsonPath("$.result.items[0].applicationStatus").value("CANCELED"))
-				.andExpect(jsonPath("$.result.items[1].applicationId").value(expiredId))
-				.andExpect(jsonPath("$.result.items[2].applicationId").value(rejectedId))
-				.andExpect(jsonPath("$.result.items[2].applicationStatus").value("REJECTED"))
+				.andExpect(jsonPath("$.result.items[0].closedAt").value(canceledAt.toString()))
+				.andExpect(jsonPath("$.result.items[1].applicationId").value(rejectedId))
+				.andExpect(jsonPath("$.result.items[1].applicationStatus").value("REJECTED"))
+				.andExpect(jsonPath("$.result.items[1].closedAt").value(rejectedAt.toString()))
+				.andExpect(jsonPath("$.result.items[2].applicationId").value(expiredId))
+				.andExpect(jsonPath("$.result.items[2].applicationStatus").value("EXPIRED"))
 				.andExpect(jsonPath("$.result.hasNext").value(false));
 		mvc.perform(get("/api/v1/users/me/applications/closed").param("size", "2")
 						.header("Authorization", bearer(applicant)))
@@ -555,7 +577,8 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 		Match match = recruitingMatch(activeUser(Gender.MALE));
 		User applicant = activeUser(Gender.FEMALE);
 		long applicationId = id(apply(applicant, match.getId(), AGREED));
-		jdbcTemplate.update("UPDATE match_application SET status = 'REJECTED' WHERE id = ?", applicationId);
+		jdbcTemplate.update("UPDATE match_application SET status = 'REJECTED', closed_at = now() WHERE id = ?",
+				applicationId);
 
 		detail(applicant, applicationId)
 				.andExpect(status().isOk())
@@ -619,7 +642,8 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 		Match match = recruitingMatch(activeUser(Gender.MALE));
 		User applicant = activeUser(Gender.FEMALE);
 		long applicationId = id(apply(applicant, match.getId(), AGREED));
-		jdbcTemplate.update("UPDATE match_application SET status = 'EXPIRED' WHERE id = ?", applicationId);
+		jdbcTemplate.update("UPDATE match_application SET status = 'EXPIRED', closed_at = now() WHERE id = ?",
+				applicationId);
 
 		long reappliedId = id(apply(applicant, match.getId(), AGREED));
 		assertThat(reappliedId).isNotEqualTo(applicationId);
@@ -654,7 +678,8 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 		assertThat(applicationStatus(applicationId)).isEqualTo("PENDING");
 
 		for (String status : List.of("REJECTED", "EXPIRED")) {
-			jdbcTemplate.update("UPDATE match_application SET status = ? WHERE id = ?", status, applicationId);
+			jdbcTemplate.update("UPDATE match_application SET status = ?, closed_at = now() WHERE id = ?", status,
+					applicationId);
 			cancel(applicant, applicationId, null)
 					.andExpect(status().isConflict())
 					.andExpect(jsonPath("$.code").value("APPLICATION_NOT_CANCELABLE"));
@@ -741,6 +766,21 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 	private ResultActions accept(User host, Match match, long applicationId) throws Exception {
 		return mvc.perform(post("/api/v1/host/matches/{matchId}/applications/{id}/accept", match.getId(), applicationId)
 				.header("Authorization", bearer(host)));
+	}
+
+	private ResultActions reject(User host, Match match, long applicationId) throws Exception {
+		return mvc.perform(post("/api/v1/host/matches/{matchId}/applications/{id}/reject", match.getId(), applicationId)
+				.header("Authorization", bearer(host)));
+	}
+
+	private void close(long applicationId, String status, Instant closedAt) {
+		jdbcTemplate.update("UPDATE match_application SET status = ?, closed_at = ? WHERE id = ?", status,
+				Timestamp.from(closedAt), applicationId);
+	}
+
+	private Instant closedAt(long applicationId) {
+		return jdbcTemplate.queryForObject("SELECT closed_at FROM match_application WHERE id = ?", Timestamp.class,
+				applicationId).toInstant();
 	}
 
 	private long id(ResultActions result) throws Exception {

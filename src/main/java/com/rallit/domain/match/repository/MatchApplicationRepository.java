@@ -32,7 +32,8 @@ public interface MatchApplicationRepository extends JpaRepository<MatchApplicati
 			select a from MatchApplication a
 			join fetch a.match m
 			join fetch m.courtSlot s
-			join fetch s.court
+			join fetch s.court c
+			left join fetch c.area
 			where a.applicant.id = :applicantId and a.status in :statuses
 			and s.startsAt >= :from and (cast(:to as Instant) is null or s.startsAt < :to)
 			order by s.startsAt, a.id
@@ -51,15 +52,17 @@ public interface MatchApplicationRepository extends JpaRepository<MatchApplicati
 			select a from MatchApplication a
 			join fetch a.match m
 			join fetch m.courtSlot s
-			join fetch s.court
-			where a.applicant.id = :applicantId and a.status in :statuses
-			order by a.updatedAt desc, a.id desc
+			join fetch s.court c
+			left join fetch c.area
+			where a.applicant.id = :applicantId and a.status in :statuses and a.closedAt >= :closedFrom
+			order by a.closedAt desc, a.id desc
 			""", countQuery = """
 			select count(a) from MatchApplication a
-			where a.applicant.id = :applicantId and a.status in :statuses
+			where a.applicant.id = :applicantId and a.status in :statuses and a.closedAt >= :closedFrom
 			""")
-	Page<MatchApplication> findRecentByApplicantId(@Param("applicantId") Long applicantId,
-			@Param("statuses") Collection<MatchApplicationStatus> statuses, Pageable pageable);
+	Page<MatchApplication> findClosedByApplicantId(@Param("applicantId") Long applicantId,
+			@Param("statuses") Collection<MatchApplicationStatus> statuses, @Param("closedFrom") Instant closedFrom,
+			Pageable pageable);
 
 	@Query("""
 			select a.match.id as matchId, count(a) as count from MatchApplication a
