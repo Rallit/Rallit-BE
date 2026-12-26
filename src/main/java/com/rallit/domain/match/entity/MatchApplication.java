@@ -64,6 +64,8 @@ public class MatchApplication extends BaseEntity {
 
 	private Instant canceledAt;
 
+	private Instant closedAt;
+
 	private MatchApplication(Match match, User applicant, Instant refundPolicyAgreedAt) {
 		this.match = match;
 		this.applicant = applicant;
@@ -82,14 +84,16 @@ public class MatchApplication extends BaseEntity {
 		this.acceptedAt = acceptedAt;
 	}
 
-	public void reject() {
+	public void reject(Instant rejectedAt) {
 		validatePending();
 		this.status = MatchApplicationStatus.REJECTED;
+		this.closedAt = rejectedAt;
 	}
 
-	public void expire() {
+	public void expire(Instant expiredAt) {
 		validatePending();
 		this.status = MatchApplicationStatus.EXPIRED;
+		this.closedAt = expiredAt;
 	}
 
 	public void cancel(MatchApplicationCancelReason cancelReason, Instant canceledAt) {
@@ -105,6 +109,7 @@ public class MatchApplication extends BaseEntity {
 		this.status = MatchApplicationStatus.CANCELED;
 		this.cancelReason = cancelReason;
 		this.canceledAt = canceledAt;
+		this.closedAt = canceledAt;
 	}
 
 	public boolean isParticipantOfCanceledMatch() {

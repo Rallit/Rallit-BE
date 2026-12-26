@@ -45,7 +45,8 @@ public interface MatchApplicationSwagger {
 
 	@Operation(
 			summary = "거절·취소·기한 만료 신청 조회",
-			description = "종료된 참가 신청(REJECTED, CANCELED, EXPIRED)을 최근 처리순으로 조회합니다. "
+			description = "종료된 참가 신청(REJECTED, CANCELED, EXPIRED) 중 끝난 지 7일이 지나지 않은 신청을 "
+					+ "끝난 시각(closedAt) 최신순으로 조회합니다. "
 					+ "호스트가 매치를 취소해 끝난 신청은 cancelReason이 MATCH_CANCELED입니다. "
 					+ "startsAt과 endsAt은 UTC 시각(예: 2026-11-14T05:00:00Z)입니다.",
 			security = @SecurityRequirement(name = "bearerAuth"))

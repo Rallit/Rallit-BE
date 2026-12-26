@@ -1,6 +1,7 @@
 package com.rallit.domain.match.service;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -48,6 +49,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class MatchApplicationService {
 
+	private static final Duration CLOSED_APPLICATION_VISIBLE_PERIOD = Duration.ofDays(7);
+
 	private final MatchApplicationRepository matchApplicationRepository;
 	private final MatchRepository matchRepository;
 	private final UserRepository userRepository;
@@ -93,8 +96,9 @@ public class MatchApplicationService {
 
 	@Transactional(readOnly = true)
 	public PageResponse<MyMatchApplicationListItemResponse> getMyClosedApplications(Long userId, int page, int size) {
-		return listResponse(matchApplicationRepository.findRecentByApplicantId(userId,
-				MatchApplicationStatus.CLOSED, PageRequest.of(page, size)));
+		return listResponse(matchApplicationRepository.findClosedByApplicantId(userId,
+				MatchApplicationStatus.CLOSED, clock.instant().minus(CLOSED_APPLICATION_VISIBLE_PERIOD),
+				PageRequest.of(page, size)));
 	}
 
 	@Transactional(readOnly = true)
@@ -163,7 +167,7 @@ public class MatchApplicationService {
 	public MatchApplicationRejectResponse reject(Long userId, Long matchId, Long applicationId) {
 		validateHost(findHostId(matchId), userId);
 		MatchApplication application = findPendingApplicationForUpdate(matchId, applicationId);
-		application.reject();
+		application.reject(now());
 		events.publishEvent(new MatchEvent.ApplicationRejected(applicationId));
 		return MatchApplicationRejectResponse.from(application);
 	}
