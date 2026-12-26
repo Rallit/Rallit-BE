@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import com.rallit.domain.court.entity.Court;
 import com.rallit.domain.match.entity.Match;
@@ -20,7 +22,9 @@ import com.rallit.domain.match.entity.MatchProposal;
 import com.rallit.domain.match.enums.MatchApplicationCancelReason;
 import com.rallit.domain.match.enums.MatchCancelReason;
 import com.rallit.domain.match.enums.MatchType;
+import com.rallit.domain.notification.repository.NotificationRepository;
 import com.rallit.domain.notification.service.MatchReminder;
+import com.rallit.domain.notification.service.ProposalExpiry;
 import com.rallit.domain.notification.service.ScheduledNotificationJob;
 import com.rallit.domain.notification.service.UnderCapacityAlert;
 import com.rallit.domain.user.entity.User;
@@ -51,7 +55,9 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 
 	@Autowired private ScheduledNotificationJob job;
 	@Autowired private MatchReminder reminder;
+	@Autowired private ProposalExpiry proposalExpiry;
 	@Autowired private UnderCapacityAlert underCapacity;
+	@Autowired private NotificationRepository notifications;
 	@Autowired private JdbcTemplate jdbc;
 	@Autowired private EntityManager entityManager;
 	@MockitoBean private Clock clock;
@@ -174,6 +180,19 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		assertThat(sent(match, "MATCH_REMINDER")).isEmpty();
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"COMPLETED", "CANCELED"})
+	void checksTheMatchAgainBeforeReminding(String status) {
+		var match = open(STARTS_AT);
+		accept(match, member, OPENED_AT);
+		at("2026-12-22T18:00");
+		jdbc.update("update match set status = ? where id = ?", status, match.getId());
+
+		reminder.send(match.getId());
+
+		assertThat(sent(match, "MATCH_REMINDER")).isEmpty();
+	}
+
 	@Test
 	void sendsNoReminderWithoutConfirmedParticipants() {
 		var match = open(STARTS_AT);
@@ -247,6 +266,29 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void leavesProposalsThatCanStillBeAnswered() {
+		var match = open(STARTS_AT);
+		var overdue = propose(match, member, seoul("2026-12-21T12:00"));
+		propose(match, member(Gender.MALE), seoul("2026-12-21T12:00:00.000001"));
+
+		runAt("2026-12-21T12:00");
+
+		assertThat(sent(match, "PROPOSAL_EXPIRED")).extracting(Row::proposalId).containsExactly(overdue.getId());
+	}
+
+	@Test
+	void checksTheStartAgainBeforeReportingAProposal() {
+		var match = open(STARTS_AT);
+		propose(match, member, seoul("2026-12-21T12:00"));
+		at("2026-12-23T14:00");
+
+		assertThat(proposalExpiry.findDueMatchIdsByDedupeKey()).isEmpty();
+		proposalExpiry.send(match.getId());
+
+		assertThat(sent(match, "PROPOSAL_EXPIRED")).isEmpty();
+	}
+
+	@Test
 	void tellsTheHostLateButOnlyBeforeTheMatchStarts() {
 		var match = open(STARTS_AT);
 		propose(match, member, seoul("2026-12-21T12:00"));
@@ -286,6 +328,19 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 
 		assertThat(sent(match, "PROPOSAL_EXPIRED")).extracting(Row::proposalId)
 				.containsExactly(first.getId(), second.getId());
+	}
+
+	@Test
+	void saysNothingAboutAProposalTheHostAlreadySentAgain() {
+		var match = open(STARTS_AT);
+		var first = propose(match, member, seoul("2026-12-21T12:00"));
+		entityManager.flush();
+		jdbc.update("update match_proposal set status = 'EXPIRED' where id = ?", first.getId());
+		propose(match, member, seoul("2026-12-22T12:00"));
+
+		runAt("2026-12-21T12:01");
+
+		assertThat(sent(match, "PROPOSAL_EXPIRED")).isEmpty();
 	}
 
 	@Test
@@ -368,6 +423,30 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		assertThat(sent(canceled, "MATCH_UNDER_CAPACITY")).isEmpty();
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"CONFIRMED", "CANCELED"})
+	void checksTheMatchAgainBeforeReportingOpenSeats(String status) {
+		var match = open(STARTS_AT);
+		at("2026-12-23T11:00");
+		jdbc.update("update match set status = ? where id = ?", status, match.getId());
+
+		underCapacity.send(match.getId());
+
+		assertThat(sent(match, "MATCH_UNDER_CAPACITY")).isEmpty();
+	}
+
+	@Test
+	void checksTheSeatsAgainBeforeReportingThem() {
+		var match = open(STARTS_AT);
+		accept(match, member, OPENED_AT);
+		accept(match, member(Gender.MALE), OPENED_AT);
+		at("2026-12-23T11:00");
+
+		underCapacity.send(match.getId());
+
+		assertThat(sent(match, "MATCH_UNDER_CAPACITY")).isEmpty();
+	}
+
 	@Test
 	void saysNothingAboutOpenSeatsOfAMatchOpenedWithinThreeHours() {
 		now.set(seoul("2026-12-23T11:00"));
@@ -380,6 +459,17 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		assertThat(sent(opened, "MATCH_UNDER_CAPACITY")).hasSize(1);
 		assertThat(sent(openedLate, "MATCH_UNDER_CAPACITY")).isEmpty();
 		assertThat(underCapacity.findDueMatchIdsByDedupeKey()).doesNotContainValue(openedLate.getId());
+	}
+
+	@Test
+	void findsWhatWasSentAmongAnyNumberOfKeys() {
+		var match = open(STARTS_AT);
+		runAt("2026-12-23T11:00");
+		String sent = "MATCH_UNDER_CAPACITY:%d:%d:2026-12-23T05:00:00Z".formatted(match.getId(), host.getId());
+		String[] keys = Stream.concat(Stream.of(sent), IntStream.range(0, 70_000).mapToObj(i -> "없는 키:" + i))
+				.toArray(String[]::new);
+
+		assertThat(notifications.findSavedDedupeKeys(keys)).containsExactly(sent);
 	}
 
 	private record Row(Long recipientId, String type, String title, String body, Long applicationId, Long proposalId) {
@@ -402,10 +492,14 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	private void runAt(String time) {
+		at(time);
+		job.run();
+	}
+
+	private void at(String time) {
 		now.set(seoul(time));
 		entityManager.flush();
 		entityManager.clear();
-		job.run();
 	}
 
 	private MatchApplication accept(Match match, User applicant, Instant acceptedAt) {

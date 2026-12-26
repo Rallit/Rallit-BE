@@ -17,6 +17,7 @@ import com.rallit.domain.notification.event.NotificationSaved;
 import com.rallit.domain.notification.repository.NotificationRepository;
 import com.rallit.domain.notification.repository.PushSubscriptionRepository;
 import com.rallit.domain.notification.service.PushNotificationListener;
+import com.rallit.domain.notification.service.ScheduledNotificationJob;
 import org.junit.jupiter.api.Test;
 import org.mockito.Answers;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -26,6 +27,8 @@ import org.springframework.boot.test.context.ConfigDataApplicationContextInitial
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.scheduling.config.CronTask;
+import org.springframework.scheduling.config.ScheduledTask;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
 import tools.jackson.databind.ObjectMapper;
 
@@ -75,6 +78,15 @@ class SchedulingConfigTest {
 					await().untilAsserted(() -> assertThat(threads).hasSize(2)
 							.allSatisfy(name -> assertThat(name).startsWith("async-")));
 				});
+	}
+
+	@Test
+	void looksForDueNotificationsEveryMinute() {
+		contexts.withBean(NotificationRepository.class, () -> mock(NotificationRepository.class))
+				.withBean(ScheduledNotificationJob.class)
+				.run(context -> assertThat(context.getBean(ScheduledTaskHolder.class).getScheduledTasks()).singleElement()
+						.extracting(ScheduledTask::getTask).isInstanceOfSatisfying(CronTask.class,
+								task -> assertThat(task.getExpression()).isEqualTo("0 * * * * *")));
 	}
 
 	@Test
