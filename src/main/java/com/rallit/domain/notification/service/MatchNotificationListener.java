@@ -1,10 +1,6 @@
 package com.rallit.domain.notification.service;
 
-import java.time.Clock;
-import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Locale;
 
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchApplication;
@@ -16,11 +12,8 @@ import com.rallit.domain.match.repository.MatchApplicationRepository;
 import com.rallit.domain.match.repository.MatchProposalRepository;
 import com.rallit.domain.notification.entity.Notification;
 import com.rallit.domain.notification.enums.NotificationType;
-import com.rallit.domain.notification.event.NotificationSaved;
 import com.rallit.domain.notification.repository.NotificationRepository;
-import com.rallit.global.config.TimeConfig;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -31,14 +24,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.MANDATORY)
 public class MatchNotificationListener {
 
-	private static final DateTimeFormatter STARTS_AT = DateTimeFormatter.ofPattern("M.d(E) H'시'", Locale.KOREAN)
-			.withZone(TimeConfig.SERVICE_ZONE);
-
 	private final NotificationRepository notifications;
 	private final MatchApplicationRepository applications;
 	private final MatchProposalRepository proposals;
-	private final ApplicationEventPublisher events;
-	private final Clock clock;
+	private final NotificationWriter writer;
 
 	@EventListener
 	public void on(MatchEvent.ApplicationReceived event) {
@@ -83,15 +72,16 @@ public class MatchNotificationListener {
 	@EventListener
 	public void on(MatchEvent.ProposalReceived event) {
 		MatchProposal proposal = proposals.getReferenceById(event.proposalId());
-		save(Notification.of(NotificationType.PROPOSAL_RECEIVED, proposal.getRecipient(), proposal,
-				"새로운 제안이 도착했어요", summary(proposal.getMatch())));
+		writer.save(Notification.of(NotificationType.PROPOSAL_RECEIVED, proposal.getRecipient(), proposal,
+				"새로운 제안이 도착했어요", MatchNotificationText.summary(proposal.getMatch())));
 	}
 
 	@EventListener
 	public void on(MatchEvent.ProposalRejected event) {
 		MatchProposal proposal = proposals.getReferenceById(event.proposalId());
-		save(Notification.of(NotificationType.PROPOSAL_REJECTED, proposal.getMatch().getHost(), proposal,
-				proposal.getRecipient().getNickname() + "님이 제안을 거절했어요", summary(proposal.getMatch())));
+		writer.save(Notification.of(NotificationType.PROPOSAL_REJECTED, proposal.getMatch().getHost(), proposal,
+				proposal.getRecipient().getNickname() + "님이 제안을 거절했어요",
+				MatchNotificationText.summary(proposal.getMatch())));
 	}
 
 	@EventListener
@@ -102,21 +92,11 @@ public class MatchNotificationListener {
 
 	private void notifyHost(NotificationType type, MatchApplication application, String title) {
 		Match match = application.getMatch();
-		save(Notification.of(type, match.getHost(), application, title, summary(match)));
+		writer.save(Notification.of(type, match.getHost(), application, title, MatchNotificationText.summary(match)));
 	}
 
 	private void notifyApplicant(NotificationType type, MatchApplication application, String title) {
-		save(Notification.of(type, application.getApplicant(), application, title, summary(application.getMatch())));
-	}
-
-	private void save(Notification notification) {
-		if (notifications.saveIfAbsent(notification, clock.instant().truncatedTo(ChronoUnit.MICROS)) == 1) {
-			events.publishEvent(new NotificationSaved(notifications.findIdByDedupeKey(notification.getDedupeKey())));
-		}
-	}
-
-	private static String summary(Match match) {
-		var slot = match.getCourtSlot();
-		return STARTS_AT.format(slot.getStartsAt()) + " · " + slot.getCourt().getName();
+		writer.save(Notification.of(type, application.getApplicant(), application, title,
+				MatchNotificationText.summary(application.getMatch())));
 	}
 }
