@@ -49,14 +49,14 @@ public interface PushSubscriptionSwagger {
 					- 회원마다 최근에 등록한 브라우저 10개까지 받습니다.
 					- 권한 요청은 사용자가 버튼을 눌렀을 때만 할 수 있습니다. 아이폰과 아이패드는 iOS 16.4부터, 홈 화면에 추가한 앱에서만 됩니다.
 
-					알림이 생기면 서비스 워커의 `push` 이벤트로 아래 JSON이 옵니다. `type`별로 이동할 화면은 [알림 목록]의 표와 같습니다.
+					알림이 생기면 서비스 워커의 `push` 이벤트로 아래 JSON이 옵니다. `type`별로 이동할 화면은 [알림 목록]의 표와 같습니다. `category`는 오지 않으므로 `MATCH_REMINDER`는 `applicationId`가 있으면 참가자, null이면 호스트로 봅니다.
 
 					```json
 					{"notificationId": 305, "type": "APPLICATION_RECEIVED", "title": "테니스초보님이 매치를 신청했어요", "body": "12.23(수) 14시 · 장충 테니스장", "matchId": 42, "applicationId": 88, "proposalId": null}
 					```
 
 					- 같은 알림이 드물게 두 번 올 수 있어 `showNotification`의 `tag`에 `notificationId`를 넣습니다.
-					- 기기가 하루 넘게 꺼져 있으면 그동안의 푸시는 오지 않습니다. 경기 예정은 그날 자정이나 경기 시작 중 이른 시각까지, 인원 미달은 경기 시작까지만 기다립니다. 알림 목록에는 남아 있습니다.
+					- 기기가 하루 넘게 꺼져 있으면 그동안의 푸시는 오지 않습니다. 경기 예정은 그날 자정이나 경기 시작 중 이른 시각까지, 인원 미달과 답장 기한 지남은 경기 시작까지만 기다립니다. 알림 목록에는 남아 있습니다.
 					""")
 	@ApiResponses({
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "등록 성공",
