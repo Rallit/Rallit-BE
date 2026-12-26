@@ -101,6 +101,26 @@ class MatchTimeZoneIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void listsHostedMatchesOfTheGivenStatusesFromTheStartOfTheSeoulDay() throws Exception {
+		when(clock.instant()).thenReturn(Instant.parse("2026-11-18T14:59:59Z"));
+		var host = member(Gender.MALE);
+		recruitingMatch(host, "2026-11-17T14:59:59Z");
+		long finishedToday = recruitingMatch(host, "2026-11-17T15:00:00Z");
+		long tomorrow = recruitingMatch(host, "2026-11-18T22:00:00Z");
+		String auth = bearer(host);
+
+		mvc.perform(get("/api/v1/host/matches").param("statuses", "RECRUITING").header("Authorization", auth))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.totalElements").value(2))
+				.andExpect(jsonPath("$.result.items[0].matchId").value(finishedToday))
+				.andExpect(jsonPath("$.result.items[1].matchId").value(tomorrow));
+		mvc.perform(get("/api/v1/host/matches").header("Authorization", auth))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.totalElements").value(1))
+				.andExpect(jsonPath("$.result.items[0].matchId").value(tomorrow));
+	}
+
+	@Test
 	void recommendsAndSearchesBySeoulWeekdayAndTimeRegardlessOfSessionAndJvmTimeZone() throws Exception {
 		var host = member(Gender.MALE);
 		long saturdayMorning = recruitingMatch(host, "2026-11-20T23:00:00Z");

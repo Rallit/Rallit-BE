@@ -43,6 +43,10 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 
 	String HOSTED_RECRUITING_FILTER = RECRUITING_FILTER + "and m.host.id = :hostId ";
 
+	String HOSTED_STATUS_FILTER = """
+			where m.host.id = :hostId and m.status in :statuses and s.startsAt >= :from
+			""";
+
 	String MATCH_TYPE_EXISTS = """
 			exists (
 				select t from Match candidate join candidate.matchTypes t
@@ -188,6 +192,18 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			select count(m) from Match m join m.courtSlot s
 			""" + HOSTED_RECRUITING_FILTER)
 	Page<Match> findRecruitingMatchesByHostId(Long hostId, MatchStatus matchStatus, Instant now, Pageable pageable);
+
+	@Query(value = """
+			select m from Match m
+			join fetch m.host
+			join fetch m.courtSlot s
+			join fetch s.court c
+			left join fetch c.area
+			""" + HOSTED_STATUS_FILTER + "order by " + START_ORDER, countQuery = """
+			select count(m) from Match m join m.courtSlot s
+			""" + HOSTED_STATUS_FILTER)
+	Page<Match> findMatchesByHostIdAndStatuses(Long hostId, Collection<MatchStatus> statuses, Instant from,
+			Pageable pageable);
 
 	@Query("select m.host.id from Match m where m.id = :id")
 	Optional<Long> findHostIdById(@Param("id") Long id);
