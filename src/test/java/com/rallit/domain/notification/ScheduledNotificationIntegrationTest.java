@@ -403,7 +403,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		assertThat(underCapacity.findDueMatchIdsByDedupeKey()).doesNotContainValue(match.getId());
 		assertThat(sent(match, "MATCH_UNDER_CAPACITY")).isEmpty();
 
-		jdbc.update("update match_application set status = 'CANCELED' where id = ?", leaving.getId());
+		jdbc.update("update match_application set status = 'CANCELED', closed_at = now() where id = ?", leaving.getId());
 		runAt("2026-12-23T11:30");
 
 		assertThat(sent(match, "MATCH_UNDER_CAPACITY")).hasSize(1);

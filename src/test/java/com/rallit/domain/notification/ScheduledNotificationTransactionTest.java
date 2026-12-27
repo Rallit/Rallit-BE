@@ -253,7 +253,7 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 			"2026-12-23T12:00, 2026-12-23T14:00, 오늘 14시, 7200"})
 	void keepsTheReminderPushUntilMidnightOrTheStart(LocalDateTime now, LocalDateTime startsAt, String title,
 			String timeToLive) throws Exception {
-		jdbc.update("update match_application set status = 'CANCELED' where match_id = ?", matchId);
+		jdbc.update("update match_application set status = 'CANCELED', closed_at = now() where match_id = ?", matchId);
 		long upcoming = openWithParticipant("2", seoul(startsAt));
 		when(clock.instant()).thenReturn(seoul(now));
 		try (var push = new FakePushService()) {
@@ -272,7 +272,7 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 
 	@Test
 	void keepsTheUnderCapacityPushUntilTheStart() throws Exception {
-		jdbc.update("update match_application set status = 'CANCELED' where match_id = ?", matchId);
+		jdbc.update("update match_application set status = 'CANCELED', closed_at = now() where match_id = ?", matchId);
 		when(clock.instant()).thenReturn(STARTS_AT.minus(Duration.ofHours(3)));
 		try (var push = new FakePushService()) {
 			subscriptions.save(push.subscription(host, "/phone"));
@@ -293,7 +293,7 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 		long proposalId = matchProposals.save(MatchProposal.create(matches.getReferenceById(matchId),
 				member(Gender.MALE), null, dueAt)).getId();
 		jdbc.update("update match set status = 'CONFIRMED' where id = ?", matchId);
-		jdbc.update("update match_application set status = 'CANCELED' where match_id = ?", matchId);
+		jdbc.update("update match_application set status = 'CANCELED', closed_at = now() where match_id = ?", matchId);
 		when(clock.instant()).thenReturn(dueAt);
 		try (var push = new FakePushService()) {
 			subscriptions.save(push.subscription(host, "/phone"));
