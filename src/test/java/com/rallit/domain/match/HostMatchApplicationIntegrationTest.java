@@ -48,6 +48,7 @@ import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.match.service.MatchApplicationService;
 import com.rallit.domain.match.service.MatchCancellationService;
 import com.rallit.domain.match.service.MatchFollowUpService;
+import com.rallit.domain.match.service.MatchPaymentService;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.AgeGroup;
 import com.rallit.domain.user.enums.Gender;
@@ -108,6 +109,9 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	private MatchFollowUpService matchFollowUpService;
 
 	@Autowired
+	private MatchPaymentService matchPaymentService;
+
+	@Autowired
 	private JdbcTemplate jdbcTemplate;
 
 	@Autowired
@@ -142,7 +146,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void hostSeesPendingApplicantsAndSeatOccupyingParticipantsIncludingHost() throws Exception {
+	void hostSeesPendingApplicantsAndAcceptedParticipantsIncludingHost() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = recruitingMatch(host, 1, 2);
 		User accepted = activeUser(Gender.FEMALE);
@@ -154,8 +158,8 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		long canceledId = apply(activeUser(Gender.FEMALE), match);
 		long rejectedId = apply(activeUser(Gender.MALE), match);
 		accept(host, match, acceptedId).andExpect(status().isOk());
-		jdbcTemplate.update("UPDATE match_application SET status = 'CONFIRMED', accepted_at = now() WHERE id = ?",
-				confirmedId);
+		jdbcTemplate.update("UPDATE match_application SET status = 'CONFIRMED', accepted_at = now(), "
+				+ "payment_confirmed_at = now() WHERE id = ?", confirmedId);
 		matchApplicationService.cancel(userIdOf(canceledId), canceledId, null);
 		reject(host, match, rejectedId).andExpect(status().isOk());
 
@@ -169,14 +173,14 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.match.courtSlotStatus").doesNotExist())
 				.andExpect(jsonPath("$.result.match.startsAt").value(match.getCourtSlot().getStartsAt().toString()))
 				.andExpect(jsonPath("$.result.recruitment.capacity").value(4))
-				.andExpect(jsonPath("$.result.recruitment.currentParticipantCount").value(3))
+				.andExpect(jsonPath("$.result.recruitment.currentParticipantCount").value(2))
 				.andExpect(jsonPath("$.result.recruitment.pendingCount").value(2))
 				.andExpect(jsonPath("$.result.recruitment.male.recruitCount").value(1))
 				.andExpect(jsonPath("$.result.recruitment.male.occupiedCount").value(0))
 				.andExpect(jsonPath("$.result.recruitment.male.remainingCount").value(1))
 				.andExpect(jsonPath("$.result.recruitment.female.recruitCount").value(2))
-				.andExpect(jsonPath("$.result.recruitment.female.occupiedCount").value(2))
-				.andExpect(jsonPath("$.result.recruitment.female.remainingCount").value(0))
+				.andExpect(jsonPath("$.result.recruitment.female.occupiedCount").value(1))
+				.andExpect(jsonPath("$.result.recruitment.female.remainingCount").value(1))
 				.andExpect(jsonPath("$.result.recruitment.recruitmentFilled").value(false))
 				.andExpect(jsonPath("$.result.pendingApplications.length()").value(2))
 				.andExpect(jsonPath("$.result.pendingApplications[0].applicationId").value(pendingMaleId))
@@ -197,11 +201,12 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.participants[0].applicationId").doesNotExist())
 				.andExpect(jsonPath("$.result.participants[1].host").value(false))
 				.andExpect(jsonPath("$.result.participants[1].applicationId").value(acceptedId))
-				.andExpect(jsonPath("$.result.participants[1].status").value("CONFIRMED"))
-				.andExpect(jsonPath("$.result.participants[1].paymentDueAt").doesNotExist())
+				.andExpect(jsonPath("$.result.participants[1].status").value("PAYMENT_PENDING"))
+				.andExpect(jsonPath("$.result.participants[1].paymentDueAt").isNotEmpty())
 				.andExpect(jsonPath("$.result.participants[1].user.userId").value(accepted.getId()))
 				.andExpect(jsonPath("$.result.participants[2].applicationId").value(confirmedId))
-				.andExpect(jsonPath("$.result.participants[2].status").value("CONFIRMED"));
+				.andExpect(jsonPath("$.result.participants[2].status").value("CONFIRMED"))
+				.andExpect(jsonPath("$.result.participants[2].paymentDueAt").doesNotExist());
 	}
 
 	@Test
@@ -221,7 +226,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void acceptConfirmsPendingApplicationImmediately() throws Exception {
+	void acceptWaitsForPaymentForTwentyFourHoursWithPaymentCode() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = recruitingMatch(host, 1, 2);
 		long applicationId = apply(activeUser(Gender.FEMALE), match);
@@ -230,21 +235,37 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		String body = accept(host, match, applicationId)
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.applicationId").value(applicationId))
-				.andExpect(jsonPath("$.result.status").value("CONFIRMED"))
-				.andExpect(jsonPath("$.result.paymentDueAt").value(nullValue()))
+				.andExpect(jsonPath("$.result.status").value("PAYMENT_PENDING"))
 				.andReturn().getResponse().getContentAsString();
 
 		Map<String, Object> row = applicationRow(applicationId);
 		Instant acceptedAt = ((Timestamp) row.get("accepted_at")).toInstant();
-		assertThat(row.get("status")).isEqualTo("CONFIRMED");
-		assertThat(row.get("payment_due_at")).isNull();
+		assertThat(row.get("status")).isEqualTo("PAYMENT_PENDING");
 		assertThat(acceptedAt).isAfterOrEqualTo(before).isBeforeOrEqualTo(clock.instant());
+		assertThat(((Timestamp) row.get("payment_due_at")).toInstant()).isEqualTo(acceptedAt.plus(1, ChronoUnit.DAYS));
+		assertThat(row.get("depositor_name")).isNull();
+		assertThat(row.get("payment_confirmed_at")).isNull();
 		assertThat(Instant.parse(JsonPath.read(body, "$.result.acceptedAt"))).isEqualTo(acceptedAt);
+		assertThat(Instant.parse(JsonPath.read(body, "$.result.paymentDueAt")))
+				.isEqualTo(acceptedAt.plus(1, ChronoUnit.DAYS));
+		assertThat(occupiedSeats(match)).isZero();
 		assertThat(matchStatus(match)).isEqualTo("RECRUITING");
 	}
 
 	@Test
-	void pendingApplicationsDoNotOccupySeatsButPaymentPendingAndConfirmedDo() throws Exception {
+	void paymentDueIsCappedAtOneHourBeforeMatchStart() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 2);
+		long applicationId = apply(activeUser(Gender.FEMALE), match);
+
+		accept(host, match, applicationId)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.paymentDueAt")
+						.value(match.getCourtSlot().getStartsAt().minus(1, ChronoUnit.HOURS).toString()));
+	}
+
+	@Test
+	void onlyConfirmedApplicationsOccupySeats() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = recruitingMatch(host, 2, 1);
 		long firstFemaleId = apply(activeUser(Gender.FEMALE), match);
@@ -255,22 +276,21 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		jdbcTemplate.update("UPDATE match_application SET status = 'CONFIRMED' WHERE id = ?", confirmedMaleId);
 
 		accept(host, match, firstFemaleId).andExpect(status().isOk());
+		accept(host, match, secondMaleId).andExpect(status().isOk());
+		accept(host, match, thirdMaleId).andExpect(status().isOk());
+
+		assertThat(applicationStatus(thirdMaleId)).isEqualTo("PAYMENT_PENDING");
+		hostApplications(host, match)
+				.andExpect(jsonPath("$.result.recruitment.capacity").value(4))
+				.andExpect(jsonPath("$.result.recruitment.currentParticipantCount").value(2))
+				.andExpect(jsonPath("$.result.recruitment.female.remainingCount").value(1))
+				.andExpect(jsonPath("$.result.recruitment.recruitmentFilled").value(false))
+				.andExpect(jsonPath("$.result.participants.length()").value(5));
+		jdbcTemplate.update("UPDATE match_application SET status = 'CONFIRMED' WHERE id = ?", firstFemaleId);
 		accept(host, match, secondFemaleId)
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("SEAT_UNAVAILABLE"));
-		accept(host, match, secondMaleId).andExpect(status().isOk());
-		accept(host, match, thirdMaleId)
-				.andExpect(status().isConflict())
-				.andExpect(jsonPath("$.code").value("SEAT_UNAVAILABLE"));
-
 		assertThat(applicationStatus(secondFemaleId)).isEqualTo("PENDING");
-		assertThat(applicationStatus(thirdMaleId)).isEqualTo("PENDING");
-		assertThat(matchStatus(match)).isEqualTo("RECRUITING");
-		hostApplications(host, match)
-				.andExpect(jsonPath("$.result.recruitment.capacity").value(4))
-				.andExpect(jsonPath("$.result.recruitment.currentParticipantCount").value(4))
-				.andExpect(jsonPath("$.result.recruitment.recruitmentFilled").value(true))
-				.andExpect(jsonPath("$.result.match.status").value("RECRUITING"));
 	}
 
 	@Test
@@ -381,7 +401,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		}
 
 		assertThat(applicationRow(acceptedId)).isEqualTo(acceptedRow);
-		assertThat(occupiedSeats(match)).isEqualTo(1);
+		assertThat(occupiedSeats(match)).isZero();
 	}
 
 	@Test
@@ -408,7 +428,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.status").value("PENDING"));
 		accept(host, match, applicationId).andExpect(status().isOk());
-		assertThat(applicationStatus(applicationId)).isEqualTo("CONFIRMED");
+		assertThat(applicationStatus(applicationId)).isEqualTo("PAYMENT_PENDING");
 	}
 
 	@Test
@@ -454,7 +474,24 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		}
 
 		assertThat(applicationStatus(rejectedId)).isEqualTo("REJECTED");
-		assertThat(applicationStatus(acceptedId)).isEqualTo("CONFIRMED");
+		assertThat(applicationStatus(acceptedId)).isEqualTo("PAYMENT_PENDING");
+	}
+
+	@Test
+	void cancelRejectionIsRefusedWhenTheGenderIsAlreadyFull() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = recruitingMatch(host, 1, 1);
+		long rejectedId = apply(activeUser(Gender.FEMALE), match);
+		long confirmedId = apply(activeUser(Gender.FEMALE), match);
+		reject(host, match, rejectedId).andExpect(status().isOk());
+		confirmParticipant(host, match, confirmedId);
+		Map<String, Object> rejectedRow = applicationRow(rejectedId);
+
+		cancelRejection(host, match, rejectedId)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("SEAT_UNAVAILABLE"));
+
+		assertThat(applicationRow(rejectedId)).isEqualTo(rejectedRow);
 	}
 
 	@Test
@@ -524,17 +561,15 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void applicantCancelWhilePaymentPendingReturnsSeat() throws Exception {
+	void applicantCancelOfConfirmedParticipantReturnsSeat() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = recruitingMatch(host, 1, 1);
 		User accepted = activeUser(Gender.FEMALE);
 		long acceptedId = apply(accepted, match);
 		long waitingId = apply(activeUser(Gender.FEMALE), match);
-		accept(host, match, acceptedId).andExpect(status().isOk());
+		confirmParticipant(host, match, acceptedId);
 
-		accept(host, match, waitingId)
-				.andExpect(status().isConflict())
-				.andExpect(jsonPath("$.code").value("SEAT_UNAVAILABLE"));
+		assertThat(applicationStatus(waitingId)).isEqualTo("EXPIRED");
 		assertThat(catchThrowable(() -> apply(activeUser(Gender.FEMALE), match)))
 				.isInstanceOfSatisfying(GeneralException.class, exception -> assertThat(exception.getCode())
 						.isEqualTo(MatchApplicationErrorStatus.RECRUITMENT_FULL));
@@ -544,27 +579,27 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.status").value("CANCELED"));
 
 		assertThat(occupiedSeats(match)).isZero();
-		apply(activeUser(Gender.FEMALE), match);
-		accept(host, match, waitingId).andExpect(status().isOk());
+		confirmParticipant(host, match, apply(activeUser(Gender.FEMALE), match));
 		assertThat(occupiedSeats(match)).isEqualTo(1);
 	}
 
 	@Test
-	void secondAcceptWaitsForMatchLockAndFailsWhenLastSeatIsTaken() throws Exception {
+	void acceptWaitingOnPaymentConfirmOfLastSeatSeesExpiredApplication() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = recruitingMatch(host, 1, 1);
 		long firstId = apply(activeUser(Gender.FEMALE), match);
 		long secondId = apply(activeUser(Gender.FEMALE), match);
-		CountDownLatch accepted = new CountDownLatch(1);
+		accept(host, match, firstId).andExpect(status().isOk());
+		CountDownLatch confirmed = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);
 
 		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
 				status -> {
-					matchApplicationService.accept(host.getId(), match.getId(), firstId);
-					accepted.countDown();
+					matchPaymentService.confirm(host.getId(), firstId);
+					confirmed.countDown();
 					await(release);
 				}));
-		assertThat(accepted.await(30, TimeUnit.SECONDS)).isTrue();
+		assertThat(confirmed.await(30, TimeUnit.SECONDS)).isTrue();
 		Future<Throwable> second = executor.submit(
 				() -> catchThrowable(() -> matchApplicationService.accept(host.getId(), match.getId(), secondId)));
 		awaitBlockedOnLock();
@@ -573,44 +608,11 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		holder.get(30, TimeUnit.SECONDS);
 
 		assertThat(second.get(30, TimeUnit.SECONDS)).isInstanceOfSatisfying(GeneralException.class,
-				exception -> assertThat(exception.getCode()).isEqualTo(MatchApplicationErrorStatus.SEAT_UNAVAILABLE));
+				exception -> assertThat(exception.getCode())
+						.isEqualTo(MatchApplicationErrorStatus.APPLICATION_NOT_PENDING));
 		assertThat(applicationStatus(firstId)).isEqualTo("CONFIRMED");
-		assertThat(applicationStatus(secondId)).isEqualTo("PENDING");
+		assertThat(applicationStatus(secondId)).isEqualTo("EXPIRED");
 		assertThat(occupiedSeats(match)).isEqualTo(1);
-	}
-
-	@Test
-	void concurrentAcceptsForLastSeatAllowOnlyOne() throws Exception {
-		User host = activeUser(Gender.MALE);
-		Match match = recruitingMatch(host, 1, 1);
-		List<Long> applicationIds = new ArrayList<>();
-		for (int i = 0; i < 4; i++) {
-			applicationIds.add(apply(activeUser(Gender.FEMALE), match));
-		}
-		CountDownLatch start = new CountDownLatch(1);
-		List<Future<Throwable>> results = new ArrayList<>();
-		for (Long applicationId : applicationIds) {
-			results.add(executor.submit(() -> {
-				start.await();
-				return catchThrowable(() -> matchApplicationService.accept(host.getId(), match.getId(), applicationId));
-			}));
-		}
-		start.countDown();
-
-		List<Throwable> failures = new ArrayList<>();
-		for (Future<Throwable> result : results) {
-			Throwable failure = result.get(30, TimeUnit.SECONDS);
-			if (failure != null) {
-				failures.add(failure);
-			}
-		}
-
-		assertThat(failures).hasSize(3).allSatisfy(failure -> assertThat(failure)
-				.isInstanceOfSatisfying(GeneralException.class, exception -> assertThat(exception.getCode())
-						.isEqualTo(MatchApplicationErrorStatus.SEAT_UNAVAILABLE)));
-		assertThat(occupiedSeats(match)).isEqualTo(1);
-		assertThat(applicationIds.stream().map(this::applicationStatus).toList())
-				.containsExactlyInAnyOrder("CONFIRMED", "PENDING", "PENDING", "PENDING");
 	}
 
 	@Test
@@ -637,7 +639,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		assertThat(rejecting.get(30, TimeUnit.SECONDS)).isInstanceOfSatisfying(GeneralException.class,
 				exception -> assertThat(exception.getCode())
 						.isEqualTo(MatchApplicationErrorStatus.APPLICATION_NOT_PENDING));
-		assertThat(applicationStatus(applicationId)).isEqualTo("CONFIRMED");
+		assertThat(applicationStatus(applicationId)).isEqualTo("PAYMENT_PENDING");
 	}
 
 	@Test
@@ -738,7 +740,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		long pendingId = apply(pendingApplicant, match);
 		User confirmedApplicant = activeUser(Gender.FEMALE);
 		long confirmedId = apply(confirmedApplicant, match);
-		accept(host, match, confirmedId).andExpect(status().isOk());
+		confirmParticipant(host, match, confirmedId);
 		long rejectedId = apply(activeUser(Gender.MALE), match);
 		reject(host, match, rejectedId).andExpect(status().isOk());
 		User selfCanceledApplicant = activeUser(Gender.MALE);
@@ -1033,15 +1035,16 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.recruitment.recruitmentFilled").value(false))
 				.andExpect(jsonPath("$.result.recruitment.underCapacityFollowUpRequired").value(true));
 
-		accept(host, nearMatch, apply(activeUser(Gender.FEMALE), nearMatch)).andExpect(status().isOk());
+		confirmParticipant(host, nearMatch, apply(activeUser(Gender.FEMALE), nearMatch));
 
 		hostApplications(host, nearMatch)
 				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.match.status").value("CONFIRMED"))
 				.andExpect(jsonPath("$.result.recruitment.recruitmentFilled").value(true))
 				.andExpect(jsonPath("$.result.recruitment.underCapacityFollowUpRequired").value(false));
 		extendRecruitment(host, nearMatch)
 				.andExpect(status().isConflict())
-				.andExpect(jsonPath("$.code").value("MATCH_NOT_UNDER_CAPACITY"));
+				.andExpect(jsonPath("$.code").value("MATCH_NOT_RECRUITING"));
 		confirmMatch(host, farMatch)
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("MATCH_NOT_UNDER_CAPACITY"));
@@ -1051,7 +1054,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	void extendRecruitmentKeepsDeadlineAndRecruitingAndHidesFollowUp() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = underCapacityMatch(host, 1, 1);
-		accept(host, match, apply(activeUser(Gender.FEMALE), match)).andExpect(status().isOk());
+		confirmParticipant(host, match, apply(activeUser(Gender.FEMALE), match));
 		Instant before = clock.instant().truncatedTo(ChronoUnit.MICROS);
 
 		String body = extendRecruitment(host, match)
@@ -1077,7 +1080,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		confirmMatch(host, match)
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("MATCH_NOT_UNDER_CAPACITY"));
-		accept(host, match, apply(activeUser(Gender.MALE), match)).andExpect(status().isOk());
+		confirmParticipant(host, match, apply(activeUser(Gender.MALE), match));
 		assertThat(occupiedSeats(match)).isEqualTo(2);
 	}
 
@@ -1107,7 +1110,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	void extendRecruitmentIsClosedAfterDeadlineButConfirmIsAllowedUntilStart() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = underCapacityMatch(host, 1, 1);
-		accept(host, match, apply(activeUser(Gender.FEMALE), match)).andExpect(status().isOk());
+		confirmParticipant(host, match, apply(activeUser(Gender.FEMALE), match));
 		jdbcTemplate.update("UPDATE match SET recruitment_deadline = ? WHERE id = ?",
 				Timestamp.from(clock.instant().minus(1, ChronoUnit.MINUTES)), match.getId());
 
@@ -1128,7 +1131,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		Match match = underCapacityMatch(host, 1, 2);
 		User confirmedApplicant = activeUser(Gender.FEMALE);
 		long confirmedId = apply(confirmedApplicant, match);
-		accept(host, match, confirmedId).andExpect(status().isOk());
+		confirmParticipant(host, match, confirmedId);
 		User pendingApplicant = activeUser(Gender.MALE);
 		long pendingId = apply(pendingApplicant, match);
 		long otherPendingId = apply(activeUser(Gender.FEMALE), match);
@@ -1144,10 +1147,11 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 		Instant confirmedAt = Instant.parse(JsonPath.read(body, "$.result.confirmedAt"));
 		assertThat(confirmedAt).isAfterOrEqualTo(before).isBeforeOrEqualTo(clock.instant());
-		Map<String, Object> row = jdbcTemplate.queryForMap("SELECT status, confirmed_at FROM match WHERE id = ?",
-				match.getId());
+		Map<String, Object> row = jdbcTemplate.queryForMap(
+				"SELECT status, confirmed_at, confirmation_type FROM match WHERE id = ?", match.getId());
 		assertThat(row.get("status")).isEqualTo("CONFIRMED");
 		assertThat(((Timestamp) row.get("confirmed_at")).toInstant()).isEqualTo(confirmedAt);
+		assertThat(row.get("confirmation_type")).isEqualTo("CURRENT_PLAYERS");
 		assertThat(applicationStatus(confirmedId)).isEqualTo("CONFIRMED");
 		assertThat(applicationStatus(pendingId)).isEqualTo("EXPIRED");
 		assertThat(applicationStatus(otherPendingId)).isEqualTo("EXPIRED");
@@ -1199,7 +1203,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	void concurrentExtendAndConfirmAllowOnlyOneFollowUp() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = underCapacityMatch(host, 1, 1);
-		accept(host, match, apply(activeUser(Gender.FEMALE), match)).andExpect(status().isOk());
+		confirmParticipant(host, match, apply(activeUser(Gender.FEMALE), match));
 		CountDownLatch start = new CountDownLatch(1);
 		List<Future<Throwable>> results = new ArrayList<>();
 		for (int i = 0; i < 2; i++) {
@@ -1238,20 +1242,21 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void confirmWaitingOnAcceptCountsTheNewParticipant() throws Exception {
+	void confirmWaitingOnPaymentConfirmCountsTheNewParticipant() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = underCapacityMatch(host, 1, 1);
 		long applicationId = apply(activeUser(Gender.FEMALE), match);
-		CountDownLatch accepted = new CountDownLatch(1);
+		accept(host, match, applicationId).andExpect(status().isOk());
+		CountDownLatch paid = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);
 
 		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
 				status -> {
-					matchApplicationService.accept(host.getId(), match.getId(), applicationId);
-					accepted.countDown();
+					matchPaymentService.confirm(host.getId(), applicationId);
+					paid.countDown();
 					await(release);
 				}));
-		assertThat(accepted.await(30, TimeUnit.SECONDS)).isTrue();
+		assertThat(paid.await(30, TimeUnit.SECONDS)).isTrue();
 		Future<Throwable> confirming = executor.submit(() -> catchThrowable(
 				() -> matchFollowUpService.confirmWithCurrentPlayers(host.getId(), match.getId())));
 		awaitBlockedOnLock();
@@ -1265,10 +1270,73 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void paymentConfirmWaitingOnConfirmWithCurrentPlayersSeesExpiredApplication() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 2);
+		confirmParticipant(host, match, apply(activeUser(Gender.FEMALE), match));
+		long awaitingId = apply(activeUser(Gender.FEMALE), match);
+		accept(host, match, awaitingId).andExpect(status().isOk());
+		CountDownLatch confirmed = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					matchFollowUpService.confirmWithCurrentPlayers(host.getId(), match.getId());
+					confirmed.countDown();
+					await(release);
+				}));
+		assertThat(confirmed.await(30, TimeUnit.SECONDS)).isTrue();
+		Future<Throwable> paying = executor.submit(
+				() -> catchThrowable(() -> matchPaymentService.confirm(host.getId(), awaitingId)));
+		awaitBlockedOnLock();
+		assertThat(paying).isNotDone();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+
+		assertThat(paying.get(30, TimeUnit.SECONDS)).isInstanceOfSatisfying(GeneralException.class,
+				exception -> assertThat(exception.getCode())
+						.isEqualTo(MatchApplicationErrorStatus.PAYMENT_NOT_AWAITING));
+		assertThat(applicationStatus(awaitingId)).isEqualTo("EXPIRED");
+		assertThat(matchStatus(match)).isEqualTo("CONFIRMED");
+		assertThat(occupiedSeats(match)).isEqualTo(1);
+	}
+
+	@Test
+	void participantCancelWaitingOnConfirmWithCurrentPlayersKeepsTheMatchConfirmed() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 2);
+		confirmParticipant(host, match, apply(activeUser(Gender.FEMALE), match));
+		User participant = activeUser(Gender.FEMALE);
+		long applicationId = apply(participant, match);
+		confirmParticipant(host, match, applicationId);
+		CountDownLatch confirmed = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					matchFollowUpService.confirmWithCurrentPlayers(host.getId(), match.getId());
+					confirmed.countDown();
+					await(release);
+				}));
+		assertThat(confirmed.await(30, TimeUnit.SECONDS)).isTrue();
+		Future<Throwable> canceling = executor.submit(() -> catchThrowable(() -> matchApplicationService.cancel(
+				participant.getId(), applicationId, MatchApplicationCancelReason.CHANGE_OF_MIND)));
+		awaitBlockedOnLock();
+		assertThat(canceling).isNotDone();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+
+		assertThat(canceling.get(30, TimeUnit.SECONDS)).isNull();
+		assertThat(applicationStatus(applicationId)).isEqualTo("CANCELED");
+		assertThat(jdbcTemplate.queryForMap("SELECT status, confirmation_type FROM match WHERE id = ?", match.getId()))
+				.containsEntry("status", "CONFIRMED").containsEntry("confirmation_type", "CURRENT_PLAYERS");
+	}
+
+	@Test
 	void acceptAndApplyWaitingOnConfirmSeeConfirmedMatch() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = underCapacityMatch(host, 1, 2);
-		accept(host, match, apply(activeUser(Gender.FEMALE), match)).andExpect(status().isOk());
+		confirmParticipant(host, match, apply(activeUser(Gender.FEMALE), match));
 		long pendingId = apply(activeUser(Gender.MALE), match);
 		User lateApplicant = activeUser(Gender.FEMALE);
 		CountDownLatch confirmed = new CountDownLatch(1);
@@ -1303,7 +1371,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	void cancelRejectionWaitingOnConfirmSeesConfirmedMatch() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = underCapacityMatch(host, 1, 2);
-		accept(host, match, apply(activeUser(Gender.FEMALE), match)).andExpect(status().isOk());
+		confirmParticipant(host, match, apply(activeUser(Gender.FEMALE), match));
 		long applicationId = apply(activeUser(Gender.FEMALE), match);
 		reject(host, match, applicationId).andExpect(status().isOk());
 		CountDownLatch confirmed = new CountDownLatch(1);
@@ -1333,7 +1401,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	void confirmWaitingOnCancelRejectionExpiresTheRestoredApplication() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = underCapacityMatch(host, 1, 2);
-		accept(host, match, apply(activeUser(Gender.FEMALE), match)).andExpect(status().isOk());
+		confirmParticipant(host, match, apply(activeUser(Gender.FEMALE), match));
 		long applicationId = apply(activeUser(Gender.FEMALE), match);
 		reject(host, match, applicationId).andExpect(status().isOk());
 		CountDownLatch restored = new CountDownLatch(1);
@@ -1362,7 +1430,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	void confirmWaitingOnMatchCancelSeesCanceledMatch() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = underCapacityMatch(host, 1, 1);
-		accept(host, match, apply(activeUser(Gender.FEMALE), match)).andExpect(status().isOk());
+		confirmParticipant(host, match, apply(activeUser(Gender.FEMALE), match));
 		CountDownLatch canceled = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);
 
@@ -1393,7 +1461,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		Match match = underCapacityMatch(host, 1, 1);
 		User participant = activeUser(Gender.FEMALE);
 		long applicationId = apply(participant, match);
-		accept(host, match, applicationId).andExpect(status().isOk());
+		confirmParticipant(host, match, applicationId);
 		CountDownLatch canceled = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);
 
@@ -1450,6 +1518,11 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	private ResultActions accept(User user, Match match, long applicationId) throws Exception {
 		return mvc.perform(post("/api/v1/host/matches/{matchId}/applications/{id}/accept", match.getId(), applicationId)
 				.header("Authorization", bearer(user)));
+	}
+
+	private void confirmParticipant(User host, Match match, long applicationId) throws Exception {
+		accept(host, match, applicationId).andExpect(status().isOk());
+		matchPaymentService.confirm(host.getId(), applicationId);
 	}
 
 	private ResultActions reject(User user, Match match, long applicationId) throws Exception {
@@ -1545,7 +1618,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	private int occupiedSeats(Match match) {
 		return jdbcTemplate.queryForObject("""
 				SELECT count(*) FROM match_application
-				WHERE match_id = ? AND status IN ('PAYMENT_PENDING', 'CONFIRMED')
+				WHERE match_id = ? AND status = 'CONFIRMED'
 				""", Integer.class, match.getId());
 	}
 

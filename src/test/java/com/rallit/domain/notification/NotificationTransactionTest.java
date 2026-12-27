@@ -30,6 +30,7 @@ import com.rallit.domain.match.event.MatchEvent;
 import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.match.service.MatchApplicationService;
 import com.rallit.domain.match.service.MatchCancellationService;
+import com.rallit.domain.match.service.MatchPaymentService;
 import com.rallit.domain.match.service.MatchProposalService;
 import com.rallit.domain.notification.repository.NotificationRepository;
 import com.rallit.domain.notification.service.NotificationService;
@@ -59,6 +60,7 @@ class NotificationTransactionTest extends IntegrationTestSupport {
 
 	@Autowired private MatchApplicationService applications;
 	@Autowired private MatchCancellationService cancellation;
+	@Autowired private MatchPaymentService payments;
 	@Autowired private MatchProposalService proposals;
 	@Autowired private ApplicationEventPublisher events;
 	@Autowired private UserRepository users;
@@ -126,11 +128,12 @@ class NotificationTransactionTest extends IntegrationTestSupport {
 	void sendsOneCancellationWhenTheHostAndAParticipantCancelTogether() throws Exception {
 		long applicationId = applications.apply(woman.getId(), matchId).applicationId();
 		applications.accept(host.getId(), matchId, applicationId);
+		payments.confirm(host.getId(), applicationId);
 
 		race(() -> applications.cancel(woman.getId(), applicationId, null),
 				() -> cancellation.cancelByHost(host.getId(), matchId, new MatchCancelRequest(MatchCancelReason.WEATHER, null)));
 
-		assertThat(types()).containsAnyOf("PARTICIPATION_CANCELED", "MATCH_CANCELED").hasSize(3);
+		assertThat(types()).containsAnyOf("PARTICIPATION_CANCELED", "MATCH_CANCELED").hasSize(4);
 	}
 
 	@RepeatedTest(ROUNDS)

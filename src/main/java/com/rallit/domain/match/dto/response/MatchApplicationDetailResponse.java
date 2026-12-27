@@ -17,21 +17,25 @@ import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.user.dto.ProfileImageResponse;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
+import com.rallit.global.config.PaymentAccountProperties;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record MatchApplicationDetailResponse(Long applicationId, MatchApplicationStatus status,
-		Instant appliedAt, Instant refundPolicyAgreedAt, Instant acceptedAt, MatchInfo match,
-		HostInfo host, PaymentInfo payment, List<ParticipantInfo> participants, CancellationInfo cancellation) {
+		Instant appliedAt, Instant refundPolicyAgreedAt, Instant acceptedAt,
+		@Schema(description = "운영자가 입금을 확인해 참가 확정된 시각. 참가 확정 전에는 없습니다.") Instant paymentConfirmedAt,
+		MatchInfo match, HostInfo host, PaymentInfo payment, List<ParticipantInfo> participants,
+		CancellationInfo cancellation) {
 
 	public static MatchApplicationDetailResponse of(MatchApplication application,
-			List<MatchApplication> confirmedApplications) {
+			List<MatchApplication> confirmedApplications, PaymentAccountProperties paymentAccount) {
 		Match match = application.getMatch();
 		MatchApplicationStatus status = application.getStatus();
 		return new MatchApplicationDetailResponse(application.getId(), status, application.getCreatedAt(),
-				application.getRefundPolicyAgreedAt(), application.getAcceptedAt(), MatchInfo.from(match),
-				HostInfo.from(match.getHost()),
-				status == MatchApplicationStatus.PAYMENT_PENDING ? PaymentInfo.from(application) : null,
+				application.getRefundPolicyAgreedAt(), application.getAcceptedAt(), application.getPaymentConfirmedAt(),
+				MatchInfo.from(match), HostInfo.from(match.getHost()),
+				MatchApplicationStatus.AWAITING_PAYMENT.contains(status) ? PaymentInfo.of(application, paymentAccount)
+						: null,
 				status == MatchApplicationStatus.CONFIRMED ? participants(match.getHost(), confirmedApplications) : null,
 				status == MatchApplicationStatus.CANCELED ? CancellationInfo.from(application) : null);
 	}
@@ -80,10 +84,27 @@ public record MatchApplicationDetailResponse(Long applicationId, MatchApplicatio
 	}
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
-	public record PaymentInfo(Integer amount, Instant paymentDueAt) {
+	public record PaymentInfo(
+			@Schema(description = "보낼 금액(1인 참가비, 원)", example = "10000") Integer amount,
+			@Schema(description = "입금 기한. 이 시각 전에 [입금했어요]를 눌러야 합니다.") Instant paymentDueAt,
+			@Schema(description = "결제 화면(MCH-03-07)에서 입력한 신청자 이름. 입력 전에는 없습니다.", example = "홍길동")
+			String payerName,
+			@Schema(description = "결제 화면에서 입력한 휴대폰 번호. 입력 전에는 없습니다.", example = "01012345678")
+			String payerPhone,
+			@Schema(description = "입금자명. 처음에는 신청자 이름이고 입금 안내 화면에서 바꿀 수 있습니다. "
+					+ "송금할 때 통장에 표시되는 이름과 같아야 운영자가 입금을 확인할 수 있습니다.", example = "홍길동")
+			String depositorName,
+			@Schema(description = "받는 은행", example = "카카오뱅크") String bankName,
+			@Schema(description = "받는 계좌번호", example = "3333-01-1234567") String accountNumber,
+			@Schema(description = "예금주", example = "랠릿") String accountHolder,
+			@Schema(description = "[입금했어요]를 누른 시각. 확인 대기(PAYMENT_REPORTED)일 때만 있습니다.")
+			Instant paymentReportedAt) {
 
-		private static PaymentInfo from(MatchApplication application) {
-			return new PaymentInfo(application.getMatch().getParticipationFee(), application.getPaymentDueAt());
+		private static PaymentInfo of(MatchApplication application, PaymentAccountProperties account) {
+			return new PaymentInfo(application.getMatch().getParticipationFee(), application.getPaymentDueAt(),
+					application.getPayerName(), application.getPayerPhone(), application.getDepositorName(),
+					account.bankName(), account.accountNumber(), account.accountHolder(),
+					application.getPaymentReportedAt());
 		}
 	}
 

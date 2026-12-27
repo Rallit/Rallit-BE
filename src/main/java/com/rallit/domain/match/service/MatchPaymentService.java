@@ -1,0 +1,144 @@
+package com.rallit.domain.match.service;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+
+import com.rallit.domain.match.dto.request.MatchApplicationDepositorNameRequest;
+import com.rallit.domain.match.dto.request.MatchApplicationPaymentInfoRequest;
+import com.rallit.domain.match.dto.response.AdminPaymentResponse;
+import com.rallit.domain.match.dto.response.MatchApplicationPaymentResponse;
+import com.rallit.domain.match.entity.Match;
+import com.rallit.domain.match.entity.MatchApplication;
+import com.rallit.domain.match.enums.MatchApplicationStatus;
+import com.rallit.domain.match.enums.MatchProposalStatus;
+import com.rallit.domain.match.enums.MatchStatus;
+import com.rallit.domain.match.event.MatchEvent;
+import com.rallit.domain.match.exception.MatchApplicationErrorStatus;
+import com.rallit.domain.match.exception.MatchApplicationPaymentNotAwaitingException;
+import com.rallit.domain.match.exception.MatchErrorStatus;
+import com.rallit.domain.match.repository.MatchApplicationRepository;
+import com.rallit.domain.match.repository.MatchProposalRepository;
+import com.rallit.domain.match.repository.MatchRepository;
+import com.rallit.domain.user.enums.Gender;
+import com.rallit.domain.user.repository.UserRepository;
+import com.rallit.global.apiPayload.PageResponse;
+import com.rallit.global.apiPayload.exception.GeneralException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class MatchPaymentService {
+
+	private final MatchApplicationRepository applications;
+	private final MatchRepository matches;
+	private final MatchProposalRepository proposals;
+	private final UserRepository users;
+	private final Clock clock;
+	private final ApplicationEventPublisher events;
+
+	@Transactional
+	public MatchApplicationPaymentResponse submitPaymentInfo(Long userId, Long applicationId,
+			MatchApplicationPaymentInfoRequest request) {
+		MatchApplication application = lockOwnApplication(userId, applicationId);
+		application.submitPaymentInfo(request.name().strip(), request.phone(), now());
+		return MatchApplicationPaymentResponse.from(application);
+	}
+
+	@Transactional
+	public MatchApplicationPaymentResponse changeDepositorName(Long userId, Long applicationId,
+			MatchApplicationDepositorNameRequest request) {
+		MatchApplication application = lockOwnApplication(userId, applicationId);
+		application.changeDepositorName(request.depositorName().strip(), now());
+		return MatchApplicationPaymentResponse.from(application);
+	}
+
+	@Transactional
+	public MatchApplicationPaymentResponse report(Long userId, Long applicationId) {
+		MatchApplication application = lockOwnApplication(userId, applicationId);
+		application.reportPayment(now());
+		return MatchApplicationPaymentResponse.from(application);
+	}
+
+	@Transactional(readOnly = true)
+	public PageResponse<AdminPaymentResponse> awaiting(int page, int size) {
+		return PageResponse.from(applications.findAwaitingPayment(MatchApplicationStatus.AWAITING_PAYMENT,
+				PageRequest.of(page, size)).map(AdminPaymentResponse::from));
+	}
+
+	@Transactional
+	public MatchApplicationPaymentResponse confirm(Long adminId, Long applicationId) {
+		Match match = lockMatchOf(applicationId);
+		MatchApplication application = lockApplication(applicationId, match);
+		if (!MatchApplicationStatus.AWAITING_PAYMENT.contains(application.getStatus())) {
+			throw new MatchApplicationPaymentNotAwaitingException();
+		}
+		Instant now = now();
+		if (match.getStatus() != MatchStatus.RECRUITING) {
+			throw new GeneralException(MatchErrorStatus.MATCH_NOT_RECRUITING);
+		}
+		if (!now.isBefore(match.getCourtSlot().getStartsAt())) {
+			throw new GeneralException(MatchApplicationErrorStatus.PAYMENT_CONFIRM_CLOSED);
+		}
+		Gender gender = application.getApplicantGender();
+		if (confirmedCount(match, gender) >= recruitCount(match, gender)) {
+			throw new GeneralException(MatchApplicationErrorStatus.SEAT_UNAVAILABLE);
+		}
+		application.confirmPayment(users.getReferenceById(adminId), now);
+		events.publishEvent(new MatchEvent.PaymentConfirmed(applicationId));
+		if (confirmedCount(match, gender) >= recruitCount(match, gender)) {
+			expireUnconfirmed(match, gender, now);
+		}
+		if (match.confirmIfFilled(confirmedCount(match, Gender.MALE), confirmedCount(match, Gender.FEMALE), now)) {
+			proposals.findAllByMatchIdAndStatusForUpdate(match.getId(), MatchProposalStatus.PENDING)
+					.forEach(proposal -> proposal.expire(now));
+			events.publishEvent(new MatchEvent.MatchConfirmed(match.getId()));
+		}
+		return MatchApplicationPaymentResponse.from(application);
+	}
+
+	@Transactional
+	public MatchApplicationPaymentResponse rejectReport(Long applicationId) {
+		Match match = lockMatchOf(applicationId);
+		MatchApplication application = lockApplication(applicationId, match);
+		application.rejectPaymentReport(now());
+		return MatchApplicationPaymentResponse.from(application);
+	}
+
+	private MatchApplication lockOwnApplication(Long userId, Long applicationId) {
+		return applications.findByIdAndApplicantIdForUpdate(applicationId, userId)
+				.orElseThrow(() -> new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_FOUND));
+	}
+
+	private Match lockMatchOf(Long applicationId) {
+		return applications.findMatchIdById(applicationId).flatMap(matches::findByIdForUpdate)
+				.orElseThrow(() -> new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_FOUND));
+	}
+
+	private MatchApplication lockApplication(Long applicationId, Match match) {
+		return applications.findByIdAndMatchIdForUpdate(applicationId, match.getId())
+				.orElseThrow(() -> new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_FOUND));
+	}
+
+	private void expireUnconfirmed(Match match, Gender gender, Instant now) {
+		applications.findAllByMatchIdAndApplicantGenderAndStatusInForUpdate(match.getId(), gender,
+				MatchApplicationStatus.UNCONFIRMED).forEach(application -> application.expire(now));
+	}
+
+	private int confirmedCount(Match match, Gender gender) {
+		return (int) applications.countByMatchIdAndApplicantGenderAndStatusIn(match.getId(), gender,
+				MatchApplicationStatus.SEAT_OCCUPYING);
+	}
+
+	private static int recruitCount(Match match, Gender gender) {
+		return gender == Gender.MALE ? match.getMaleRecruitCount() : match.getFemaleRecruitCount();
+	}
+
+	private Instant now() {
+		return clock.instant().truncatedTo(ChronoUnit.MICROS);
+	}
+}

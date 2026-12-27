@@ -44,6 +44,7 @@ public interface NotificationSwagger {
 					| `PARTICIPATION_CANCELED` 참가 취소 | 호스트 | 신청자 관리(MCH-02-01) | `matchId` |
 					| `APPLICATION_ACCEPTED` 신청 수락 | 신청자 | 신청 상세(MCH-03-02) | `applicationId` |
 					| `APPLICATION_REJECTED` 신청 거절 | 신청자 | 신청 상세 | `applicationId` |
+					| `PARTICIPATION_CONFIRMED` 입금 확인(참가 확정) | 신청자 | 참가 확정(MCH-03-05) | `applicationId` |
 					| `MATCH_CONFIRMED` 매치 확정 | 확정된 참가자 | 신청 상세 | `applicationId` |
 					| `MATCH_CANCELED` 매치 취소 | 확정된 참가자, 수락을 기다리던 신청자 | 취소된 매치의 신청 상세(MCH-04-05) | `applicationId` |
 					| `MATCH_REMINDER` 경기 예정(전날 18시, 시작 2시간 전) | 확정된 참가자(`category`가 `PARTICIPATING`) | 참가 확정(MCH-03-05) | `applicationId` |

@@ -222,7 +222,7 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 					newMatch.put("maleRecruitCount", 3);
 					newMatch.put("femaleRecruitCount", 0);
 				},
-				"COMMON400", newMatch -> newMatch.put("participationFee", -1));
+				"COMMON400", newMatch -> newMatch.put("participationFee", 999));
 		for (var each : invalid.entrySet()) {
 			proposeNew(host, recipient, each.getValue()).andExpect(status().isBadRequest())
 					.andExpect(jsonPath("$.code").value(each.getKey()));

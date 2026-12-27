@@ -8,6 +8,12 @@ import com.rallit.domain.match.exception.MatchApplicationCancelClosedException;
 import com.rallit.domain.match.exception.MatchApplicationNotCancelableException;
 import com.rallit.domain.match.exception.MatchApplicationNotPendingException;
 import com.rallit.domain.match.exception.MatchApplicationNotRejectedException;
+import com.rallit.domain.match.exception.MatchApplicationPaymentDuePassedException;
+import com.rallit.domain.match.exception.MatchApplicationPaymentInfoRequiredException;
+import com.rallit.domain.match.exception.MatchApplicationPaymentNotAwaitingException;
+import com.rallit.domain.match.exception.MatchApplicationPaymentNotPendingException;
+import com.rallit.domain.match.exception.MatchApplicationPaymentNotReportedException;
+import com.rallit.domain.match.exception.MatchApplicationPaymentRejectClosedException;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
 import com.rallit.global.entity.BaseEntity;
@@ -63,6 +69,25 @@ public class MatchApplication extends BaseEntity {
 
 	private Instant paymentDueAt;
 
+	@Column(length = 20)
+	private String payerName;
+
+	@Column(length = 11)
+	private String payerPhone;
+
+	@Column(length = 20)
+	private String depositorName;
+
+	private Instant paymentAgreedAt;
+
+	private Instant paymentReportedAt;
+
+	private Instant paymentConfirmedAt;
+
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "payment_confirmed_by_user_id")
+	private User paymentConfirmedBy;
+
 	private Instant canceledAt;
 
 	private Instant closedAt;
@@ -79,10 +104,72 @@ public class MatchApplication extends BaseEntity {
 		return new MatchApplication(match, applicant, refundPolicyAgreedAt);
 	}
 
-	public void accept(Instant acceptedAt) {
+	public void accept(Instant acceptedAt, Instant paymentDueAt) {
 		validatePending();
-		this.status = MatchApplicationStatus.CONFIRMED;
+		this.status = MatchApplicationStatus.PAYMENT_PENDING;
 		this.acceptedAt = acceptedAt;
+		this.paymentDueAt = paymentDueAt;
+	}
+
+	public void submitPaymentInfo(String payerName, String payerPhone, Instant agreedAt) {
+		validatePaymentPending(agreedAt);
+		this.payerName = payerName;
+		this.payerPhone = payerPhone;
+		this.depositorName = payerName;
+		this.paymentAgreedAt = agreedAt;
+	}
+
+	public void changeDepositorName(String depositorName, Instant changedAt) {
+		validatePaymentPending(changedAt);
+		validatePaymentInfoSubmitted();
+		this.depositorName = depositorName;
+	}
+
+	public void reportPayment(Instant reportedAt) {
+		validatePaymentPending(reportedAt);
+		validatePaymentInfoSubmitted();
+		this.status = MatchApplicationStatus.PAYMENT_REPORTED;
+		this.paymentReportedAt = reportedAt;
+	}
+
+	private void validatePaymentPending(Instant now) {
+		if (status != MatchApplicationStatus.PAYMENT_PENDING) {
+			throw new MatchApplicationPaymentNotPendingException();
+		}
+		if (!now.isBefore(paymentDueAt)) {
+			throw new MatchApplicationPaymentDuePassedException();
+		}
+	}
+
+	private void validatePaymentInfoSubmitted() {
+		if (paymentAgreedAt == null) {
+			throw new MatchApplicationPaymentInfoRequiredException();
+		}
+	}
+
+	public void confirmPayment(User confirmedBy, Instant confirmedAt) {
+		if (!MatchApplicationStatus.AWAITING_PAYMENT.contains(status)) {
+			throw new MatchApplicationPaymentNotAwaitingException();
+		}
+		this.status = MatchApplicationStatus.CONFIRMED;
+		this.paymentConfirmedAt = confirmedAt;
+		this.paymentConfirmedBy = confirmedBy;
+	}
+
+	public void rejectPaymentReport(Instant rejectedAt) {
+		if (status != MatchApplicationStatus.PAYMENT_REPORTED) {
+			throw new MatchApplicationPaymentNotReportedException();
+		}
+		if (!rejectedAt.isBefore(match.getCourtSlot().getStartsAt())) {
+			throw new MatchApplicationPaymentRejectClosedException();
+		}
+		this.paymentReportedAt = null;
+		if (rejectedAt.isBefore(paymentDueAt)) {
+			this.status = MatchApplicationStatus.PAYMENT_PENDING;
+			return;
+		}
+		this.status = MatchApplicationStatus.EXPIRED;
+		this.closedAt = rejectedAt;
 	}
 
 	public void reject(Instant rejectedAt) {
@@ -100,7 +187,9 @@ public class MatchApplication extends BaseEntity {
 	}
 
 	public void expire(Instant expiredAt) {
-		validatePending();
+		if (!MatchApplicationStatus.UNCONFIRMED.contains(status)) {
+			throw new MatchApplicationNotPendingException();
+		}
 		this.status = MatchApplicationStatus.EXPIRED;
 		this.closedAt = expiredAt;
 	}
@@ -122,7 +211,7 @@ public class MatchApplication extends BaseEntity {
 	}
 
 	public boolean isParticipantOfCanceledMatch() {
-		return cancelReason == MatchApplicationCancelReason.MATCH_CANCELED && acceptedAt != null;
+		return cancelReason == MatchApplicationCancelReason.MATCH_CANCELED && paymentConfirmedAt != null;
 	}
 
 	public void validatePending() {

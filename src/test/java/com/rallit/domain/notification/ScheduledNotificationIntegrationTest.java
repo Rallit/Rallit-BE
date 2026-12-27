@@ -398,7 +398,6 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		accept(match, member, OPENED_AT);
 		var leaving = accept(match, member(Gender.MALE), OPENED_AT);
 		entityManager.flush();
-		jdbc.update("update match_application set status = 'PAYMENT_PENDING' where id = ?", leaving.getId());
 		runAt("2026-12-23T11:00");
 		assertThat(underCapacity.findDueMatchIdsByDedupeKey()).doesNotContainValue(match.getId());
 		assertThat(sent(match, "MATCH_UNDER_CAPACITY")).isEmpty();
@@ -504,7 +503,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 
 	private MatchApplication accept(Match match, User applicant, Instant acceptedAt) {
 		var application = apply(match, applicant);
-		application.accept(acceptedAt);
+		EntityFixtures.confirm(application, acceptedAt);
 		return application;
 	}
 

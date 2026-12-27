@@ -28,13 +28,17 @@ public record HostMatchApplicationListResponse(MatchInfo match, RecruitmentInfo 
 				.filter(application -> MatchApplicationStatus.SEAT_OCCUPYING.contains(application.getStatus())
 						|| application.isParticipantOfCanceledMatch())
 				.toList();
+		List<MatchApplication> accepted = activeApplications.stream()
+				.filter(application -> MatchApplicationStatus.AWAITING_PAYMENT.contains(application.getStatus())
+						|| occupying.contains(application))
+				.toList();
 		List<PendingApplicationInfo> pendingApplications = activeApplications.stream()
 				.filter(application -> application.getStatus() == MatchApplicationStatus.PENDING)
 				.map(application -> PendingApplicationInfo.from(application, currentMonth))
 				.toList();
 		List<ParticipantInfo> participants = Stream.concat(
 				Stream.of(ParticipantInfo.host(match.getHost(), currentMonth)),
-				occupying.stream().map(application -> ParticipantInfo.applicant(application, currentMonth))).toList();
+				accepted.stream().map(application -> ParticipantInfo.applicant(application, currentMonth))).toList();
 		return new HostMatchApplicationListResponse(MatchInfo.from(match),
 				RecruitmentInfo.of(match, occupying, pendingApplications.size(), now), pendingApplications, participants);
 	}
@@ -79,7 +83,7 @@ public record HostMatchApplicationListResponse(MatchInfo match, RecruitmentInfo 
 	}
 
 	public record SeatInfo(@Schema(description = "모집 인원") int recruitCount,
-			@Schema(description = "수락된 인원") int occupiedCount,
+			@Schema(description = "참가 확정 인원. 입금 대기·확인 대기는 세지 않습니다.") int occupiedCount,
 			@Schema(description = "남은 자리") int remainingCount) {
 
 		private static SeatInfo of(int recruitCount, List<MatchApplication> occupying, Gender gender) {
@@ -115,10 +119,12 @@ public record HostMatchApplicationListResponse(MatchInfo match, RecruitmentInfo 
 	public record ParticipantInfo(
 			@Schema(description = "호스트 본인이면 true. 이때 applicationId, status 등 신청 필드는 없습니다.") boolean host,
 			Long applicationId,
-			@Schema(description = "CONFIRMED 참가 확정. 취소된 매치에서는 취소 시점의 참가 확정자가 CANCELED로 표시됩니다.",
-					allowableValues = {"CONFIRMED", "CANCELED"}) MatchApplicationStatus status,
+			@Schema(description = "PAYMENT_PENDING 입금 대기, PAYMENT_REPORTED 확인 대기, CONFIRMED 참가 확정. "
+					+ "취소된 매치에서는 취소 시점의 참가 확정자가 CANCELED로 표시됩니다.",
+					allowableValues = {"PAYMENT_PENDING", "PAYMENT_REPORTED", "CONFIRMED", "CANCELED"})
+			MatchApplicationStatus status,
 			Instant acceptedAt,
-			@Schema(description = "입금 기한. 결제 연동 전까지 응답에 없습니다.") Instant paymentDueAt,
+			@Schema(description = "입금 기한. 입금 대기·확인 대기일 때만 있습니다.") Instant paymentDueAt,
 			UserInfo user) {
 
 		private static ParticipantInfo host(User host, YearMonth currentMonth) {
@@ -128,7 +134,9 @@ public record HostMatchApplicationListResponse(MatchInfo match, RecruitmentInfo 
 
 		private static ParticipantInfo applicant(MatchApplication application, YearMonth currentMonth) {
 			return new ParticipantInfo(false, application.getId(), application.getStatus(),
-					application.getAcceptedAt(), application.getPaymentDueAt(),
+					application.getAcceptedAt(),
+					MatchApplicationStatus.AWAITING_PAYMENT.contains(application.getStatus())
+							? application.getPaymentDueAt() : null,
 					UserInfo.of(application.getApplicant(), application.getApplicantGender(), currentMonth));
 		}
 	}

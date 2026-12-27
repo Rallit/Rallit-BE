@@ -81,9 +81,9 @@ final class HostMatchApplicationExamples {
 			  "message": "성공입니다.",
 			  "result": {
 			    "applicationId": 103,
-			    "status": "CONFIRMED",
+			    "status": "PAYMENT_PENDING",
 			    "acceptedAt": "2026-11-12T03:00:00Z",
-			    "paymentDueAt": null
+			    "paymentDueAt": "2026-11-13T03:00:00Z"
 			  }
 			}
 			""";

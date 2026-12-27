@@ -21,6 +21,7 @@ import com.rallit.domain.auth.service.TokenSessionService;
 import com.rallit.domain.court.entity.Court;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.enums.MatchType;
+import com.rallit.domain.match.service.MatchPaymentService;
 import com.rallit.domain.region.repository.AreaRepository;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
@@ -54,6 +55,7 @@ class NotificationCreationIntegrationTest extends IntegrationTestSupport {
 	@Autowired private EntityManager entityManager;
 	@Autowired private AreaRepository areas;
 	@Autowired private TokenSessionService sessions;
+	@Autowired private MatchPaymentService payments;
 	@MockitoBean private Clock clock;
 
 	private final AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-20T03:00:00Z"));
@@ -114,10 +116,22 @@ class NotificationCreationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void tellsTheApplicantThatTheParticipationIsConfirmedWhenThePaymentIsConfirmed() throws Exception {
+		long matchId = open(STARTS_AT);
+		long applicationId = apply(member, matchId);
+
+		confirmParticipant(matchId, applicationId);
+
+		assertThat(notifications(member)).last().isEqualTo(
+				new Row("PARTICIPATION_CONFIRMED", "참가가 확정됐어요", BODY, matchId, applicationId, null));
+		assertThat(types(host)).containsExactly("APPLICATION_RECEIVED");
+	}
+
+	@Test
 	void tellsTheHostOnceWhenAConfirmedParticipantLeaves() throws Exception {
 		long matchId = open(STARTS_AT);
 		long applicationId = apply(member, matchId);
-		decide(matchId, applicationId, "accept");
+		confirmParticipant(matchId, applicationId);
 
 		cancelApplication(applicationId);
 		cancelApplication(applicationId);
@@ -127,7 +141,7 @@ class NotificationCreationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"PENDING", "PAYMENT_PENDING"})
+	@ValueSource(strings = {"PENDING", "PAYMENT_PENDING", "PAYMENT_REPORTED"})
 	void doesNotTellTheHostWhenAnUnconfirmedApplicationIsWithdrawn(String status) throws Exception {
 		long applicationId = apply(member, open(STARTS_AT));
 		entityManager.flush();
@@ -153,7 +167,7 @@ class NotificationCreationIntegrationTest extends IntegrationTestSupport {
 	void tellsOnlyConfirmedParticipantsThatTheMatchIsConfirmed() throws Exception {
 		long matchId = open(STARTS_AT);
 		long confirmedId = apply(member, matchId);
-		decide(matchId, confirmedId, "accept");
+		confirmParticipant(matchId, confirmedId);
 		var waiting = member("대기자", Gender.MALE);
 		apply(waiting, matchId);
 		now.set(STARTS_AT.minus(Duration.ofHours(20)));
@@ -170,7 +184,7 @@ class NotificationCreationIntegrationTest extends IntegrationTestSupport {
 	void tellsParticipantsAndWaitingApplicantsThatTheMatchIsCanceled() throws Exception {
 		long matchId = open(STARTS_AT);
 		long confirmedId = apply(member, matchId);
-		decide(matchId, confirmedId, "accept");
+		confirmParticipant(matchId, confirmedId);
 		var waiting = member("대기자", Gender.MALE);
 		long waitingId = apply(waiting, matchId);
 		var rejected = member("거절당함", Gender.MALE);
@@ -249,6 +263,11 @@ class NotificationCreationIntegrationTest extends IntegrationTestSupport {
 
 	private void decide(long matchId, long applicationId, String decision) throws Exception {
 		perform(host, "/api/v1/host/matches/" + matchId + "/applications/" + applicationId + "/" + decision, "");
+	}
+
+	private void confirmParticipant(long matchId, long applicationId) throws Exception {
+		decide(matchId, applicationId, "accept");
+		payments.confirm(host.getId(), applicationId);
 	}
 
 	private void cancelApplication(long applicationId) throws Exception {

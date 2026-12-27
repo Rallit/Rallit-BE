@@ -336,7 +336,7 @@ class RecentPlayerIntegrationTest extends IntegrationTestSupport {
     Match match = matches.save(EntityFixtures.match(slot, host));
     for (User applicant : confirmed) {
       MatchApplication application = EntityFixtures.matchApplication(match, applicant);
-      application.accept(startsAt.minus(Duration.ofDays(1)));
+      EntityFixtures.confirm(application, startsAt.minus(Duration.ofDays(1)));
       applications.save(application);
     }
     return match;

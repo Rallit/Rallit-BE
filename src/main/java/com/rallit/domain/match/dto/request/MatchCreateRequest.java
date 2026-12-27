@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -22,6 +23,8 @@ public record MatchCreateRequest(
 		@Valid @NotNull Reservation reservation,
 		@Schema(description = "매치 모집 조건(04-B)", requiredMode = Schema.RequiredMode.REQUIRED)
 		@Valid @NotNull Recruitment recruitment) {
+
+	public static final int MIN_PARTICIPATION_FEE = 1_000;
 
 	private static final int COURT_NUMBER_MAX_LENGTH = 20;
 
@@ -58,7 +61,8 @@ public record MatchCreateRequest(
 			BigDecimal maxNtrp,
 			@ArraySchema(arraySchema = @Schema(description = "선호 나이대. 비우거나 생략하면 나이대 상관없음입니다."))
 			Set<@NotNull AgeGroup> preferredAgeGroups,
-			@Schema(description = "참가자 1인당 참가비(원). 코트 이용료와 별개로 입력합니다.", example = "10000")
-			@NotNull @PositiveOrZero Integer participationFee) {
+			@Schema(description = "참가자 1인당 참가비(원). 코트비를 정원으로 나눈 금액을 1,000원 이상으로 입력합니다.",
+					example = "10000", minimum = "1000")
+			@NotNull @Min(MIN_PARTICIPATION_FEE) Integer participationFee) {
 	}
 }

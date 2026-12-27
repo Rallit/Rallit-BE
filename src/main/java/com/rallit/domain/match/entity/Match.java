@@ -8,6 +8,7 @@ import java.util.Set;
 
 import com.rallit.domain.court.entity.CourtSlot;
 import com.rallit.domain.match.enums.MatchCancelReason;
+import com.rallit.domain.match.enums.MatchConfirmationType;
 import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.match.exception.InvalidMatchNtrpException;
@@ -91,6 +92,10 @@ public class Match extends BaseEntity {
 
 	private Instant confirmedAt;
 
+	@Enumerated(EnumType.STRING)
+	@Column(length = 30)
+	private MatchConfirmationType confirmationType;
+
 	private Instant completedAt;
 
 	private Instant canceledAt;
@@ -161,6 +166,25 @@ public class Match extends BaseEntity {
 		return maleOccupiedCount < maleRecruitCount || femaleOccupiedCount < femaleRecruitCount;
 	}
 
+	public boolean confirmIfFilled(int maleOccupiedCount, int femaleOccupiedCount, Instant confirmedAt) {
+		if (status != MatchStatus.RECRUITING || hasOpenSeat(maleOccupiedCount, femaleOccupiedCount)) {
+			return false;
+		}
+		this.status = MatchStatus.CONFIRMED;
+		this.confirmedAt = confirmedAt;
+		this.confirmationType = MatchConfirmationType.FILLED;
+		return true;
+	}
+
+	public void reopenIfFilled() {
+		if (status != MatchStatus.CONFIRMED || confirmationType != MatchConfirmationType.FILLED) {
+			return;
+		}
+		this.status = MatchStatus.RECRUITING;
+		this.confirmedAt = null;
+		this.confirmationType = null;
+	}
+
 	public void extendRecruitment(int maleOccupiedCount, int femaleOccupiedCount, Instant extendedAt) {
 		validateUnderCapacityFollowUp(maleOccupiedCount, femaleOccupiedCount, extendedAt);
 		if (!extendedAt.isBefore(recruitmentDeadline)) {
@@ -176,6 +200,7 @@ public class Match extends BaseEntity {
 		}
 		this.status = MatchStatus.CONFIRMED;
 		this.confirmedAt = confirmedAt;
+		this.confirmationType = MatchConfirmationType.CURRENT_PLAYERS;
 	}
 
 	private void validateUnderCapacityFollowUp(int maleOccupiedCount, int femaleOccupiedCount, Instant now) {
