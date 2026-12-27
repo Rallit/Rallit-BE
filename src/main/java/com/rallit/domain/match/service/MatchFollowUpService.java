@@ -50,7 +50,7 @@ public class MatchFollowUpService {
 				occupiedCount(activeApplications, Gender.FEMALE), now);
 		activeApplications.stream()
 				.filter(application -> application.getStatus() == MatchApplicationStatus.PENDING)
-				.forEach(MatchApplication::expire);
+				.forEach(application -> application.expire(now));
 		matchProposalRepository.findAllByMatchIdAndStatusForUpdate(matchId, MatchProposalStatus.PENDING)
 				.forEach(proposal -> proposal.expire(now));
 		events.publishEvent(new MatchEvent.MatchConfirmed(matchId));

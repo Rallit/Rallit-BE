@@ -371,7 +371,9 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("APPLICATION_NOT_PENDING"));
 		for (String status : List.of("CONFIRMED", "CANCELED", "EXPIRED")) {
-			jdbcTemplate.update("UPDATE match_application SET status = ? WHERE id = ?", status, rejectedId);
+			jdbcTemplate.update("UPDATE match_application SET status = ?, "
+					+ "closed_at = CASE WHEN ? IN ('REJECTED', 'CANCELED', 'EXPIRED') THEN now() END WHERE id = ?",
+					status, status, rejectedId);
 			accept(host, match, rejectedId)
 					.andExpect(status().isConflict())
 					.andExpect(jsonPath("$.code").value("APPLICATION_NOT_PENDING"));
@@ -1009,7 +1011,8 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		mvc.perform(get("/api/v1/users/me/applications/closed").header("Authorization", bearer(pendingApplicant)))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.items[0].applicationId").value(pendingId))
-				.andExpect(jsonPath("$.result.items[0].applicationStatus").value("EXPIRED"));
+				.andExpect(jsonPath("$.result.items[0].applicationStatus").value("EXPIRED"))
+				.andExpect(jsonPath("$.result.items[0].closedAt").isNotEmpty());
 		assertThat(catchThrowable(() -> apply(activeUser(Gender.MALE), match)))
 				.isInstanceOfSatisfying(GeneralException.class, exception -> assertThat(exception.getCode())
 						.isEqualTo(MatchErrorStatus.MATCH_NOT_RECRUITING));

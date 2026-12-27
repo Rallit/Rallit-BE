@@ -349,7 +349,7 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 		propose(host, recipient, matchId, "다시").andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("RECIPIENT_ALREADY_APPLIED"));
 
-		jdbc.update("update match_application set status = 'CANCELED' where match_id = ?", matchId);
+		jdbc.update("update match_application set status = 'CANCELED', closed_at = now() where match_id = ?", matchId);
 		propose(host, recipient, matchId, "다시").andExpect(status().isCreated());
 
 		assertThat(jdbc.queryForList("select status || ' ' || message from match_proposal where match_id = ? order by id",
@@ -606,7 +606,8 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 				entityManager.find(User.class, applicant.getId()), now.get());
 		entityManager.persist(application);
 		entityManager.flush();
-		jdbc.update("update match_application set status = ? where id = ?", status.name(), application.getId());
+		jdbc.update("update match_application set status = ?, closed_at = ? where id = ?", status.name(),
+				MatchApplicationStatus.CLOSED.contains(status) ? Timestamp.from(now.get()) : null, application.getId());
 	}
 
 	private void setStatus(long matchId, String status) {
