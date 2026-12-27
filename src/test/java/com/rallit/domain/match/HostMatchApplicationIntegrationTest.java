@@ -1300,6 +1300,65 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void cancelRejectionWaitingOnConfirmSeesConfirmedMatch() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 2);
+		accept(host, match, apply(activeUser(Gender.FEMALE), match)).andExpect(status().isOk());
+		long applicationId = apply(activeUser(Gender.FEMALE), match);
+		reject(host, match, applicationId).andExpect(status().isOk());
+		CountDownLatch confirmed = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					matchFollowUpService.confirmWithCurrentPlayers(host.getId(), match.getId());
+					confirmed.countDown();
+					await(release);
+				}));
+		assertThat(confirmed.await(30, TimeUnit.SECONDS)).isTrue();
+		Future<Throwable> undoing = executor.submit(() -> catchThrowable(
+				() -> matchApplicationService.cancelRejection(host.getId(), match.getId(), applicationId)));
+		awaitBlockedOnLock();
+		assertThat(undoing).isNotDone();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+
+		assertThat(undoing.get(30, TimeUnit.SECONDS)).isInstanceOfSatisfying(GeneralException.class,
+				exception -> assertThat(exception.getCode()).isEqualTo(MatchErrorStatus.MATCH_NOT_RECRUITING));
+		assertThat(matchStatus(match)).isEqualTo("CONFIRMED");
+		assertThat(applicationStatus(applicationId)).isEqualTo("REJECTED");
+	}
+
+	@Test
+	void confirmWaitingOnCancelRejectionExpiresTheRestoredApplication() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 2);
+		accept(host, match, apply(activeUser(Gender.FEMALE), match)).andExpect(status().isOk());
+		long applicationId = apply(activeUser(Gender.FEMALE), match);
+		reject(host, match, applicationId).andExpect(status().isOk());
+		CountDownLatch restored = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					matchApplicationService.cancelRejection(host.getId(), match.getId(), applicationId);
+					restored.countDown();
+					await(release);
+				}));
+		assertThat(restored.await(30, TimeUnit.SECONDS)).isTrue();
+		Future<Throwable> confirming = executor.submit(() -> catchThrowable(
+				() -> matchFollowUpService.confirmWithCurrentPlayers(host.getId(), match.getId())));
+		awaitBlockedOnLock();
+		assertThat(confirming).isNotDone();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+
+		assertThat(confirming.get(30, TimeUnit.SECONDS)).isNull();
+		assertThat(matchStatus(match)).isEqualTo("CONFIRMED");
+		assertThat(applicationStatus(applicationId)).isEqualTo("EXPIRED");
+	}
+
+	@Test
 	void confirmWaitingOnMatchCancelSeesCanceledMatch() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = underCapacityMatch(host, 1, 1);
