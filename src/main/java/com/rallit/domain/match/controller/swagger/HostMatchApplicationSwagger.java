@@ -135,6 +135,7 @@ public interface HostMatchApplicationSwagger {
 					- 거절한 신청을 새 신청(`PENDING`)으로 되돌리고, 신청자 알림 목록의 거절 알림을 지웁니다.
 					- 이미 보낸 거절 푸시 알림은 회수되지 않습니다.
 					- 매치가 모집 중이고 모집 마감과 최종 마감(경기 시작 1시간 전) 전일 때만 되돌릴 수 있습니다.
+					- 그 성별의 참가 확정 인원이 이미 정원만큼 찼으면 되돌릴 수 없습니다(`SEAT_UNAVAILABLE`).
 
 					성공하면 조회 API를 다시 호출해 화면을 갱신하세요.
 					""")
@@ -151,11 +152,12 @@ public interface HostMatchApplicationSwagger {
 									@ExampleObject(name = "신청 없음", value = HostMatchApplicationExamples.APPLICATION_NOT_FOUND)
 							})),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
-					description = "거절한 신청이 아니거나 모집이 끝난 매치입니다.",
+					description = "거절한 신청이 아니거나, 해당 성별 자리가 다 찼거나, 모집이 끝난 매치입니다.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ApiResponse.class), examples = {
 									@ExampleObject(name = "거절한 신청 아님",
 											value = HostMatchApplicationExamples.APPLICATION_NOT_REJECTED),
+									@ExampleObject(name = "성별 잔여석 없음", value = HostMatchApplicationExamples.SEAT_UNAVAILABLE),
 									@ExampleObject(name = "모집 중 아님", value = HostMatchApplicationExamples.MATCH_NOT_RECRUITING),
 									@ExampleObject(name = "모집 마감", value = HostMatchApplicationExamples.MATCH_RECRUITMENT_CLOSED)
 							}))

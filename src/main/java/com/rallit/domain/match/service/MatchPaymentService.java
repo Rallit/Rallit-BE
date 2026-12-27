@@ -125,9 +125,8 @@ public class MatchPaymentService {
 	}
 
 	private void expireUnconfirmed(Match match, Gender gender, Instant now) {
-		applications.findAllByMatchIdAndStatusInForUpdate(match.getId(), MatchApplicationStatus.UNCONFIRMED).stream()
-				.filter(application -> application.getApplicantGender() == gender)
-				.forEach(application -> application.expire(now));
+		applications.findAllByMatchIdAndApplicantGenderAndStatusInForUpdate(match.getId(), gender,
+				MatchApplicationStatus.UNCONFIRMED).forEach(application -> application.expire(now));
 	}
 
 	private int confirmedCount(Match match, Gender gender) {

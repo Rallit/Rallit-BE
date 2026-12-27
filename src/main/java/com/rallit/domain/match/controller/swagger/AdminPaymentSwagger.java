@@ -39,7 +39,8 @@ public interface AdminPaymentSwagger {
 			summary = "입금 안 됨",
 			description = "[입금했어요]를 눌렀지만 통장에 입금이 없는 확인 대기 신청을 되돌립니다. "
 					+ "입금 기한이 남았으면 입금 대기(PAYMENT_PENDING)로, 지났으면 만료(EXPIRED)로 바뀝니다. "
-					+ "확인 대기가 아니면 PAYMENT_NOT_REPORTED입니다.")
+					+ "확인 대기가 아니면 PAYMENT_NOT_REPORTED입니다. "
+					+ "경기가 시작됐으면 PAYMENT_REJECT_CLOSED이고, 확인 대기와 [입금했어요]를 누른 시각이 그대로 남습니다.")
 	ResponseEntity<ApiResponse<MatchApplicationPaymentResponse>> reject(
 			@Parameter(description = "신청 ID") Long applicationId);
 }

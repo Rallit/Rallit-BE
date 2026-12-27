@@ -28,6 +28,7 @@ public enum MatchApplicationErrorStatus implements BaseErrorCode {
 	PAYMENT_NOT_AWAITING(HttpStatus.CONFLICT, "입금 확인을 기다리는 참가 신청이 아닙니다."),
 	PAYMENT_NOT_REPORTED(HttpStatus.CONFLICT, "송금했다고 알린 참가 신청이 아닙니다."),
 	PAYMENT_CONFIRM_CLOSED(HttpStatus.CONFLICT, "경기가 시작된 매치는 입금을 확인할 수 없습니다."),
+	PAYMENT_REJECT_CLOSED(HttpStatus.CONFLICT, "경기가 시작된 매치는 입금 안 됨으로 처리할 수 없습니다."),
 	RECRUITMENT_FULL(HttpStatus.CONFLICT, "해당 성별의 모집 인원이 모두 찼습니다."),
 	SEAT_UNAVAILABLE(HttpStatus.CONFLICT, "해당 성별의 잔여석이 없습니다.");
 

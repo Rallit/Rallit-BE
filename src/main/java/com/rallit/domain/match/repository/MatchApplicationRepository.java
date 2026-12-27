@@ -117,6 +117,15 @@ public interface MatchApplicationRepository extends JpaRepository<MatchApplicati
 	List<MatchApplication> findAllByMatchIdAndStatusInForUpdate(@Param("matchId") Long matchId,
 			@Param("statuses") Collection<MatchApplicationStatus> statuses);
 
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("""
+			select a from MatchApplication a
+			where a.match.id = :matchId and a.applicantGender = :gender and a.status in :statuses
+			order by a.id
+			""")
+	List<MatchApplication> findAllByMatchIdAndApplicantGenderAndStatusInForUpdate(@Param("matchId") Long matchId,
+			@Param("gender") Gender gender, @Param("statuses") Collection<MatchApplicationStatus> statuses);
+
 	@Query("""
 			select a from MatchApplication a
 			join fetch a.applicant

@@ -391,10 +391,11 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 		assertThat(matchStatus(match)).isEqualTo("RECRUITING");
 		confirmPayment(femaleId).andExpect(status().isOk());
 
-		Map<String, Object> row = jdbcTemplate.queryForMap("SELECT status, confirmed_at FROM match WHERE id = ?",
-				match.getId());
+		Map<String, Object> row = jdbcTemplate.queryForMap(
+				"SELECT status, confirmed_at, confirmation_type FROM match WHERE id = ?", match.getId());
 		assertThat(row.get("status")).isEqualTo("CONFIRMED");
 		assertThat(row.get("confirmed_at")).isNotNull();
+		assertThat(row.get("confirmation_type")).isEqualTo("FILLED");
 		assertThat(applicationRow(refundedId)).containsEntry("status", "EXPIRED")
 				.hasEntrySatisfying("payment_reported_at", reportedAt -> assertThat(reportedAt).isNotNull());
 		assertThat(jdbcTemplate.queryForObject("SELECT status FROM match_proposal WHERE id = ?", String.class,
@@ -471,6 +472,24 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void rejectingAReportIsRefusedAfterTheMatchStartsAndKeepsTheReport() throws Exception {
+		Match match = recruitingMatch(1, 2);
+		long applicationId = reportedApplication(activeUser(Gender.FEMALE), match);
+		Map<String, Object> reportedRow = applicationRow(applicationId);
+		Instant startsAt = clock.instant().minus(1, ChronoUnit.MINUTES);
+		jdbcTemplate.update("""
+				UPDATE court_slot SET starts_at = ?, ends_at = ?
+				WHERE id = (SELECT court_slot_id FROM match WHERE id = ?)
+				""", Timestamp.from(startsAt), Timestamp.from(startsAt.plus(2, ChronoUnit.HOURS)), match.getId());
+
+		rejectReport(applicationId)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("PAYMENT_REJECT_CLOSED"));
+
+		assertThat(applicationRow(applicationId)).isEqualTo(reportedRow);
+	}
+
+	@Test
 	void participantCancelReopensConfirmedMatchOnlyBeforeRecruitmentDeadline() throws Exception {
 		Match reopened = recruitingMatch(1, 1);
 		User leaving = activeUser(Gender.MALE);
@@ -486,8 +505,10 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 		cancel(leaving, leavingId).andExpect(status().isOk());
 		cancel(late, lateId).andExpect(status().isOk());
 
-		assertThat(jdbcTemplate.queryForMap("SELECT status, confirmed_at FROM match WHERE id = ?", reopened.getId()))
-				.containsEntry("status", "RECRUITING").containsEntry("confirmed_at", null);
+		assertThat(jdbcTemplate.queryForMap("SELECT status, confirmed_at, confirmation_type FROM match WHERE id = ?",
+				reopened.getId()))
+				.containsEntry("status", "RECRUITING").containsEntry("confirmed_at", null)
+				.containsEntry("confirmation_type", null);
 		assertThat(matchStatus(closed)).isEqualTo("CONFIRMED");
 		confirmedApplication(activeUser(Gender.MALE), reopened);
 		assertThat(matchStatus(reopened)).isEqualTo("CONFIRMED");
@@ -552,6 +573,34 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 				exception -> assertThat(exception.getCode()).isEqualTo(MatchApplicationErrorStatus.PAYMENT_NOT_PENDING));
 		assertThat(applicationRow(applicationId)).containsEntry("status", "EXPIRED")
 				.containsEntry("payment_reported_at", null);
+	}
+
+	@Test
+	void confirmWaitingOnApplyExpiresTheNewApplicationOfTheFilledGender() throws Exception {
+		Match match = recruitingMatch(1, 1);
+		long confirmingId = reportedApplication(activeUser(Gender.FEMALE), match);
+		User lateApplicant = activeUser(Gender.FEMALE);
+		List<Long> applied = new ArrayList<>();
+		CountDownLatch appliedLatch = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					applied.add(apply(lateApplicant, match));
+					appliedLatch.countDown();
+					await(release);
+				}));
+		assertThat(appliedLatch.await(30, TimeUnit.SECONDS)).isTrue();
+		Future<Throwable> confirming = executor.submit(
+				() -> catchThrowable(() -> matchPaymentService.confirm(admin.getId(), confirmingId)));
+		awaitBlockedOnLock();
+		assertThat(confirming).isNotDone();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+
+		assertThat(confirming.get(30, TimeUnit.SECONDS)).isNull();
+		assertThat(applicationStatus(confirmingId)).isEqualTo("CONFIRMED");
+		assertThat(applicationStatus(applied.getFirst())).isEqualTo("EXPIRED");
 	}
 
 	@Test

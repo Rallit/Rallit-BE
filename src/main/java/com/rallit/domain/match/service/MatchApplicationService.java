@@ -134,9 +134,8 @@ public class MatchApplicationService {
 			throw new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_CANCELABLE, failure);
 		}
 		if (confirmed) {
-			if (match.getStatus() == MatchStatus.CONFIRMED
-					&& MatchApplicationEligibility.isWithinRecruitmentWindow(match, now)) {
-				match.reopenRecruitment();
+			if (MatchApplicationEligibility.isWithinRecruitmentWindow(match, now)) {
+				match.reopenIfFilled();
 			}
 			events.publishEvent(new MatchEvent.ParticipationCanceled(applicationId));
 		}
@@ -164,12 +163,7 @@ public class MatchApplicationService {
 		MatchApplication application = findPendingApplicationForUpdate(matchId, applicationId);
 		Instant now = now();
 		validateRecruiting(match, now);
-		int recruitCount = application.getApplicantGender() == Gender.MALE
-				? match.getMaleRecruitCount() : match.getFemaleRecruitCount();
-		if (matchApplicationRepository.countByMatchIdAndApplicantGenderAndStatusIn(matchId,
-				application.getApplicantGender(), MatchApplicationStatus.SEAT_OCCUPYING) >= recruitCount) {
-			throw new GeneralException(MatchApplicationErrorStatus.SEAT_UNAVAILABLE);
-		}
+		validateSeatAvailable(match, application);
 		application.accept(now, paymentDueAt(match, now));
 		events.publishEvent(new MatchEvent.ApplicationAccepted(applicationId));
 		return MatchApplicationAcceptResponse.from(application);
@@ -193,6 +187,7 @@ public class MatchApplicationService {
 				.orElseThrow(() -> new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_FOUND));
 		application.cancelRejection();
 		validateRecruiting(match, now());
+		validateSeatAvailable(match, application);
 		events.publishEvent(new MatchEvent.ApplicationRejectionCanceled(applicationId));
 		return MatchApplicationRejectResponse.from(application);
 	}
@@ -227,6 +222,15 @@ public class MatchApplicationService {
 		}
 		if (!MatchApplicationEligibility.isWithinRecruitmentWindow(match, now)) {
 			throw new GeneralException(MatchErrorStatus.MATCH_RECRUITMENT_CLOSED);
+		}
+	}
+
+	private void validateSeatAvailable(Match match, MatchApplication application) {
+		Gender gender = application.getApplicantGender();
+		int recruitCount = gender == Gender.MALE ? match.getMaleRecruitCount() : match.getFemaleRecruitCount();
+		if (matchApplicationRepository.countByMatchIdAndApplicantGenderAndStatusIn(match.getId(), gender,
+				MatchApplicationStatus.SEAT_OCCUPYING) >= recruitCount) {
+			throw new GeneralException(MatchApplicationErrorStatus.SEAT_UNAVAILABLE);
 		}
 	}
 

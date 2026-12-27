@@ -13,6 +13,7 @@ import com.rallit.domain.match.exception.MatchApplicationPaymentInfoRequiredExce
 import com.rallit.domain.match.exception.MatchApplicationPaymentNotAwaitingException;
 import com.rallit.domain.match.exception.MatchApplicationPaymentNotPendingException;
 import com.rallit.domain.match.exception.MatchApplicationPaymentNotReportedException;
+import com.rallit.domain.match.exception.MatchApplicationPaymentRejectClosedException;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
 import com.rallit.global.entity.BaseEntity;
@@ -158,6 +159,9 @@ public class MatchApplication extends BaseEntity {
 	public void rejectPaymentReport(Instant rejectedAt) {
 		if (status != MatchApplicationStatus.PAYMENT_REPORTED) {
 			throw new MatchApplicationPaymentNotReportedException();
+		}
+		if (!rejectedAt.isBefore(match.getCourtSlot().getStartsAt())) {
+			throw new MatchApplicationPaymentRejectClosedException();
 		}
 		this.paymentReportedAt = null;
 		if (rejectedAt.isBefore(paymentDueAt)) {

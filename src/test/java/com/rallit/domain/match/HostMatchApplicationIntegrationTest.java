@@ -478,6 +478,23 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void cancelRejectionIsRefusedWhenTheGenderIsAlreadyFull() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = recruitingMatch(host, 1, 1);
+		long rejectedId = apply(activeUser(Gender.FEMALE), match);
+		long confirmedId = apply(activeUser(Gender.FEMALE), match);
+		reject(host, match, rejectedId).andExpect(status().isOk());
+		confirmParticipant(host, match, confirmedId);
+		Map<String, Object> rejectedRow = applicationRow(rejectedId);
+
+		cancelRejection(host, match, rejectedId)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("SEAT_UNAVAILABLE"));
+
+		assertThat(applicationRow(rejectedId)).isEqualTo(rejectedRow);
+	}
+
+	@Test
 	void cancelRejectionRequiresRecruitingMatchBeforeDeadline() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = recruitingMatch(host, 1, 2);
@@ -1130,10 +1147,11 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 		Instant confirmedAt = Instant.parse(JsonPath.read(body, "$.result.confirmedAt"));
 		assertThat(confirmedAt).isAfterOrEqualTo(before).isBeforeOrEqualTo(clock.instant());
-		Map<String, Object> row = jdbcTemplate.queryForMap("SELECT status, confirmed_at FROM match WHERE id = ?",
-				match.getId());
+		Map<String, Object> row = jdbcTemplate.queryForMap(
+				"SELECT status, confirmed_at, confirmation_type FROM match WHERE id = ?", match.getId());
 		assertThat(row.get("status")).isEqualTo("CONFIRMED");
 		assertThat(((Timestamp) row.get("confirmed_at")).toInstant()).isEqualTo(confirmedAt);
+		assertThat(row.get("confirmation_type")).isEqualTo("CURRENT_PLAYERS");
 		assertThat(applicationStatus(confirmedId)).isEqualTo("CONFIRMED");
 		assertThat(applicationStatus(pendingId)).isEqualTo("EXPIRED");
 		assertThat(applicationStatus(otherPendingId)).isEqualTo("EXPIRED");
@@ -1249,6 +1267,69 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		assertThat(confirming.get(30, TimeUnit.SECONDS)).isNull();
 		assertThat(matchStatus(match)).isEqualTo("CONFIRMED");
 		assertThat(applicationStatus(applicationId)).isEqualTo("CONFIRMED");
+	}
+
+	@Test
+	void paymentConfirmWaitingOnConfirmWithCurrentPlayersSeesExpiredApplication() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 2);
+		confirmParticipant(host, match, apply(activeUser(Gender.FEMALE), match));
+		long awaitingId = apply(activeUser(Gender.FEMALE), match);
+		accept(host, match, awaitingId).andExpect(status().isOk());
+		CountDownLatch confirmed = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					matchFollowUpService.confirmWithCurrentPlayers(host.getId(), match.getId());
+					confirmed.countDown();
+					await(release);
+				}));
+		assertThat(confirmed.await(30, TimeUnit.SECONDS)).isTrue();
+		Future<Throwable> paying = executor.submit(
+				() -> catchThrowable(() -> matchPaymentService.confirm(host.getId(), awaitingId)));
+		awaitBlockedOnLock();
+		assertThat(paying).isNotDone();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+
+		assertThat(paying.get(30, TimeUnit.SECONDS)).isInstanceOfSatisfying(GeneralException.class,
+				exception -> assertThat(exception.getCode())
+						.isEqualTo(MatchApplicationErrorStatus.PAYMENT_NOT_AWAITING));
+		assertThat(applicationStatus(awaitingId)).isEqualTo("EXPIRED");
+		assertThat(matchStatus(match)).isEqualTo("CONFIRMED");
+		assertThat(occupiedSeats(match)).isEqualTo(1);
+	}
+
+	@Test
+	void participantCancelWaitingOnConfirmWithCurrentPlayersKeepsTheMatchConfirmed() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 2);
+		confirmParticipant(host, match, apply(activeUser(Gender.FEMALE), match));
+		User participant = activeUser(Gender.FEMALE);
+		long applicationId = apply(participant, match);
+		confirmParticipant(host, match, applicationId);
+		CountDownLatch confirmed = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					matchFollowUpService.confirmWithCurrentPlayers(host.getId(), match.getId());
+					confirmed.countDown();
+					await(release);
+				}));
+		assertThat(confirmed.await(30, TimeUnit.SECONDS)).isTrue();
+		Future<Throwable> canceling = executor.submit(() -> catchThrowable(() -> matchApplicationService.cancel(
+				participant.getId(), applicationId, MatchApplicationCancelReason.CHANGE_OF_MIND)));
+		awaitBlockedOnLock();
+		assertThat(canceling).isNotDone();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+
+		assertThat(canceling.get(30, TimeUnit.SECONDS)).isNull();
+		assertThat(applicationStatus(applicationId)).isEqualTo("CANCELED");
+		assertThat(jdbcTemplate.queryForMap("SELECT status, confirmation_type FROM match WHERE id = ?", match.getId()))
+				.containsEntry("status", "CONFIRMED").containsEntry("confirmation_type", "CURRENT_PLAYERS");
 	}
 
 	@Test
