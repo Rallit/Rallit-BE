@@ -102,11 +102,14 @@ public class MatchDiscoveryService {
 		var match = matches.findDiscoveryDetail(matchId, MatchStatus.RECRUITING, now)
 				.orElseThrow(() -> new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND));
 		var applicant = users.findById(userId).orElseThrow(() -> new GeneralException(ErrorStatus._UNAUTHORIZED));
-		var reason = eligibility.blockReason(match, applicant, now);
+		var statuses = eligibility.reapplyBlockingStatuses(match, applicant);
+		var reason = eligibility.blockReason(match, applicant, now, statuses);
+		var myApplicationStatus = statuses.stream().filter(MatchApplicationStatus.ACTIVE::contains)
+				.findFirst().orElse(null);
 		long count = occupiedSeats(List.of(matchId)).getOrDefault(matchId, 0L);
 		return MatchDetailResponse.from(match, count,
 				MatchApplicationEligibility.isWithinRecruitmentWindow(match, now), reason.orElse(null),
-				YearMonth.from(now.atZone(TimeConfig.SERVICE_ZONE)));
+				myApplicationStatus, YearMonth.from(now.atZone(TimeConfig.SERVICE_ZONE)));
 	}
 
 	private void requireValidTime(MatchListFilter filter) {

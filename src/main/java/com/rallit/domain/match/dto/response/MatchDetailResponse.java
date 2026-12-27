@@ -7,6 +7,7 @@ import java.util.List;
 
 import com.rallit.domain.court.dto.CourtThumbnailResponse;
 import com.rallit.domain.match.entity.Match;
+import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.user.dto.ProfileImageResponse;
@@ -19,7 +20,8 @@ public record MatchDetailResponse(Long matchId, MatchStatus matchStatus, List<Ma
 		Instant startsAt, Instant endsAt, Integer participationFee,
 		@Schema(description = "모집 NTRP 하한. 미설정이면 null", types = {"number", "null"}) BigDecimal minNtrp,
 		@Schema(description = "모집 NTRP 상한. 미설정이면 null", types = {"number", "null"}) BigDecimal maxNtrp,
-		@Schema(description = "호스트, 참가 확정 인원, 결제 대기 인원을 합한 수") long currentParticipantCount, int capacity,
+		@Schema(description = "호스트와 참가 확정 인원을 합한 수. 입금 대기와 확인 대기 인원은 세지 않습니다.")
+		long currentParticipantCount, int capacity,
 		@Schema(description = "호스트와 같은 성별만 모집하는지 여부") boolean sameGenderOnly,
 		@Schema(description = "호스트 성별이자 모집하는 성별. `sameGenderOnly`가 false이면 null입니다.",
 				types = {"string", "null"}) Gender hostGender,
@@ -30,11 +32,16 @@ public record MatchDetailResponse(Long matchId, MatchStatus matchStatus, List<Ma
 		@Schema(description = "신청 가능하면 null. 신청 불가 사유는 MATCH_RECRUITMENT_CLOSED, HOST_NOT_ALLOWED, "
 				+ "GENDER_NOT_RECRUITED, RECRUITMENT_FULL, APPLICATION_DUPLICATED, APPLICATION_REJECTED 중 하나입니다.",
 				types = {"string", "null"}) String applicationBlockReason,
+		@Schema(description = "현재 로그인 회원의 진행 중인 신청 상태. PENDING 수락 대기, PAYMENT_PENDING 입금 대기, "
+				+ "PAYMENT_REPORTED 확인 대기, CONFIRMED 참가 확정. 신청하지 않았거나 거절, 취소, 만료된 신청만 있으면 null입니다.",
+				types = {"string", "null"},
+				allowableValues = {"PENDING", "PAYMENT_PENDING", "PAYMENT_REPORTED", "CONFIRMED"})
+		MatchApplicationStatus myApplicationStatus,
 		Integer maleRecruitCount, Integer femaleRecruitCount,
 		List<AgeGroup> preferredAgeGroups, CourtInfo court, HostInfo host) {
 
 	public static MatchDetailResponse from(Match match, long occupiedSeats, boolean recruitmentOpen,
-			BaseErrorCode blockReason, YearMonth currentMonth) {
+			BaseErrorCode blockReason, MatchApplicationStatus myApplicationStatus, YearMonth currentMonth) {
 		var card = MatchListItemResponse.from(match, occupiedSeats);
 		var slot = match.getCourtSlot();
 		var court = slot.getCourt();
@@ -44,6 +51,7 @@ public record MatchDetailResponse(Long matchId, MatchStatus matchStatus, List<Ma
 				card.sameGenderOnly(), card.hostGender(), card.ranked(),
 				match.getRecruitmentDeadline(), recruitmentOpen,
 				blockReason == null, blockReason == null ? null : blockReason.getReason().getCode(),
+				myApplicationStatus,
 				match.getMaleRecruitCount(), match.getFemaleRecruitCount(),
 				match.getPreferredAgeGroups().stream().sorted().toList(),
 				new CourtInfo(court.getId(), court.getName(), court.getAddress(), slot.getCourtNumber(),

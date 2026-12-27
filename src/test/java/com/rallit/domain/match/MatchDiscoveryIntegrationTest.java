@@ -23,6 +23,7 @@ import com.rallit.domain.auth.model.LoginTarget;
 import com.rallit.domain.auth.service.TokenSessionService;
 import com.rallit.domain.court.entity.Court;
 import com.rallit.domain.match.entity.Match;
+import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
@@ -31,12 +32,15 @@ import com.rallit.support.EntityFixtures;
 import com.rallit.support.IntegrationTestSupport;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
@@ -84,6 +88,7 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.endsAt").value(date + "T03:00:00Z"))
 				.andExpect(jsonPath("$.result.recruitmentDeadline").value(date + "T00:00:00Z"))
 				.andExpect(jsonPath("$.result.canApply").value(true))
+				.andExpect(jsonPath("$.result.myApplicationStatus").value(nullValue()))
 				.andExpect(jsonPath("$.result.court.address").isString())
 				.andExpect(jsonPath("$.result.host.experienceYears")
 						.value((int) ChronoUnit.YEARS.between(EntityFixtures.TENNIS_STARTED_ON, YearMonth.from(clock.instant().atZone(SEOUL)))));
@@ -117,7 +122,8 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 		mvc.perform(get("/api/v1/matches/{matchId}", matchId).header("Authorization", bearer))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.canApply").value(false))
-				.andExpect(jsonPath("$.result.applicationBlockReason").value("APPLICATION_DUPLICATED"));
+				.andExpect(jsonPath("$.result.applicationBlockReason").value("APPLICATION_DUPLICATED"))
+				.andExpect(jsonPath("$.result.myApplicationStatus").value("PENDING"));
 	}
 
 	@Test
@@ -353,9 +359,7 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.applicationBlockReason").value("APPLICATION_DUPLICATED"));
 
-		jdbc.update("update match set recruitment_deadline = ? where id = ?",
-				Timestamp.from(date.minusDays(8).atStartOfDay(SEOUL).toInstant()), matchId);
-		entityManager.clear();
+		closeRecruitment(matchId, date);
 		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(2));
@@ -363,6 +367,111 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.recruitmentOpen").value(false))
 				.andExpect(jsonPath("$.result.applicationBlockReason").value("MATCH_RECRUITMENT_CLOSED"));
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = MatchApplicationStatus.class,
+			names = {"PENDING", "PAYMENT_PENDING", "PAYMENT_REPORTED", "CONFIRMED"})
+	void detailReturnsMyActiveApplicationStatusEvenAfterRecruitmentCloses(MatchApplicationStatus status)
+			throws Exception {
+		User viewer = activeUser();
+		LocalDate date = LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7);
+		long matchId = createRecruitingMatches(date).doublesId();
+		saveApplication(matchId, viewer, status);
+
+		detail(matchId, viewer)
+				.andExpect(jsonPath("$.result.myApplicationStatus").value(status.name()))
+				.andExpect(jsonPath("$.result.canApply").value(false))
+				.andExpect(jsonPath("$.result.applicationBlockReason").value("APPLICATION_DUPLICATED"));
+
+		closeRecruitment(matchId, date);
+		detail(matchId, viewer)
+				.andExpect(jsonPath("$.result.myApplicationStatus").value(status.name()))
+				.andExpect(jsonPath("$.result.recruitmentOpen").value(false))
+				.andExpect(jsonPath("$.result.canApply").value(false))
+				.andExpect(jsonPath("$.result.applicationBlockReason").value("MATCH_RECRUITMENT_CLOSED"));
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = MatchApplicationStatus.class, names = {"REJECTED", "CANCELED", "EXPIRED"})
+	void detailReturnsNullForMyClosedApplicationEvenAfterRecruitmentCloses(MatchApplicationStatus status)
+			throws Exception {
+		User viewer = activeUser();
+		LocalDate date = LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7);
+		long matchId = createRecruitingMatches(date).singlesId();
+		saveApplication(matchId, viewer, status);
+
+		detail(matchId, viewer).andExpect(jsonPath("$.result.myApplicationStatus").value(nullValue()));
+
+		closeRecruitment(matchId, date);
+		detail(matchId, viewer).andExpect(jsonPath("$.result.myApplicationStatus").value(nullValue()));
+	}
+
+	@Test
+	void detailReturnsTheNewApplicationStatusAfterReapplying() throws Exception {
+		User viewer = activeUser();
+		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).singlesId();
+		saveApplication(matchId, viewer, MatchApplicationStatus.EXPIRED);
+		saveApplication(matchId, viewer, MatchApplicationStatus.CANCELED);
+		saveApplication(matchId, viewer, MatchApplicationStatus.PAYMENT_PENDING);
+
+		detail(matchId, viewer).andExpect(jsonPath("$.result.myApplicationStatus").value("PAYMENT_PENDING"));
+	}
+
+	@Test
+	void detailReturnsOnlyMyApplicationStatusForTheRequestedMatch() throws Exception {
+		User applicant = activeUser();
+		var matches = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7));
+		saveApplication(matches.doublesId(), applicant, MatchApplicationStatus.CONFIRMED);
+		saveApplication(matches.singlesId(), applicant, MatchApplicationStatus.PENDING);
+		User host = users.findById(jdbc.queryForObject("select host_user_id from match where id = ?", Long.class,
+				matches.singlesId())).orElseThrow();
+
+		detail(matches.doublesId(), applicant)
+				.andExpect(jsonPath("$.result.myApplicationStatus").value("CONFIRMED"));
+		detail(matches.singlesId(), applicant)
+				.andExpect(jsonPath("$.result.myApplicationStatus").value("PENDING"));
+		detail(matches.rallyId(), applicant)
+				.andExpect(jsonPath("$.result.myApplicationStatus").value(nullValue()));
+		detail(matches.singlesId(), activeUser())
+				.andExpect(jsonPath("$.result.myApplicationStatus").value(nullValue()));
+		detail(matches.singlesId(), host)
+				.andExpect(jsonPath("$.result.myApplicationStatus").value(nullValue()))
+				.andExpect(jsonPath("$.result.applicationBlockReason").value("HOST_NOT_ALLOWED"));
+	}
+
+	@Test
+	void detailStaysHiddenFromParticipantsOnceTheMatchIsConfirmed() throws Exception {
+		User participant = activeUser();
+		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).singlesId();
+		saveApplication(matchId, participant, MatchApplicationStatus.CONFIRMED);
+		jdbc.update("""
+				update match set status = 'CONFIRMED', confirmation_type = 'FILLED', confirmed_at = now() where id = ?
+				""", matchId);
+
+		mvc.perform(get("/api/v1/matches/{matchId}", matchId).header("Authorization", bearer(participant)))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"));
+	}
+
+	private ResultActions detail(long matchId, User viewer) throws Exception {
+		return mvc.perform(get("/api/v1/matches/{matchId}", matchId).header("Authorization", bearer(viewer)))
+				.andExpect(status().isOk());
+	}
+
+	private void saveApplication(long matchId, User applicant, MatchApplicationStatus status) {
+		var application = EntityFixtures.matchApplication(entityManager.find(Match.class, matchId), applicant);
+		entityManager.persist(application);
+		entityManager.flush();
+		jdbc.update("update match_application set status = ?, closed_at = case when ? then now() end where id = ?",
+				status.name(), MatchApplicationStatus.CLOSED.contains(status), application.getId());
+		entityManager.clear();
+	}
+
+	private void closeRecruitment(long matchId, LocalDate date) {
+		jdbc.update("update match set recruitment_deadline = ? where id = ?",
+				Timestamp.from(date.minusDays(8).atStartOfDay(SEOUL).toInstant()), matchId);
+		entityManager.clear();
 	}
 
 	private RecruitingMatches createRecruitingMatches(LocalDate date) {

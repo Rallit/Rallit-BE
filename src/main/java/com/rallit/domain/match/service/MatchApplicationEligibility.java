@@ -2,6 +2,7 @@ package com.rallit.domain.match.service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import com.rallit.domain.match.entity.Match;
@@ -25,7 +26,17 @@ class MatchApplicationEligibility {
 
 	private final MatchApplicationRepository applications;
 
+	List<MatchApplicationStatus> reapplyBlockingStatuses(Match match, User applicant) {
+		return applications.findStatusesByMatchIdAndApplicantIdAndStatusIn(match.getId(), applicant.getId(),
+				MatchApplicationStatus.REAPPLY_BLOCKING);
+	}
+
 	Optional<BaseErrorCode> blockReason(Match match, User applicant, Instant now) {
+		return blockReason(match, applicant, now, reapplyBlockingStatuses(match, applicant));
+	}
+
+	Optional<BaseErrorCode> blockReason(Match match, User applicant, Instant now,
+			List<MatchApplicationStatus> statuses) {
 		var closedReason = closedReason(match, now);
 		if (closedReason.isPresent()) {
 			return closedReason;
@@ -36,8 +47,6 @@ class MatchApplicationEligibility {
 		if (!recruitsGender(match, applicant.getGender())) {
 			return Optional.of(MatchApplicationErrorStatus.GENDER_NOT_RECRUITED);
 		}
-		var statuses = applications.findStatusesByMatchIdAndApplicantIdAndStatusIn(match.getId(), applicant.getId(),
-				MatchApplicationStatus.REAPPLY_BLOCKING);
 		if (statuses.stream().anyMatch(MatchApplicationStatus.ACTIVE::contains)) {
 			return Optional.of(MatchApplicationErrorStatus.APPLICATION_DUPLICATED);
 		}

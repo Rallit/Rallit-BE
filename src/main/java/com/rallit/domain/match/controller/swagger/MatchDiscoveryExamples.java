@@ -105,6 +105,7 @@ final class MatchDiscoveryExamples {
 			    "recruitmentOpen": true,
 			    "canApply": true,
 			    "applicationBlockReason": null,
+			    "myApplicationStatus": null,
 			    "maleRecruitCount": 0,
 			    "femaleRecruitCount": 1,
 			    "preferredAgeGroups": [],
