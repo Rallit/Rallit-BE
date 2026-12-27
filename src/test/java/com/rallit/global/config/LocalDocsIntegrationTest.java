@@ -218,7 +218,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath("$.components.schemas.MatchDetailResponse.properties.myApplicationStatus.type[*]",
             containsInAnyOrder("string", "null")))
         .andExpect(jsonPath("$.components.schemas.MatchDetailResponse.properties.myApplicationStatus.enum[*]",
-            containsInAnyOrder("PENDING", "PAYMENT_PENDING", "PAYMENT_REPORTED", "CONFIRMED")))
+            containsInAnyOrder("PENDING", "PAYMENT_PENDING", "PAYMENT_REPORTED", "CONFIRMED", null)))
         .andExpect(jsonPath(list + ".responses['400'].content['application/json']"
             + ".examples['페이지 범위 초과'].value.code").value("MATCH_PAGE_OUT_OF_RANGE"))
         .andExpect(jsonPath(list + ".responses['401'].content['application/json']"

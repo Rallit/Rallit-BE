@@ -12,6 +12,7 @@ import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.responses.ApiResponses;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.tags.Tag;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import org.springdoc.core.customizers.OpenApiCustomizer;
@@ -72,6 +73,19 @@ public class SwaggerConfig {
 			profile.set$ref(null);
 			profile.addOneOfItem(new Schema<>().$ref(reference));
 			profile.addOneOfItem(new Schema<>().types(Set.of("null")));
+		};
+	}
+
+	@Bean
+	OpenApiCustomizer nullableMyApplicationStatusDocs() {
+		return openApi -> {
+			Schema<?> matchDetail = openApi.getComponents().getSchemas().get("MatchDetailResponse");
+			if (matchDetail == null) return;
+			Schema<Object> status = matchDetail.getProperties().get("myApplicationStatus");
+			if (status == null || status.getEnum() == null) return;
+			var values = new ArrayList<>(status.getEnum());
+			if (!values.contains(null)) values.add(null);
+			status.setEnum(values);
 		};
 	}
 
