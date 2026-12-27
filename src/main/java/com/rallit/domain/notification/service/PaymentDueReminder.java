@@ -7,7 +7,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
 import com.rallit.domain.match.repository.MatchRepository;
@@ -22,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class PaymentDueReminder implements ScheduledNotification {
 
-	private static final Duration LEAD = Duration.ofMinutes(30);
+	private static final Duration LEAD = Duration.ofHours(3);
 
 	private final ScheduledNotificationRepository due;
 	private final MatchRepository matches;
@@ -49,13 +48,14 @@ public class PaymentDueReminder implements ScheduledNotification {
 	@Override
 	@Transactional(timeout = TIMEOUT_SECONDS)
 	public void send(Long matchId) {
-		Match match = matches.findByIdForUpdate(matchId).orElseThrow();
+		matches.findByIdForUpdate(matchId).orElseThrow();
 		Instant now = clock.instant();
 		applications.findAllByMatchIdAndStatusInForUpdate(matchId, List.of(MatchApplicationStatus.PAYMENT_PENDING))
 				.stream()
 				.filter(application -> isDue(now, application.getAcceptedAt(), application.getPaymentDueAt()))
 				.forEach(application -> writer.save(Notification.of(type(), application.getApplicant(), application,
-						"입금 기한이 30분 남았어요", MatchNotificationText.summary(match)), application.getPaymentDueAt()));
+						"입금하지 않으면 신청이 취소돼요", MatchNotificationText.paymentDue(application.getPaymentDueAt())),
+						application.getPaymentDueAt()));
 	}
 
 	private static boolean isDue(Instant now, Instant acceptedAt, Instant paymentDueAt) {

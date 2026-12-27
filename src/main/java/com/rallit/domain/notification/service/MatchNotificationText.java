@@ -13,7 +13,14 @@ final class MatchNotificationText {
 	private static final DateTimeFormatter STARTS_AT = DateTimeFormatter.ofPattern("M.d(E) H'시'", Locale.KOREAN)
 			.withZone(TimeConfig.SERVICE_ZONE);
 
+	private static final DateTimeFormatter PAYMENT_DUE_AT = DateTimeFormatter.ofPattern("M.d(E) H:mm", Locale.KOREAN)
+			.withZone(TimeConfig.SERVICE_ZONE);
+
 	private MatchNotificationText() {
+	}
+
+	static String paymentDue(Instant paymentDueAt) {
+		return PAYMENT_DUE_AT.format(paymentDueAt) + "까지 참가비를 입금해 주세요.";
 	}
 
 	static String summary(Match match) {

@@ -512,29 +512,30 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void remindsThirtyMinutesBeforeThePaymentDueOnlyOnce() {
+	void remindsThreeHoursBeforeThePaymentDueOnlyOnce() {
 		var match = open(STARTS_AT);
 		var application = awaitPayment(match, member, OPENED_AT, seoul("2026-12-21T12:00"));
 
-		runAt("2026-12-21T11:29:59.999999");
+		runAt("2026-12-21T08:59:59.999999");
 		assertThat(sent(match, "PAYMENT_DUE_SOON")).isEmpty();
 
-		runAt("2026-12-21T11:30");
-		runAt("2026-12-21T11:31");
+		runAt("2026-12-21T09:00");
+		runAt("2026-12-21T09:01");
 
 		assertThat(sent(match, "PAYMENT_DUE_SOON")).containsExactly(new Row(member, "PAYMENT_DUE_SOON",
-				"입금 기한이 30분 남았어요", TIME_AND_PLACE, application.getId(), null));
+				"입금하지 않으면 신청이 취소돼요", "12.21(월) 12:00까지 참가비를 입금해 주세요.",
+				application.getId(), null));
 	}
 
 	@Test
-	void skipsThePaymentReminderWhenAcceptedWithinThirtyMinutesOfTheDueOrAlreadyReported() {
+	void skipsThePaymentReminderWhenAcceptedWithinThreeHoursOfTheDueOrAlreadyReported() {
 		var match = open(STARTS_AT);
-		awaitPayment(match, member, seoul("2026-12-21T11:30:00.000001"), seoul("2026-12-21T12:00"));
+		awaitPayment(match, member, seoul("2026-12-21T09:00:00.000001"), seoul("2026-12-21T12:00"));
 		var reported = awaitPayment(match, member(Gender.MALE), OPENED_AT, seoul("2026-12-21T12:00"));
 		reported.submitPaymentInfo("홍길동", "01012345678", OPENED_AT);
 		reported.reportPayment(OPENED_AT);
 
-		runAt("2026-12-21T11:45");
+		runAt("2026-12-21T10:00");
 
 		assertThat(sent(match, "PAYMENT_DUE_SOON")).isEmpty();
 		assertThat(paymentDueReminder.findDueMatchIdsByDedupeKey()).isEmpty();

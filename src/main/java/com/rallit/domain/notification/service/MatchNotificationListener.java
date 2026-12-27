@@ -38,8 +38,9 @@ public class MatchNotificationListener {
 
 	@EventListener
 	public void on(MatchEvent.ApplicationAccepted event) {
-		notifyApplicant(NotificationType.APPLICATION_ACCEPTED, applications.getReferenceById(event.applicationId()),
-				"호스트가 신청을 수락했어요");
+		MatchApplication application = applications.getReferenceById(event.applicationId());
+		writer.save(Notification.of(NotificationType.APPLICATION_ACCEPTED, application.getApplicant(), application,
+				"호스트가 신청을 수락했어요", MatchNotificationText.paymentDue(application.getPaymentDueAt())));
 	}
 
 	@EventListener
