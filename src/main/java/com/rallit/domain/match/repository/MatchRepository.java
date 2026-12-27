@@ -122,6 +122,15 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 
 	String LATEST_FIRST = "order by s.startsAt desc, m.id desc";
 
+	String FINISHED_FILTER = """
+			where s.endsAt > :endedAfter
+			and exists (
+				select a.id from MatchApplication a
+				where a.match.id = m.id and a.status = com.rallit.domain.match.enums.MatchApplicationStatus.CONFIRMED
+				and (m.host.id = :userId or a.applicant.id = :userId)
+			)
+			""" + PLAYED_FILTER;
+
 	@Query(value = """
 			select m from Match m
 			join fetch m.host
@@ -255,4 +264,15 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			""" + PLAYED_FILTER + LATEST_FIRST)
 	List<Match> findPlayedMatchesByApplicantId(@Param("applicantId") Long applicantId, @Param("now") Instant now,
 			Limit limit);
+
+	@Query(value = """
+			select m from Match m
+			join fetch m.host
+			join fetch m.courtSlot s
+			join fetch s.court c
+			left join fetch c.area
+			""" + FINISHED_FILTER + "order by s.endsAt, m.id", countQuery = """
+			select count(m) from Match m join m.courtSlot s
+			""" + FINISHED_FILTER)
+	Page<Match> findFinishedMatches(Long userId, Instant endedAfter, Instant now, Pageable pageable);
 }
