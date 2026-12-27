@@ -1,6 +1,7 @@
 package com.rallit.domain.match.service;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Comparator;
@@ -10,14 +11,19 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import com.rallit.domain.match.dto.response.FinishedMatchResponse;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
 import com.rallit.domain.match.repository.MatchApplicationRepository.MatchApplicant;
+import com.rallit.domain.match.repository.MatchApplicationRepository.MatchApplicationCount;
 import com.rallit.domain.match.repository.MatchRepository;
+import com.rallit.global.apiPayload.PageResponse;
 import com.rallit.global.config.TimeConfig;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class PlayedMatchService {
 
 	private static final int RECENT_MATCH_COUNT = 3;
+
+	private static final Duration RESULT_CONFIRM_PERIOD = Duration.ofHours(72);
 
 	private static final Comparator<Match> LATEST_FIRST = Comparator
 			.comparing((Match match) -> match.getCourtSlot().getStartsAt())
@@ -54,9 +62,27 @@ public class PlayedMatchService {
 				.toList();
 	}
 
+	public PageResponse<FinishedMatchResponse> finished(Long userId, int page, int size) {
+		Instant now = clock.instant();
+		Page<Match> finished = matches.findFinishedMatches(userId, now.minus(RESULT_CONFIRM_PERIOD), now,
+				PageRequest.of(page, size));
+		MatchPageRange.requireInRange(finished);
+		Map<Long, Long> occupiedSeats = occupiedSeats(finished.stream().map(Match::getId).toList());
+		return PageResponse.from(finished.map(match -> FinishedMatchResponse.from(match,
+				occupiedSeats.getOrDefault(match.getId(), 0L), RESULT_CONFIRM_PERIOD)));
+	}
+
 	public Optional<LocalDate> latestMatchDate(Long userId) {
 		return findRecent(userId, 1).stream().findFirst()
 				.map(match -> LocalDate.ofInstant(match.getCourtSlot().getStartsAt(), TimeConfig.SERVICE_ZONE));
+	}
+
+	private Map<Long, Long> occupiedSeats(List<Long> matchIds) {
+		if (matchIds.isEmpty()) {
+			return Map.of();
+		}
+		return applications.countByMatchIdsAndStatuses(matchIds, MatchApplicationStatus.SEAT_OCCUPYING).stream()
+				.collect(Collectors.toMap(MatchApplicationCount::getMatchId, MatchApplicationCount::getCount));
 	}
 
 	private List<Match> findRecent(Long userId, int count) {
