@@ -13,7 +13,8 @@ import org.springframework.data.repository.Repository;
 public interface ScheduledNotificationRepository extends Repository<Notification, Long> {
 
 	@Query("""
-			select m.id as matchId, m.host.id as hostId, a.applicant.id as applicantId, a.acceptedAt as acceptedAt,
+			select m.id as matchId, m.host.id as hostId, a.applicant.id as applicantId,
+				a.paymentConfirmedAt as confirmedAt,
 				s.startsAt as startsAt
 			from MatchApplication a
 			join a.match m
@@ -61,7 +62,7 @@ public interface ScheduledNotificationRepository extends Repository<Notification
 
 		Long getApplicantId();
 
-		Instant getAcceptedAt();
+		Instant getConfirmedAt();
 
 		Instant getStartsAt();
 	}

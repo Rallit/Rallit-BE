@@ -80,7 +80,7 @@ class MatchProposalListIntegrationTest extends IntegrationTestSupport {
 	void showsWhoProposedWhichMatchWithItsParticipants() throws Exception {
 		jdbc.update("update users set profile_image_key = 'profiles/host' where id = ?", host.getId());
 		long matchId = open(match().maleRecruitCount(2).ranked(true));
-		var paying = participate(matchId, "PAYMENT_PENDING");
+		participate(matchId, "PAYMENT_PENDING");
 		participate(matchId, "PENDING");
 		var confirmed = participate(matchId, "CONFIRMED");
 		long proposalId = propose(matchId, recipient, "캔볼 포함입니다", hours(24));
@@ -105,10 +105,10 @@ class MatchProposalListIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.items[0].match.startsAt").value(startsAt.toString()))
 				.andExpect(jsonPath("$.result.items[0].match.courtName").value("제안 목록 테스트 코트"))
 				.andExpect(jsonPath("$.result.items[0].match.participationFee").value(10000))
-				.andExpect(jsonPath("$.result.items[0].match.currentParticipantCount").value(3))
+				.andExpect(jsonPath("$.result.items[0].match.currentParticipantCount").value(2))
 				.andExpect(jsonPath("$.result.items[0].match.capacity").value(4))
 				.andExpect(jsonPath("$.result.items[0].participants[*].userId",
-						contains(host.getId().intValue(), paying.getId().intValue(), confirmed.getId().intValue())))
+						contains(host.getId().intValue(), confirmed.getId().intValue())))
 				.andExpect(jsonPath("$.result.items[0].participants[0].profileImageUrl")
 						.value("/api/v1/users/" + host.getId() + "/profile-image"))
 				.andExpect(jsonPath("$.result.items[0].participants[1].profileImageUrl").value(nullValue()));

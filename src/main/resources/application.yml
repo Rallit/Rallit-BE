@@ -58,6 +58,11 @@ rallit:
   court:
     search:
       requests-per-minute: ${COURT_SEARCH_REQUESTS_PER_MINUTE:30}
+  payment:
+    account:
+      bank-name: ${PAYMENT_ACCOUNT_BANK:}
+      account-number: ${PAYMENT_ACCOUNT_NUMBER:}
+      account-holder: ${PAYMENT_ACCOUNT_HOLDER:}
   web-push:
     public-key: ${WEB_PUSH_PUBLIC_KEY:}
     private-key: ${WEB_PUSH_PRIVATE_KEY:}

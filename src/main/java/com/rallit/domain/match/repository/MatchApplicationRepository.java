@@ -84,6 +84,25 @@ public interface MatchApplicationRepository extends JpaRepository<MatchApplicati
 	Optional<MatchApplication> findDetailByIdAndApplicantId(@Param("id") Long id,
 			@Param("applicantId") Long applicantId);
 
+	@Query("select a.match.id from MatchApplication a where a.id = :id")
+	Optional<Long> findMatchIdById(@Param("id") Long id);
+
+	@Query("select a.match.id from MatchApplication a where a.id = :id and a.applicant.id = :applicantId")
+	Optional<Long> findMatchIdByIdAndApplicantId(@Param("id") Long id, @Param("applicantId") Long applicantId);
+
+	@Query(value = """
+			select a from MatchApplication a
+			join fetch a.applicant
+			join fetch a.match m
+			join fetch m.courtSlot s
+			join fetch s.court
+			where a.status in :statuses
+			order by case when a.status = com.rallit.domain.match.enums.MatchApplicationStatus.PAYMENT_REPORTED
+				then 0 else 1 end, a.paymentReportedAt, a.paymentDueAt, a.id
+			""", countQuery = "select count(a) from MatchApplication a where a.status in :statuses")
+	Page<MatchApplication> findAwaitingPayment(@Param("statuses") Collection<MatchApplicationStatus> statuses,
+			Pageable pageable);
+
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select a from MatchApplication a where a.id = :id and a.applicant.id = :applicantId")
 	Optional<MatchApplication> findByIdAndApplicantIdForUpdate(@Param("id") Long id,

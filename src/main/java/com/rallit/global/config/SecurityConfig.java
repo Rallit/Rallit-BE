@@ -143,6 +143,11 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.POST, "/api/v1/admin/courts/{courtId}/thumbnail/uploads",
                         "/api/v1/admin/courts/{courtId}/thumbnail/uploads/{uploadId}/complete")
                     .hasRole("ADMIN")
+                    .requestMatchers(HttpMethod.GET, "/api/v1/admin/payments")
+                    .hasRole("ADMIN")
+                    .requestMatchers(HttpMethod.POST, "/api/v1/admin/payments/*/confirm",
+                        "/api/v1/admin/payments/*/reject")
+                    .hasRole("ADMIN")
                     .anyRequest()
                     .denyAll())
         .build();
@@ -295,13 +300,14 @@ public class SecurityConfig {
                     "/api/v1/users/me/notifications", "/api/v1/web-push/public-key",
                     "/api/v1/applications/*")
                 .authenticated()
-                .requestMatchers(HttpMethod.POST, "/api/v1/applications/*/cancel")
+                .requestMatchers(HttpMethod.POST, "/api/v1/applications/*/cancel",
+                    "/api/v1/applications/*/payment-info", "/api/v1/applications/*/report-payment")
                 .authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/proposals", "/api/v1/proposals/*/reject",
                     "/api/v1/proposals/*/cancel-rejection")
                 .authenticated()
                 .requestMatchers(HttpMethod.PUT, "/api/v1/notifications/*/read",
-                    "/api/v1/users/me/push-subscriptions")
+                    "/api/v1/users/me/push-subscriptions", "/api/v1/applications/*/depositor-name")
                 .authenticated()
                 .requestMatchers(HttpMethod.DELETE, "/api/v1/users/me/push-subscriptions/{subscriptionId}")
                 .authenticated()

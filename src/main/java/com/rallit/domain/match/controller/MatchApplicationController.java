@@ -3,11 +3,15 @@ package com.rallit.domain.match.controller;
 import com.rallit.domain.match.controller.swagger.MatchApplicationSwagger;
 import com.rallit.domain.match.dto.request.MatchApplicationCancelRequest;
 import com.rallit.domain.match.dto.request.MatchApplicationCreateRequest;
+import com.rallit.domain.match.dto.request.MatchApplicationDepositorNameRequest;
+import com.rallit.domain.match.dto.request.MatchApplicationPaymentInfoRequest;
 import com.rallit.domain.match.dto.response.MatchApplicationCancelResponse;
 import com.rallit.domain.match.dto.response.MatchApplicationCreateResponse;
 import com.rallit.domain.match.dto.response.MatchApplicationDetailResponse;
+import com.rallit.domain.match.dto.response.MatchApplicationPaymentResponse;
 import com.rallit.domain.match.dto.response.MyMatchApplicationListItemResponse;
 import com.rallit.domain.match.service.MatchApplicationService;
+import com.rallit.domain.match.service.MatchPaymentService;
 import com.rallit.global.apiPayload.ApiResponse;
 import com.rallit.global.apiPayload.PageResponse;
 import com.rallit.global.apiPayload.code.status.SuccessStatus;
@@ -21,6 +25,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -30,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class MatchApplicationController implements MatchApplicationSwagger {
 
 	private final MatchApplicationService matchApplicationService;
+	private final MatchPaymentService matchPaymentService;
 
 	@Override
 	@PostMapping("/api/v1/matches/{matchId}/applications")
@@ -77,5 +83,30 @@ public class MatchApplicationController implements MatchApplicationSwagger {
 			@RequestBody(required = false) MatchApplicationCancelRequest request) {
 		return ResponseEntity.ok(ApiResponse.onSuccess(matchApplicationService.cancel(principal.userId(),
 				applicationId, request == null ? null : request.reason())));
+	}
+
+	@Override
+	@PostMapping("/api/v1/applications/{applicationId}/payment-info")
+	public ResponseEntity<ApiResponse<MatchApplicationPaymentResponse>> submitPaymentInfo(
+			@AuthenticationPrincipal UserDetails principal, @PathVariable Long applicationId,
+			@RequestBody MatchApplicationPaymentInfoRequest request) {
+		return ResponseEntity.ok(ApiResponse.onSuccess(
+				matchPaymentService.submitPaymentInfo(principal.userId(), applicationId, request)));
+	}
+
+	@Override
+	@PutMapping("/api/v1/applications/{applicationId}/depositor-name")
+	public ResponseEntity<ApiResponse<MatchApplicationPaymentResponse>> changeDepositorName(
+			@AuthenticationPrincipal UserDetails principal, @PathVariable Long applicationId,
+			@RequestBody MatchApplicationDepositorNameRequest request) {
+		return ResponseEntity.ok(ApiResponse.onSuccess(
+				matchPaymentService.changeDepositorName(principal.userId(), applicationId, request)));
+	}
+
+	@Override
+	@PostMapping("/api/v1/applications/{applicationId}/report-payment")
+	public ResponseEntity<ApiResponse<MatchApplicationPaymentResponse>> reportPayment(
+			@AuthenticationPrincipal UserDetails principal, @PathVariable Long applicationId) {
+		return ResponseEntity.ok(ApiResponse.onSuccess(matchPaymentService.report(principal.userId(), applicationId)));
 	}
 }

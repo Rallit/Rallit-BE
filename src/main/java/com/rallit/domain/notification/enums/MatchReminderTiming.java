@@ -29,8 +29,8 @@ public enum MatchReminderTiming {
 
 	public abstract Instant dueAt(Instant startsAt);
 
-	public boolean covers(Instant acceptedAt, Instant startsAt) {
-		return acceptedAt != null && !acceptedAt.isAfter(dueAt(startsAt));
+	public boolean covers(Instant confirmedAt, Instant startsAt) {
+		return confirmedAt != null && !confirmedAt.isAfter(dueAt(startsAt));
 	}
 
 	public static Optional<MatchReminderTiming> at(Instant now, Instant startsAt) {

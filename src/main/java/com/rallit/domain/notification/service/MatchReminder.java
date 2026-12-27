@@ -49,7 +49,7 @@ public class MatchReminder implements ScheduledNotification {
 			Long matchId = participant.getMatchId();
 			Instant startsAt = participant.getStartsAt();
 			MatchReminderTiming.at(now, startsAt)
-					.filter(timing -> timing.covers(participant.getAcceptedAt(), startsAt))
+					.filter(timing -> timing.covers(participant.getConfirmedAt(), startsAt))
 					.ifPresent(timing -> {
 						matchIds.put(dedupeKey(timing, matchId, participant.getHostId(), startsAt), matchId);
 						matchIds.put(dedupeKey(timing, matchId, participant.getApplicantId(), startsAt), matchId);
@@ -71,7 +71,7 @@ public class MatchReminder implements ScheduledNotification {
 		Instant startsAt = match.getCourtSlot().getStartsAt();
 		MatchReminderTiming.at(now, startsAt).ifPresent(timing -> {
 			List<MatchApplication> participants = confirmed.stream()
-					.filter(application -> timing.covers(application.getAcceptedAt(), startsAt))
+					.filter(application -> timing.covers(application.getPaymentConfirmedAt(), startsAt))
 					.toList();
 			if (!participants.isEmpty()) {
 				remind(timing, match, match.getHost(), null, now);

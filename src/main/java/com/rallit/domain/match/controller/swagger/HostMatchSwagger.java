@@ -47,7 +47,7 @@ public interface HostMatchSwagger {
 
 					- 경기 시작 시각이 빠른 순이고, 같으면 매치 ID가 작은 순입니다. 하나도 없으면 빈 목록입니다.
 					- 항목은 홈의 매치 목록과 같은 형식입니다.
-					- 자리가 모두 찬 매치도 상태는 `RECRUITING`입니다. `currentParticipantCount`와 `capacity`로 구분합니다. `CONFIRMED`는 호스트가 인원 미달 매치를 지금 인원으로 확정한 매치입니다.
+					- `CONFIRMED`는 참가 확정 인원으로 자리가 모두 찬 매치이거나, 호스트가 인원 미달 매치를 지금 인원으로 확정한 매치입니다. 확정 뒤 참가자가 취소하면 모집 마감 전이면 다시 `RECRUITING`이 됩니다.
 					""")
 	@ApiResponses({
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공",
@@ -96,7 +96,7 @@ public interface HostMatchSwagger {
 					- `OTHER`이면 `detail`에 직접 입력한 사유(100자 이내)를 보내야 합니다. 그 밖의 사유에서는 `detail`을 저장하지 않습니다.
 					- 매치 상태는 `CANCELED`가 되고 매치 목록에서 빠집니다.
 					- 취소 사유는 신청자 관리 조회(`match.cancellation`, MCH-02-08)와 참가자의 신청 상세(`match.cancellation`, MCH-04-05)에서 확인합니다.
-					- 남은 참가 신청(`PENDING`, `PAYMENT_PENDING`, `CONFIRMED`)은 모두 `CANCELED`가 되고 취소 사유는 `MATCH_CANCELED`입니다.
+					- 남은 참가 신청(`PENDING`, `PAYMENT_PENDING`, `PAYMENT_REPORTED`, `CONFIRMED`)은 모두 `CANCELED`가 되고 취소 사유는 `MATCH_CANCELED`입니다.
 					  참가자의 신청 내역에서는 `cancelReason`으로 본인 취소와 구분합니다.
 					- 응답 대기 중인 경기 제안은 모두 `EXPIRED`가 되고, 거절한 제안도 되돌릴 수 없습니다.
 					- 취소한 매치와 같은 코트·코트 번호·시간대로 다시 개설할 수 있습니다.
@@ -188,7 +188,8 @@ public interface HostMatchSwagger {
 					- 신청 관리 조회의 `recruitment.underCapacityFollowUpRequired`가 `true`이고, 호스트가 수락한 참가자가 1명 이상일 때만
 					  고를 수 있습니다. 경기 시작 전까지 고를 수 있습니다.
 					- 매치 상태는 확정(`CONFIRMED`)이 되고 매치 목록에서 빠집니다. 이후 새 신청과 수락은 할 수 없습니다.
-					- 남은 새 신청(`PENDING`)은 모두 만료(`EXPIRED`)됩니다. 거절이 아니므로 신청자의 재신청을 막지 않습니다.
+					- 남은 새 신청(`PENDING`)과 입금 대기·확인 대기는 모두 만료(`EXPIRED`)됩니다. 거절이 아니므로 신청자의 재신청을 막지 않습니다.
+					  만료된 확인 대기는 이미 송금한 신청이라 전액 환불 대상입니다.
 					- 응답 대기 중인 경기 제안도 모두 `EXPIRED`가 됩니다.
 					- 확정된 매치도 경기 시작 전까지 매치 취소 API로 취소할 수 있습니다.
 					""")

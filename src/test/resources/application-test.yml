@@ -6,3 +6,9 @@ spring:
   jpa:
     hibernate:
       ddl-auto: validate
+rallit:
+  payment:
+    account:
+      bank-name: 랠릿은행
+      account-number: 000-0000-0000
+      account-holder: 랠릿

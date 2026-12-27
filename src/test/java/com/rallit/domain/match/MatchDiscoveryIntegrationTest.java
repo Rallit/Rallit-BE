@@ -207,14 +207,20 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("MATCH_PAGE_OUT_OF_RANGE"));
 
-		for (String occupyingStatus : List.of("PAYMENT_PENDING", "CONFIRMED")) {
-			jdbc.update("update match_application set status = ? where match_id = ?", occupyingStatus, doublesId);
+		for (String awaitingStatus : List.of("PAYMENT_PENDING", "PAYMENT_REPORTED")) {
+			jdbc.update("update match_application set status = ? where match_id = ?", awaitingStatus, doublesId);
 			mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
 							.param("applicableOnly", "true"))
 					.andExpect(status().isOk())
-					.andExpect(jsonPath("$.result.totalElements").value(0))
-					.andExpect(jsonPath("$.result.items", hasSize(0)));
+					.andExpect(jsonPath("$.result.totalElements").value(1))
+					.andExpect(jsonPath("$.result.items[0].matchId").value(doublesId));
 		}
+		jdbc.update("update match_application set status = 'CONFIRMED' where match_id = ?", doublesId);
+		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
+						.param("applicableOnly", "true"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.totalElements").value(0))
+				.andExpect(jsonPath("$.result.items", hasSize(0)));
 	}
 
 	@Test
@@ -337,7 +343,7 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 		jdbc.update("""
 				insert into match_application (match_id, applicant_user_id, applicant_gender, status,
 					refund_policy_agreed_at, created_at, updated_at)
-				values (?, ?, 'FEMALE', 'PAYMENT_PENDING', now(), now(), now())
+				values (?, ?, 'FEMALE', 'CONFIRMED', now(), now(), now())
 				""", matchId, accepted.getId());
 		mvc.perform(get("/api/v1/matches/{matchId}", matchId).header("Authorization", bearer))
 				.andExpect(status().isOk())

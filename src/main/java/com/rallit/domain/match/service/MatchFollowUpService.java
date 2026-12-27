@@ -49,7 +49,7 @@ public class MatchFollowUpService {
 		match.confirmWithCurrentPlayers(occupiedCount(activeApplications, Gender.MALE),
 				occupiedCount(activeApplications, Gender.FEMALE), now);
 		activeApplications.stream()
-				.filter(application -> application.getStatus() == MatchApplicationStatus.PENDING)
+				.filter(application -> MatchApplicationStatus.UNCONFIRMED.contains(application.getStatus()))
 				.forEach(application -> application.expire(now));
 		matchProposalRepository.findAllByMatchIdAndStatusForUpdate(matchId, MatchProposalStatus.PENDING)
 				.forEach(proposal -> proposal.expire(now));

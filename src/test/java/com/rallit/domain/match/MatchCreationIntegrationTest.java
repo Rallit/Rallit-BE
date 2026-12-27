@@ -173,7 +173,7 @@ class MatchCreationIntegrationTest extends IntegrationTestSupport {
 			create(host, body).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMON400"));
 		}
 		Map<String, Consumer<Map<String, Object>>> recruitmentErrors = Map.of(
-				"음수 참가비", recruitment -> recruitment.put("participationFee", -1),
+				"최소 금액보다 적은 참가비", recruitment -> recruitment.put("participationFee", 999),
 				"음수 인원", recruitment -> recruitment.put("maleRecruitCount", -1),
 				"경기 방식 없음", recruitment -> recruitment.put("matchTypes", List.of()));
 		for (var invalid : recruitmentErrors.entrySet()) {

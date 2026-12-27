@@ -41,6 +41,7 @@ import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.match.exception.MatchApplicationErrorStatus;
 import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.match.service.MatchApplicationService;
+import com.rallit.domain.match.service.MatchPaymentService;
 import com.rallit.domain.region.entity.Area;
 import com.rallit.domain.user.entity.OnboardingProfile;
 import com.rallit.domain.user.entity.User;
@@ -99,6 +100,9 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 	@Autowired
 	private MatchApplicationService matchApplicationService;
+
+	@Autowired
+	private MatchPaymentService matchPaymentService;
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
@@ -296,18 +300,20 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void rejectsGenderWhoseSeatsAreAllOccupiedButNotOnlyPending() throws Exception {
-		for (String occupyingStatus : List.of("PAYMENT_PENDING", "CONFIRMED")) {
-			Match match = recruitingMatch(activeUser(Gender.MALE));
-			long firstMaleId = id(apply(activeUser(Gender.MALE), match.getId(), AGREED));
-			apply(activeUser(Gender.MALE), match.getId(), AGREED).andExpect(status().isCreated());
-			jdbcTemplate.update("UPDATE match_application SET status = ? WHERE id = ?", occupyingStatus, firstMaleId);
+	void rejectsGenderWhoseSeatsAreAllConfirmedButNotAwaitingPayment() throws Exception {
+		Match match = recruitingMatch(activeUser(Gender.MALE));
+		long firstMaleId = id(apply(activeUser(Gender.MALE), match.getId(), AGREED));
+		long secondMaleId = id(apply(activeUser(Gender.MALE), match.getId(), AGREED));
+		jdbcTemplate.update("UPDATE match_application SET status = 'PAYMENT_PENDING' WHERE id = ?", firstMaleId);
+		jdbcTemplate.update("UPDATE match_application SET status = 'PAYMENT_REPORTED' WHERE id = ?", secondMaleId);
+		apply(activeUser(Gender.MALE), match.getId(), AGREED).andExpect(status().isCreated());
 
-			apply(activeUser(Gender.MALE), match.getId(), AGREED)
-					.andExpect(status().isConflict())
-					.andExpect(jsonPath("$.code").value("RECRUITMENT_FULL"));
-			apply(activeUser(Gender.FEMALE), match.getId(), AGREED).andExpect(status().isCreated());
-		}
+		jdbcTemplate.update("UPDATE match_application SET status = 'CONFIRMED' WHERE id = ?", firstMaleId);
+
+		apply(activeUser(Gender.MALE), match.getId(), AGREED)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("RECRUITMENT_FULL"));
+		apply(activeUser(Gender.FEMALE), match.getId(), AGREED).andExpect(status().isCreated());
 	}
 
 	@Test
@@ -361,7 +367,8 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 		long confirmedOtherId = id(apply(activeUser(Gender.MALE), tomorrow.getId(), AGREED));
 		apply(activeUser(Gender.FEMALE), tomorrow.getId(), AGREED).andExpect(status().isCreated());
 		apply(activeUser(Gender.FEMALE), earlyToday.getId(), AGREED).andExpect(status().isCreated());
-		jdbcTemplate.update("UPDATE match_application SET status = 'PAYMENT_PENDING' WHERE id = ?", tomorrowId);
+		jdbcTemplate.update("UPDATE match_application SET status = 'PAYMENT_PENDING', "
+				+ "payment_due_at = now() + interval '1 day' WHERE id = ?", tomorrowId);
 		jdbcTemplate.update("UPDATE match_application SET status = 'CONFIRMED' WHERE id IN (?, ?)", confirmedOtherId,
 				nextWeekId);
 		cancel(applicant, canceledId, null).andExpect(status().isOk());
@@ -389,16 +396,19 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.items[0].maxNtrp").value(3.5))
 				.andExpect(jsonPath("$.result.items[0].currentParticipantCount").value(1))
 				.andExpect(jsonPath("$.result.items[0].capacity").value(4))
+				.andExpect(jsonPath("$.result.items[0].paymentDueAt").value(nullValue()))
 				.andExpect(jsonPath("$.result.items[1].applicationId").value(tomorrowId))
 				.andExpect(jsonPath("$.result.items[1].applicationStatus").value("PAYMENT_PENDING"))
+				.andExpect(jsonPath("$.result.items[1].paymentDueAt").isString())
 				.andExpect(jsonPath("$.result.items[1].areaName").value(nullValue()))
 				.andExpect(jsonPath("$.result.items[1].courtThumbnailUrl").value(nullValue()))
 				.andExpect(jsonPath("$.result.items[1].matchTypes[0]").value("RALLY"))
 				.andExpect(jsonPath("$.result.items[1].matchTypes[1]").value("DOUBLES"))
-				.andExpect(jsonPath("$.result.items[1].currentParticipantCount").value(3))
+				.andExpect(jsonPath("$.result.items[1].currentParticipantCount").value(2))
 				.andExpect(jsonPath("$.result.items[1].capacity").value(4))
 				.andExpect(jsonPath("$.result.items[2].applicationId").value(nextWeekId))
 				.andExpect(jsonPath("$.result.items[2].applicationStatus").value("CONFIRMED"))
+				.andExpect(jsonPath("$.result.items[2].paymentDueAt").value(nullValue()))
 				.andExpect(jsonPath("$.result.hasNext").value(false));
 		myApplications(applicant, "size", "2")
 				.andExpect(status().isOk())
@@ -535,10 +545,28 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.status").value("PAYMENT_PENDING"))
 				.andExpect(jsonPath("$.result.acceptedAt").isString())
+				.andExpect(jsonPath("$.result.paymentConfirmedAt").doesNotExist())
 				.andExpect(jsonPath("$.result.payment.amount").value(3500))
 				.andExpect(jsonPath("$.result.payment.paymentDueAt").isString())
+				.andExpect(jsonPath("$.result.payment.payerName").doesNotExist())
+				.andExpect(jsonPath("$.result.payment.payerPhone").doesNotExist())
+				.andExpect(jsonPath("$.result.payment.depositorName").doesNotExist())
+				.andExpect(jsonPath("$.result.payment.bankName").value("랠릿은행"))
+				.andExpect(jsonPath("$.result.payment.accountNumber").value("000-0000-0000"))
+				.andExpect(jsonPath("$.result.payment.accountHolder").value("랠릿"))
+				.andExpect(jsonPath("$.result.payment.paymentReportedAt").doesNotExist())
 				.andExpect(jsonPath("$.result.participants").doesNotExist())
 				.andExpect(jsonPath("$.result.cancellation").doesNotExist());
+		jdbcTemplate.update("UPDATE match_application SET status = 'PAYMENT_REPORTED', payment_reported_at = now(), "
+				+ "payer_name = '홍길동', payer_phone = '01012345678', depositor_name = '홍길동(엄마)', "
+				+ "payment_agreed_at = now() WHERE id = ?", applicationId);
+		detail(applicant, applicationId)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.status").value("PAYMENT_REPORTED"))
+				.andExpect(jsonPath("$.result.payment.payerName").value("홍길동"))
+				.andExpect(jsonPath("$.result.payment.payerPhone").value("01012345678"))
+				.andExpect(jsonPath("$.result.payment.depositorName").value("홍길동(엄마)"))
+				.andExpect(jsonPath("$.result.payment.paymentReportedAt").isString());
 	}
 
 	@Test
@@ -551,8 +579,8 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 		long applicationId = id(apply(applicant, match.getId(), AGREED));
 		long otherId = id(apply(other, match.getId(), AGREED));
 		apply(pending, match.getId(), AGREED).andExpect(status().isCreated());
-		jdbcTemplate.update("UPDATE match_application SET status = 'CONFIRMED', accepted_at = now() WHERE id IN (?, ?)",
-				applicationId, otherId);
+		jdbcTemplate.update("UPDATE match_application SET status = 'CONFIRMED', accepted_at = now(), "
+				+ "payment_confirmed_at = now() WHERE id IN (?, ?)", applicationId, otherId);
 		jdbcTemplate.update("UPDATE users SET profile_image_key = 'host.png' WHERE id = ?", host.getId());
 
 		detail(applicant, applicationId)
@@ -561,6 +589,7 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.host.profileImageUrl")
 						.value("/api/v1/users/" + host.getId() + "/profile-image"))
 				.andExpect(jsonPath("$.result.acceptedAt").isString())
+				.andExpect(jsonPath("$.result.paymentConfirmedAt").isString())
 				.andExpect(jsonPath("$.result.payment").doesNotExist())
 				.andExpect(jsonPath("$.result.participants.length()").value(3))
 				.andExpect(jsonPath("$.result.participants[0].userId").value(host.getId()))
@@ -694,7 +723,7 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 		User applicant = activeUser(Gender.MALE);
 		User waiting = activeUser(Gender.MALE);
 		long applicationId = id(apply(applicant, match.getId(), AGREED));
-		accept(host, match, applicationId).andExpect(status().isOk());
+		confirmParticipant(host, match, applicationId);
 		apply(waiting, match.getId(), AGREED)
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("RECRUITMENT_FULL"));
@@ -719,7 +748,7 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 		long confirmedId = id(apply(confirmed, match.getId(), AGREED));
 		long pendingId = id(apply(pending, match.getId(), AGREED));
 		long canceledId = id(apply(canceled, match.getId(), AGREED));
-		accept(host, match, confirmedId).andExpect(status().isOk());
+		confirmParticipant(host, match, confirmedId);
 		cancel(canceled, canceledId, null).andExpect(status().isOk());
 		reschedule(match, clock.instant().minus(1, ChronoUnit.MINUTES));
 
@@ -766,6 +795,11 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 	private ResultActions accept(User host, Match match, long applicationId) throws Exception {
 		return mvc.perform(post("/api/v1/host/matches/{matchId}/applications/{id}/accept", match.getId(), applicationId)
 				.header("Authorization", bearer(host)));
+	}
+
+	private void confirmParticipant(User host, Match match, long applicationId) throws Exception {
+		accept(host, match, applicationId).andExpect(status().isOk());
+		matchPaymentService.confirm(host.getId(), applicationId);
 	}
 
 	private ResultActions reject(User host, Match match, long applicationId) throws Exception {

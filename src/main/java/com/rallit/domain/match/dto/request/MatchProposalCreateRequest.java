@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -36,8 +37,8 @@ public record MatchProposalCreateRequest(
 			@NotNull @PositiveOrZero @Max(5) Integer maleRecruitCount,
 			@Schema(description = "호스트를 제외한 여성 모집 인원", example = "0", maximum = "5")
 			@NotNull @PositiveOrZero @Max(5) Integer femaleRecruitCount,
-			@Schema(description = "참가자 1인당 참가비(원)", example = "10000")
-			@NotNull @PositiveOrZero Integer participationFee,
+			@Schema(description = "참가자 1인당 참가비(원). 1,000원 이상입니다.", example = "10000", minimum = "1000")
+			@NotNull @Min(MatchCreateRequest.MIN_PARTICIPATION_FEE) Integer participationFee,
 			@Schema(description = "랭킹 매치로 제안할지 여부", example = "false")
 			@NotNull Boolean ranked) {
 	}

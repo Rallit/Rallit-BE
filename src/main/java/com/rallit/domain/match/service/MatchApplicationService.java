@@ -36,6 +36,7 @@ import com.rallit.domain.user.repository.UserRepository;
 import com.rallit.global.apiPayload.PageResponse;
 import com.rallit.global.apiPayload.code.status.ErrorStatus;
 import com.rallit.global.apiPayload.exception.GeneralException;
+import com.rallit.global.config.PaymentAccountProperties;
 import com.rallit.global.config.TimeConfig;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -51,12 +52,15 @@ public class MatchApplicationService {
 
 	private static final Duration CLOSED_APPLICATION_VISIBLE_PERIOD = Duration.ofDays(7);
 
+	private static final Duration PAYMENT_PERIOD = Duration.ofHours(24);
+
 	private final MatchApplicationRepository matchApplicationRepository;
 	private final MatchRepository matchRepository;
 	private final UserRepository userRepository;
 	private final Clock clock;
 	private final MatchApplicationEligibility eligibility;
 	private final ApplicationEventPublisher events;
+	private final PaymentAccountProperties paymentAccount;
 
 	@Transactional
 	public MatchApplicationCreateResponse apply(Long userId, Long matchId) {
@@ -109,7 +113,7 @@ public class MatchApplicationService {
 				? matchApplicationRepository.findAllWithApplicantByMatchIdAndStatusIn(application.getMatch().getId(),
 						List.of(MatchApplicationStatus.CONFIRMED))
 				: List.of();
-		return MatchApplicationDetailResponse.of(application, confirmedApplications);
+		return MatchApplicationDetailResponse.of(application, confirmedApplications, paymentAccount);
 	}
 
 	@Transactional
@@ -117,15 +121,23 @@ public class MatchApplicationService {
 		if (reason == MatchApplicationCancelReason.MATCH_CANCELED) {
 			throw new GeneralException(MatchApplicationErrorStatus.INVALID_CANCEL_REASON);
 		}
+		Match match = matchApplicationRepository.findMatchIdByIdAndApplicantId(applicationId, userId)
+				.flatMap(matchRepository::findByIdForUpdate)
+				.orElseThrow(() -> new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_FOUND));
 		MatchApplication application = matchApplicationRepository.findByIdAndApplicantIdForUpdate(applicationId, userId)
 				.orElseThrow(() -> new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_FOUND));
 		boolean confirmed = application.getStatus() == MatchApplicationStatus.CONFIRMED;
+		Instant now = now();
 		try {
-			application.cancel(reason, now());
+			application.cancel(reason, now);
 		} catch (MatchApplicationNotCancelableException failure) {
 			throw new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_CANCELABLE, failure);
 		}
 		if (confirmed) {
+			if (match.getStatus() == MatchStatus.CONFIRMED
+					&& MatchApplicationEligibility.isWithinRecruitmentWindow(match, now)) {
+				match.reopenRecruitment();
+			}
 			events.publishEvent(new MatchEvent.ParticipationCanceled(applicationId));
 		}
 		return MatchApplicationCancelResponse.from(application);
@@ -158,7 +170,7 @@ public class MatchApplicationService {
 				application.getApplicantGender(), MatchApplicationStatus.SEAT_OCCUPYING) >= recruitCount) {
 			throw new GeneralException(MatchApplicationErrorStatus.SEAT_UNAVAILABLE);
 		}
-		application.accept(now);
+		application.accept(now, paymentDueAt(match, now));
 		events.publishEvent(new MatchEvent.ApplicationAccepted(applicationId));
 		return MatchApplicationAcceptResponse.from(application);
 	}
@@ -183,6 +195,12 @@ public class MatchApplicationService {
 		validateRecruiting(match, now());
 		events.publishEvent(new MatchEvent.ApplicationRejectionCanceled(applicationId));
 		return MatchApplicationRejectResponse.from(application);
+	}
+
+	private static Instant paymentDueAt(Match match, Instant acceptedAt) {
+		Instant due = acceptedAt.plus(PAYMENT_PERIOD);
+		Instant finalDeadline = MatchApplicationEligibility.finalDeadline(match);
+		return due.isBefore(finalDeadline) ? due : finalDeadline;
 	}
 
 	private Long findHostId(Long matchId) {

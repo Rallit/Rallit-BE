@@ -29,7 +29,9 @@ public record MyMatchApplicationListItemResponse(Long applicationId, MatchApplic
 		Integer participationFee,
 		@Schema(description = "모집 NTRP 하한. 미설정이면 null", types = {"number", "null"}) BigDecimal minNtrp,
 		@Schema(description = "모집 NTRP 상한. 미설정이면 null", types = {"number", "null"}) BigDecimal maxNtrp,
-		int currentParticipantCount, int capacity) {
+		int currentParticipantCount, int capacity,
+		@Schema(description = "입금 기한. 입금 대기(PAYMENT_PENDING)·확인 대기(PAYMENT_REPORTED)일 때만 있고 그 밖에는 null",
+				types = {"string", "null"}) Instant paymentDueAt) {
 
 	public static MyMatchApplicationListItemResponse of(MatchApplication application, Map<Long, Long> occupiedSeatCounts) {
 		Match match = application.getMatch();
@@ -43,6 +45,8 @@ public record MyMatchApplicationListItemResponse(Long applicationId, MatchApplic
 				match.getId(), match.getStatus(), match.getMatchTypes().stream().sorted().toList(),
 				courtSlot.getStartsAt(), courtSlot.getEndsAt(), court.getName(), court.getAddress(),
 				courtSlot.getCourtNumber(), court.getArea() == null ? null : court.getArea().getName(), thumbnailUrl,
-				match.getParticipationFee(), match.getMinNtrp(), match.getMaxNtrp(), currentParticipantCount, capacity);
+				match.getParticipationFee(), match.getMinNtrp(), match.getMaxNtrp(), currentParticipantCount, capacity,
+				MatchApplicationStatus.AWAITING_PAYMENT.contains(application.getStatus())
+						? application.getPaymentDueAt() : null);
 	}
 }

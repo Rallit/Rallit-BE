@@ -161,6 +161,20 @@ public class Match extends BaseEntity {
 		return maleOccupiedCount < maleRecruitCount || femaleOccupiedCount < femaleRecruitCount;
 	}
 
+	public boolean confirmIfFilled(int maleOccupiedCount, int femaleOccupiedCount, Instant confirmedAt) {
+		if (status != MatchStatus.RECRUITING || hasOpenSeat(maleOccupiedCount, femaleOccupiedCount)) {
+			return false;
+		}
+		this.status = MatchStatus.CONFIRMED;
+		this.confirmedAt = confirmedAt;
+		return true;
+	}
+
+	public void reopenRecruitment() {
+		this.status = MatchStatus.RECRUITING;
+		this.confirmedAt = null;
+	}
+
 	public void extendRecruitment(int maleOccupiedCount, int femaleOccupiedCount, Instant extendedAt) {
 		validateUnderCapacityFollowUp(maleOccupiedCount, femaleOccupiedCount, extendedAt);
 		if (!extendedAt.isBefore(recruitmentDeadline)) {
