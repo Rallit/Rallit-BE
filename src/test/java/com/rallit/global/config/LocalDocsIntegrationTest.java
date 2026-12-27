@@ -3,6 +3,7 @@ package com.rallit.global.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -185,6 +186,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
             .value("2026-11-15T05:00:00Z"))
         .andExpect(jsonPath(listJson + ".examples['검색 결과 없음'].value.result.totalElements").value(0))
         .andExpect(jsonPath(detailJson + ".examples['신청 가능'].value.result.canApply").value(true))
+        .andExpect(jsonPath(detailJson + ".examples['신청 가능'].value.result.myApplicationStatus").value(nullValue()))
         .andExpect(jsonPath(detailJson + ".examples['신청 가능'].value.result.court.facilities").doesNotExist())
         .andExpect(jsonPath(detailJson + ".examples['신청 가능'].value.result.court.kakaoPlaceId").value("8152837"))
         .andExpect(jsonPath(detailJson + ".examples['신청 가능'].value.result.recruitmentDeadline")
@@ -213,6 +215,10 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
             containsInAnyOrder("string", "null")))
         .andExpect(jsonPath("$.components.schemas.MatchDetailResponse.properties.applicationBlockReason.type[*]",
             containsInAnyOrder("string", "null")))
+        .andExpect(jsonPath("$.components.schemas.MatchDetailResponse.properties.myApplicationStatus.type[*]",
+            containsInAnyOrder("string", "null")))
+        .andExpect(jsonPath("$.components.schemas.MatchDetailResponse.properties.myApplicationStatus.enum[*]",
+            containsInAnyOrder("PENDING", "PAYMENT_PENDING", "PAYMENT_REPORTED", "CONFIRMED")))
         .andExpect(jsonPath(list + ".responses['400'].content['application/json']"
             + ".examples['페이지 범위 초과'].value.code").value("MATCH_PAGE_OUT_OF_RANGE"))
         .andExpect(jsonPath(list + ".responses['401'].content['application/json']"
