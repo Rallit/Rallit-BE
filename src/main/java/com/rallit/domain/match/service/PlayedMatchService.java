@@ -1,7 +1,6 @@
 package com.rallit.domain.match.service;
 
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Comparator;
@@ -34,8 +33,6 @@ public class PlayedMatchService {
 
 	private static final int RECENT_MATCH_COUNT = 3;
 
-	private static final Duration RESULT_CONFIRM_PERIOD = Duration.ofHours(72);
-
 	private static final Comparator<Match> LATEST_FIRST = Comparator
 			.comparing((Match match) -> match.getCourtSlot().getStartsAt())
 			.thenComparing(Match::getId)
@@ -64,12 +61,12 @@ public class PlayedMatchService {
 
 	public PageResponse<FinishedMatchResponse> finished(Long userId, int page, int size) {
 		Instant now = clock.instant();
-		Page<Match> finished = matches.findFinishedMatches(userId, now.minus(RESULT_CONFIRM_PERIOD), now,
+		Page<Match> finished = matches.findFinishedMatches(userId, now.minus(Match.RESULT_CONFIRM_PERIOD), now,
 				PageRequest.of(page, size));
 		MatchPageRange.requireInRange(finished);
 		Map<Long, Long> occupiedSeats = occupiedSeats(finished.stream().map(Match::getId).toList());
 		return PageResponse.from(finished.map(match -> FinishedMatchResponse.from(match,
-				occupiedSeats.getOrDefault(match.getId(), 0L), RESULT_CONFIRM_PERIOD)));
+				occupiedSeats.getOrDefault(match.getId(), 0L))));
 	}
 
 	public Optional<LocalDate> latestMatchDate(Long userId) {

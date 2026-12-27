@@ -95,8 +95,12 @@ class FinishedMatchListIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void excludesMatchesOutsideTheWindowCanceledOrWithoutMyConfirmedParticipation() throws Exception {
+		long justInside = open(match(me, now.minus(72, ChronoUnit.HOURS).plus(1, ChronoUnit.MINUTES)));
+		confirm(justInside, member(Gender.FEMALE));
 		long included = open(match(me, now.minus(2, ChronoUnit.HOURS)));
 		confirm(included, member(Gender.FEMALE));
+		long justEnded = open(match(me, now));
+		confirm(justEnded, member(Gender.FEMALE));
 		long tooOld = open(match(me, now.minus(72, ChronoUnit.HOURS).minus(1, ChronoUnit.MINUTES)));
 		confirm(tooOld, member(Gender.FEMALE));
 		long inProgress = open(match(me, now.plus(1, ChronoUnit.HOURS)));
@@ -116,7 +120,7 @@ class FinishedMatchListIntegrationTest extends IntegrationTestSupport {
 		long notMine = open(match(otherHost, now.minus(2, ChronoUnit.HOURS)));
 		confirm(notMine, member(Gender.MALE));
 
-		assertThat(matchIds(finished(me))).containsExactly(included);
+		assertThat(matchIds(finished(me))).containsExactly(justInside, included, justEnded);
 	}
 
 	@Test

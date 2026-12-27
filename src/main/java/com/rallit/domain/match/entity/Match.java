@@ -43,6 +43,8 @@ import org.hibernate.annotations.BatchSize;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Match extends BaseEntity {
 
+	public static final Duration RESULT_CONFIRM_PERIOD = Duration.ofHours(72);
+
 	private static final Duration UNDER_CAPACITY_FOLLOW_UP_BEFORE_START = Duration.ofHours(24);
 
 	@Id
@@ -149,6 +151,10 @@ public class Match extends BaseEntity {
 		return status == MatchStatus.RECRUITING && recruitmentExtendedAt == null
 				&& hasOpenSeat(maleOccupiedCount, femaleOccupiedCount)
 				&& !now.isBefore(startsAt.minus(UNDER_CAPACITY_FOLLOW_UP_BEFORE_START)) && now.isBefore(startsAt);
+	}
+
+	public Instant resultConfirmAt() {
+		return courtSlot.getEndsAt().plus(RESULT_CONFIRM_PERIOD);
 	}
 
 	public boolean hasOpenSeat(int maleOccupiedCount, int femaleOccupiedCount) {
