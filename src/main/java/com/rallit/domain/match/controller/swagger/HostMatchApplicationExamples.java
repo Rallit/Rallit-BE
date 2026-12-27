@@ -97,6 +97,15 @@ final class HostMatchApplicationExamples {
 			}
 			""";
 
+	static final String REJECTION_CANCELED = """
+			{
+			  "isSuccess": true,
+			  "code": "COMMON200",
+			  "message": "성공입니다.",
+			  "result": {"applicationId": 103, "status": "PENDING"}
+			}
+			""";
+
 	static final String UNAUTHORIZED =
 			"{\"isSuccess\":false,\"code\":\"AUTH401\",\"message\":\"인증이 필요합니다.\"}";
 	static final String NOT_MATCH_HOST =
@@ -107,6 +116,8 @@ final class HostMatchApplicationExamples {
 			"{\"isSuccess\":false,\"code\":\"APPLICATION_NOT_FOUND\",\"message\":\"참가 신청 내역을 찾을 수 없습니다.\"}";
 	static final String APPLICATION_NOT_PENDING =
 			"{\"isSuccess\":false,\"code\":\"APPLICATION_NOT_PENDING\",\"message\":\"수락 또는 거절을 기다리는 참가 신청이 아닙니다.\"}";
+	static final String APPLICATION_NOT_REJECTED =
+			"{\"isSuccess\":false,\"code\":\"APPLICATION_NOT_REJECTED\",\"message\":\"거절한 참가 신청만 되돌릴 수 있습니다.\"}";
 	static final String SEAT_UNAVAILABLE =
 			"{\"isSuccess\":false,\"code\":\"SEAT_UNAVAILABLE\",\"message\":\"해당 성별의 잔여석이 없습니다.\"}";
 	static final String MATCH_NOT_RECRUITING =

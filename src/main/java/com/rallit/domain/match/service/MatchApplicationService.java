@@ -172,6 +172,19 @@ public class MatchApplicationService {
 		return MatchApplicationRejectResponse.from(application);
 	}
 
+	@Transactional
+	public MatchApplicationRejectResponse cancelRejection(Long userId, Long matchId, Long applicationId) {
+		validateHost(findHostId(matchId), userId);
+		Match match = matchRepository.findByIdForShare(matchId)
+				.orElseThrow(() -> new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND));
+		MatchApplication application = matchApplicationRepository.findByIdAndMatchIdForUpdate(applicationId, matchId)
+				.orElseThrow(() -> new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_FOUND));
+		application.cancelRejection();
+		validateRecruiting(match, now());
+		events.publishEvent(new MatchEvent.ApplicationRejectionCanceled(applicationId));
+		return MatchApplicationRejectResponse.from(application);
+	}
+
 	private Long findHostId(Long matchId) {
 		return matchRepository.findHostIdById(matchId)
 				.orElseThrow(() -> new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND));

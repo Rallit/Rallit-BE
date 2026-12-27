@@ -271,6 +271,7 @@ public class SecurityConfig {
                     "/api/v1/matches/*/applications",
                     "/api/v1/host/matches/*/applications/*/accept",
                     "/api/v1/host/matches/*/applications/*/reject",
+                    "/api/v1/host/matches/*/applications/*/cancel-rejection",
                     "/api/v1/host/matches/*/cancel",
                     "/api/v1/host/matches/*/extend-recruitment",
                     "/api/v1/host/matches/*/confirm")

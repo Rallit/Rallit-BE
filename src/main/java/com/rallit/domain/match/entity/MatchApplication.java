@@ -7,6 +7,7 @@ import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.exception.MatchApplicationCancelClosedException;
 import com.rallit.domain.match.exception.MatchApplicationNotCancelableException;
 import com.rallit.domain.match.exception.MatchApplicationNotPendingException;
+import com.rallit.domain.match.exception.MatchApplicationNotRejectedException;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
 import com.rallit.global.entity.BaseEntity;
@@ -88,6 +89,14 @@ public class MatchApplication extends BaseEntity {
 		validatePending();
 		this.status = MatchApplicationStatus.REJECTED;
 		this.closedAt = rejectedAt;
+	}
+
+	public void cancelRejection() {
+		if (status != MatchApplicationStatus.REJECTED) {
+			throw new MatchApplicationNotRejectedException();
+		}
+		this.status = MatchApplicationStatus.PENDING;
+		this.closedAt = null;
 	}
 
 	public void expire(Instant expiredAt) {

@@ -97,6 +97,23 @@ class NotificationCreationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void removesTheRejectionNoticeWhenTheHostUndoesIt() throws Exception {
+		long matchId = open(STARTS_AT);
+		long applicationId = apply(member, matchId);
+		var rejected = new Row("APPLICATION_REJECTED", "호스트가 신청을 거절했어요", BODY, matchId, applicationId, null);
+
+		decide(matchId, applicationId, "reject");
+		assertThat(notifications(member)).containsExactly(rejected);
+
+		decide(matchId, applicationId, "cancel-rejection");
+		assertThat(notifications(member)).isEmpty();
+		assertThat(types(host)).containsExactly("APPLICATION_RECEIVED");
+
+		decide(matchId, applicationId, "reject");
+		assertThat(notifications(member)).containsExactly(rejected);
+	}
+
+	@Test
 	void tellsTheHostOnceWhenAConfirmedParticipantLeaves() throws Exception {
 		long matchId = open(STARTS_AT);
 		long applicationId = apply(member, matchId);

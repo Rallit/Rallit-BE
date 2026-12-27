@@ -385,6 +385,100 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void cancelRejectionReturnsApplicationToPendingSoHostCanAcceptIt() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = recruitingMatch(host, 1, 2);
+		User applicant = activeUser(Gender.FEMALE);
+		long applicationId = apply(applicant, match);
+		reject(host, match, applicationId).andExpect(status().isOk());
+
+		cancelRejection(host, match, applicationId)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.applicationId").value(applicationId))
+				.andExpect(jsonPath("$.result.status").value("PENDING"));
+
+		Map<String, Object> row = applicationRow(applicationId);
+		assertThat(row.get("status")).isEqualTo("PENDING");
+		assertThat(row.get("closed_at")).isNull();
+		hostApplications(host, match)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.pendingApplications.length()").value(1))
+				.andExpect(jsonPath("$.result.pendingApplications[0].applicationId").value(applicationId));
+		mvc.perform(get("/api/v1/applications/{id}", applicationId).header("Authorization", bearer(applicant)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.status").value("PENDING"));
+		accept(host, match, applicationId).andExpect(status().isOk());
+		assertThat(applicationStatus(applicationId)).isEqualTo("CONFIRMED");
+	}
+
+	@Test
+	void onlyHostCanCancelRejectionOfRejectedApplication() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = recruitingMatch(host, 1, 2);
+		User applicant = activeUser(Gender.FEMALE);
+		long rejectedId = apply(applicant, match);
+		reject(host, match, rejectedId).andExpect(status().isOk());
+		long pendingId = apply(activeUser(Gender.FEMALE), match);
+		long acceptedId = apply(activeUser(Gender.MALE), match);
+		accept(host, match, acceptedId).andExpect(status().isOk());
+		User otherHost = activeUser(Gender.MALE);
+		Match otherMatch = recruitingMatch(otherHost, 1, 2);
+
+		for (User user : List.of(applicant, otherHost)) {
+			cancelRejection(user, match, rejectedId)
+					.andExpect(status().isForbidden())
+					.andExpect(jsonPath("$.code").value("NOT_MATCH_HOST"));
+		}
+		cancelRejection(otherHost, otherMatch, rejectedId)
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("APPLICATION_NOT_FOUND"));
+		mvc.perform(post("/api/v1/host/matches/{matchId}/applications/{id}/cancel-rejection", Long.MAX_VALUE,
+						rejectedId).header("Authorization", bearer(host)))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"));
+		mvc.perform(post("/api/v1/host/matches/{matchId}/applications/{id}/cancel-rejection", match.getId(),
+						rejectedId))
+				.andExpect(status().isUnauthorized());
+		for (long applicationId : List.of(pendingId, acceptedId)) {
+			cancelRejection(host, match, applicationId)
+					.andExpect(status().isConflict())
+					.andExpect(jsonPath("$.code").value("APPLICATION_NOT_REJECTED"));
+		}
+		for (String status : List.of("CANCELED", "EXPIRED")) {
+			jdbcTemplate.update("UPDATE match_application SET status = ?, closed_at = now() WHERE id = ?", status,
+					pendingId);
+			cancelRejection(host, match, pendingId)
+					.andExpect(status().isConflict())
+					.andExpect(jsonPath("$.code").value("APPLICATION_NOT_REJECTED"));
+			assertThat(applicationStatus(pendingId)).isEqualTo(status);
+		}
+
+		assertThat(applicationStatus(rejectedId)).isEqualTo("REJECTED");
+		assertThat(applicationStatus(acceptedId)).isEqualTo("CONFIRMED");
+	}
+
+	@Test
+	void cancelRejectionRequiresRecruitingMatchBeforeDeadline() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = recruitingMatch(host, 1, 2);
+		long applicationId = apply(activeUser(Gender.FEMALE), match);
+		reject(host, match, applicationId).andExpect(status().isOk());
+		Map<String, Object> rejectedRow = applicationRow(applicationId);
+		jdbcTemplate.update("UPDATE match SET recruitment_deadline = ? WHERE id = ?",
+				Timestamp.from(clock.instant().minus(1, ChronoUnit.MINUTES)), match.getId());
+
+		cancelRejection(host, match, applicationId)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("MATCH_RECRUITMENT_CLOSED"));
+		jdbcTemplate.update("UPDATE match SET status = 'CANCELED' WHERE id = ?", match.getId());
+		cancelRejection(host, match, applicationId)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("MATCH_NOT_RECRUITING"));
+
+		assertThat(applicationRow(applicationId)).isEqualTo(rejectedRow);
+	}
+
+	@Test
 	void acceptRequiresRecruitingMatchBeforeDeadline() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match canceled = match(host, 1, 2, clock.instant().plus(1, ChronoUnit.DAYS),
@@ -839,6 +933,63 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void cancelRejectionWaitingOnMatchCancelSeesCanceledMatch() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = recruitingMatch(host, 1, 2);
+		long applicationId = apply(activeUser(Gender.FEMALE), match);
+		reject(host, match, applicationId).andExpect(status().isOk());
+		CountDownLatch canceled = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					matchCancellationService.cancelByHost(host.getId(), match.getId(), NOT_ENOUGH_PLAYERS_REQUEST);
+					canceled.countDown();
+					await(release);
+				}));
+		assertThat(canceled.await(30, TimeUnit.SECONDS)).isTrue();
+		Future<Throwable> undoing = executor.submit(() -> catchThrowable(
+				() -> matchApplicationService.cancelRejection(host.getId(), match.getId(), applicationId)));
+		awaitBlockedOnLock();
+		assertThat(undoing).isNotDone();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+
+		assertThat(undoing.get(30, TimeUnit.SECONDS)).isInstanceOfSatisfying(GeneralException.class,
+				exception -> assertThat(exception.getCode()).isEqualTo(MatchErrorStatus.MATCH_NOT_RECRUITING));
+		assertThat(applicationStatus(applicationId)).isEqualTo("REJECTED");
+	}
+
+	@Test
+	void matchCancelWaitingOnCancelRejectionAlsoCancelsTheRestoredApplication() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = recruitingMatch(host, 1, 2);
+		long applicationId = apply(activeUser(Gender.FEMALE), match);
+		reject(host, match, applicationId).andExpect(status().isOk());
+		CountDownLatch restored = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					matchApplicationService.cancelRejection(host.getId(), match.getId(), applicationId);
+					restored.countDown();
+					await(release);
+				}));
+		assertThat(restored.await(30, TimeUnit.SECONDS)).isTrue();
+		Future<Throwable> canceling = executor.submit(() -> catchThrowable(
+				() -> matchCancellationService.cancelByHost(host.getId(), match.getId(), NOT_ENOUGH_PLAYERS_REQUEST)));
+		awaitBlockedOnLock();
+		assertThat(canceling).isNotDone();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+
+		assertThat(canceling.get(30, TimeUnit.SECONDS)).isNull();
+		assertThat(matchStatus(match)).isEqualTo("CANCELED");
+		assertThat(applicationRow(applicationId)).containsEntry("status", "CANCELED")
+				.containsEntry("cancel_reason", "MATCH_CANCELED");
+	}
+
+	@Test
 	void acceptWaitingOnMatchCancelSeesCanceledApplication() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = recruitingMatch(host, 1, 2);
@@ -1149,6 +1300,65 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void cancelRejectionWaitingOnConfirmSeesConfirmedMatch() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 2);
+		accept(host, match, apply(activeUser(Gender.FEMALE), match)).andExpect(status().isOk());
+		long applicationId = apply(activeUser(Gender.FEMALE), match);
+		reject(host, match, applicationId).andExpect(status().isOk());
+		CountDownLatch confirmed = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					matchFollowUpService.confirmWithCurrentPlayers(host.getId(), match.getId());
+					confirmed.countDown();
+					await(release);
+				}));
+		assertThat(confirmed.await(30, TimeUnit.SECONDS)).isTrue();
+		Future<Throwable> undoing = executor.submit(() -> catchThrowable(
+				() -> matchApplicationService.cancelRejection(host.getId(), match.getId(), applicationId)));
+		awaitBlockedOnLock();
+		assertThat(undoing).isNotDone();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+
+		assertThat(undoing.get(30, TimeUnit.SECONDS)).isInstanceOfSatisfying(GeneralException.class,
+				exception -> assertThat(exception.getCode()).isEqualTo(MatchErrorStatus.MATCH_NOT_RECRUITING));
+		assertThat(matchStatus(match)).isEqualTo("CONFIRMED");
+		assertThat(applicationStatus(applicationId)).isEqualTo("REJECTED");
+	}
+
+	@Test
+	void confirmWaitingOnCancelRejectionExpiresTheRestoredApplication() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 2);
+		accept(host, match, apply(activeUser(Gender.FEMALE), match)).andExpect(status().isOk());
+		long applicationId = apply(activeUser(Gender.FEMALE), match);
+		reject(host, match, applicationId).andExpect(status().isOk());
+		CountDownLatch restored = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					matchApplicationService.cancelRejection(host.getId(), match.getId(), applicationId);
+					restored.countDown();
+					await(release);
+				}));
+		assertThat(restored.await(30, TimeUnit.SECONDS)).isTrue();
+		Future<Throwable> confirming = executor.submit(() -> catchThrowable(
+				() -> matchFollowUpService.confirmWithCurrentPlayers(host.getId(), match.getId())));
+		awaitBlockedOnLock();
+		assertThat(confirming).isNotDone();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+
+		assertThat(confirming.get(30, TimeUnit.SECONDS)).isNull();
+		assertThat(matchStatus(match)).isEqualTo("CONFIRMED");
+		assertThat(applicationStatus(applicationId)).isEqualTo("EXPIRED");
+	}
+
+	@Test
 	void confirmWaitingOnMatchCancelSeesCanceledMatch() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = underCapacityMatch(host, 1, 1);
@@ -1245,6 +1455,11 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	private ResultActions reject(User user, Match match, long applicationId) throws Exception {
 		return mvc.perform(post("/api/v1/host/matches/{matchId}/applications/{id}/reject", match.getId(), applicationId)
 				.header("Authorization", bearer(user)));
+	}
+
+	private ResultActions cancelRejection(User user, Match match, long applicationId) throws Exception {
+		return mvc.perform(post("/api/v1/host/matches/{matchId}/applications/{id}/cancel-rejection", match.getId(),
+				applicationId).header("Authorization", bearer(user)));
 	}
 
 	private long apply(User applicant, Match match) {

@@ -49,6 +49,12 @@ public class MatchNotificationListener {
 	}
 
 	@EventListener
+	public void on(MatchEvent.ApplicationRejectionCanceled event) {
+		notifications.deleteByDedupeKey(
+				Notification.dedupeKey(NotificationType.APPLICATION_REJECTED, event.applicationId()));
+	}
+
+	@EventListener
 	public void on(MatchEvent.ParticipationCanceled event) {
 		MatchApplication application = applications.getReferenceById(event.applicationId());
 		notifyHost(NotificationType.PARTICIPATION_CANCELED, application,
