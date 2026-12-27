@@ -11,6 +11,9 @@ public interface MatchEvent {
 	record ApplicationRejected(Long applicationId) implements MatchEvent {
 	}
 
+	record ApplicationRejectionCanceled(Long applicationId) implements MatchEvent {
+	}
+
 	record ParticipationCanceled(Long applicationId) implements MatchEvent {
 	}
 

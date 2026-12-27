@@ -52,4 +52,14 @@ public class HostMatchApplicationController implements HostMatchApplicationSwagg
 		return ResponseEntity.ok(ApiResponse.onSuccess(
 				matchApplicationService.reject(principal.userId(), matchId, applicationId)));
 	}
+
+	@Override
+	@PostMapping("/{applicationId}/cancel-rejection")
+	public ResponseEntity<ApiResponse<MatchApplicationRejectResponse>> cancelRejection(
+			@AuthenticationPrincipal UserDetails principal,
+			@PathVariable Long matchId,
+			@PathVariable Long applicationId) {
+		return ResponseEntity.ok(ApiResponse.onSuccess(
+				matchApplicationService.cancelRejection(principal.userId(), matchId, applicationId)));
+	}
 }

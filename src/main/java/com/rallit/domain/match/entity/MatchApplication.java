@@ -5,10 +5,12 @@ import java.time.Instant;
 import com.rallit.domain.match.enums.MatchApplicationCancelReason;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.exception.MatchApplicationCancelClosedException;
+import com.rallit.domain.match.exception.MatchApplicationErrorStatus;
 import com.rallit.domain.match.exception.MatchApplicationNotCancelableException;
 import com.rallit.domain.match.exception.MatchApplicationNotPendingException;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
+import com.rallit.global.apiPayload.exception.GeneralException;
 import com.rallit.global.entity.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -88,6 +90,14 @@ public class MatchApplication extends BaseEntity {
 		validatePending();
 		this.status = MatchApplicationStatus.REJECTED;
 		this.closedAt = rejectedAt;
+	}
+
+	public void cancelRejection() {
+		if (status != MatchApplicationStatus.REJECTED) {
+			throw new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_REJECTED);
+		}
+		this.status = MatchApplicationStatus.PENDING;
+		this.closedAt = null;
 	}
 
 	public void expire(Instant expiredAt) {

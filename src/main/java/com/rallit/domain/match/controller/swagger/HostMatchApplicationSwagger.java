@@ -124,4 +124,42 @@ public interface HostMatchApplicationSwagger {
 			@Parameter(description = "호스트가 개설한 매치 ID", example = "42") Long matchId,
 			@Parameter(description = "pendingApplications의 applicationId", example = "103")
 			Long applicationId);
+
+	@Operation(summary = "신청 거절 되돌리기",
+			description = """
+					거절한 직후 스낵바(MCH-02-02)의 [취소]에서 씁니다. 요청 본문 없이 호출합니다.
+
+					- 거절한 신청을 새 신청(`PENDING`)으로 되돌리고, 신청자 알림 목록의 거절 알림을 지웁니다.
+					- 이미 보낸 거절 푸시 알림은 회수되지 않습니다.
+					- 매치가 모집 중이고 모집 마감과 최종 마감(경기 시작 1시간 전) 전일 때만 되돌릴 수 있습니다.
+
+					성공하면 조회 API를 다시 호출해 화면을 갱신하세요.
+					""")
+	@ApiResponses({
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "거절 되돌리기 성공",
+					useReturnTypeSchema = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							examples = @ExampleObject(name = "거절 되돌리기",
+									value = HostMatchApplicationExamples.REJECTION_CANCELED))),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+					description = "매치가 없거나 이 매치의 신청이 아닙니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class), examples = {
+									@ExampleObject(name = "매치 없음", value = HostMatchApplicationExamples.MATCH_NOT_FOUND),
+									@ExampleObject(name = "신청 없음", value = HostMatchApplicationExamples.APPLICATION_NOT_FOUND)
+							})),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+					description = "거절한 신청이 아니거나 모집이 끝난 매치입니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class), examples = {
+									@ExampleObject(name = "거절한 신청 아님",
+											value = HostMatchApplicationExamples.APPLICATION_NOT_REJECTED),
+									@ExampleObject(name = "모집 중 아님", value = HostMatchApplicationExamples.MATCH_NOT_RECRUITING),
+									@ExampleObject(name = "모집 마감", value = HostMatchApplicationExamples.MATCH_RECRUITMENT_CLOSED)
+							}))
+	})
+	ResponseEntity<ApiResponse<MatchApplicationRejectResponse>> cancelRejection(
+			@Parameter(hidden = true) UserDetails principal,
+			@Parameter(description = "호스트가 개설한 매치 ID", example = "42") Long matchId,
+			@Parameter(description = "거절한 신청의 applicationId", example = "103")
+			Long applicationId);
 }
