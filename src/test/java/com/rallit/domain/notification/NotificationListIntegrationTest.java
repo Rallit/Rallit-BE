@@ -129,6 +129,34 @@ class NotificationListIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void leavesTheImageEmptyWhenAHostNotificationIsNotAboutOneMember() throws Exception {
+		registerPhoto(me);
+		var hosted = open(me);
+		addReminder(me, hosted, null);
+
+		list(me).andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.items[0].category").value("HOSTING"))
+				.andExpect(jsonPath("$.result.items[0].profileImageUrl").value(nullValue()))
+				.andExpect(jsonPath("$.result.items[0].matchId").value(hosted.getId()))
+				.andExpect(jsonPath("$.result.items[0].applicationId").value(nullValue()))
+				.andExpect(jsonPath("$.result.items[0].proposalId").value(nullValue()));
+	}
+
+	@Test
+	void showsTheHostOnAParticipantsReminder() throws Exception {
+		registerPhoto(other);
+		var joined = open(other);
+		var application = application(joined, me);
+		addReminder(me, joined, application);
+
+		list(me).andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.items[0].category").value("PARTICIPATING"))
+				.andExpect(jsonPath("$.result.items[0].profileImageUrl").value(photoOf(other)))
+				.andExpect(jsonPath("$.result.items[0].matchId").value(joined.getId()))
+				.andExpect(jsonPath("$.result.items[0].applicationId").value(application.getId()));
+	}
+
+	@Test
 	void showsOnlyMyNotifications() throws Exception {
 		var application = application(open(other), me);
 		long mine = add(NotificationType.APPLICATION_ACCEPTED, me, application, NOW);
@@ -289,6 +317,11 @@ class NotificationListIntegrationTest extends IntegrationTestSupport {
 
 	private long add(NotificationType type, User recipient, MatchProposal proposal, Instant createdAt) {
 		return save(Notification.of(type, recipient, proposal, "제목", "본문"), createdAt);
+	}
+
+	private void addReminder(User recipient, Match match, MatchApplication application) {
+		save(Notification.of(NotificationType.MATCH_REMINDER, recipient, match, application, "내일 14시", "장충 테니스장",
+				"reminder"), NOW);
 	}
 
 	private long save(Notification notification, Instant createdAt) {

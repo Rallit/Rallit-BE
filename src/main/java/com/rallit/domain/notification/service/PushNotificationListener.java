@@ -1,5 +1,7 @@
 package com.rallit.domain.notification.service;
 
+import java.time.Instant;
+
 import com.rallit.domain.notification.client.WebPushClient;
 import com.rallit.domain.notification.dto.PushMessage;
 import com.rallit.domain.notification.entity.Notification;
@@ -28,19 +30,20 @@ public class PushNotificationListener {
 	@TransactionalEventListener
 	public void on(NotificationSaved event) {
 		if (client.isEnabled()) {
-			notifications.findById(event.notificationId()).ifPresent(this::send);
+			notifications.findById(event.notificationId()).ifPresent(
+					notification -> send(notification, event.pushUntil()));
 		}
 	}
 
-	private void send(Notification notification) {
+	private void send(Notification notification, Instant pushUntil) {
 		Long recipientId = notification.getRecipient().getId();
 		byte[] payload = json.writeValueAsBytes(PushMessage.from(notification));
 		subscriptions.findAllByUserIdOrderById(recipientId).forEach(subscription ->
-				applicationTaskExecutor.execute(() -> send(subscription, recipientId, payload)));
+				applicationTaskExecutor.execute(() -> send(subscription, recipientId, payload, pushUntil)));
 	}
 
-	private void send(PushSubscription subscription, Long recipientId, byte[] payload) {
-		var result = client.send(subscription, payload,
+	private void send(PushSubscription subscription, Long recipientId, byte[] payload, Instant pushUntil) {
+		var result = client.send(subscription, payload, pushUntil,
 				() -> subscriptions.existsByIdAndUserId(subscription.getId(), recipientId));
 		if (result == WebPushClient.Result.EXPIRED) {
 			subscriptions.deleteByIdAndUserId(subscription.getId(), recipientId);

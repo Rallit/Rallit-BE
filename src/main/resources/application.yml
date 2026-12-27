@@ -27,6 +27,12 @@ spring:
       shutdown:
         await-termination: true
         await-termination-period: 5s
+    scheduling:
+      pool:
+        size: 2
+      shutdown:
+        await-termination: true
+        await-termination-period: 5s
   data:
     redis:
       database: ${REDIS_DATABASE:0}
@@ -34,6 +40,8 @@ spring:
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
 rallit:
+  scheduling:
+    enabled: ${SCHEDULING_ENABLED:true}
   s3:
     bucket: ${S3_BUCKET:}
     region: ${AWS_REGION:ap-northeast-2}

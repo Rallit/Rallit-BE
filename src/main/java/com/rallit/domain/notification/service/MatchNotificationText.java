@@ -1,0 +1,29 @@
+package com.rallit.domain.notification.service;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+
+import com.rallit.domain.match.entity.Match;
+import com.rallit.global.config.TimeConfig;
+
+final class MatchNotificationText {
+
+	private static final DateTimeFormatter STARTS_AT = DateTimeFormatter.ofPattern("M.d(E) H'시'", Locale.KOREAN)
+			.withZone(TimeConfig.SERVICE_ZONE);
+
+	private MatchNotificationText() {
+	}
+
+	static String summary(Match match) {
+		var slot = match.getCourtSlot();
+		return STARTS_AT.format(slot.getStartsAt()) + " · " + slot.getCourt().getName();
+	}
+
+	static String dayAndHour(Instant startsAt, Instant now) {
+		var start = startsAt.atZone(TimeConfig.SERVICE_ZONE);
+		boolean today = start.toLocalDate().equals(LocalDate.ofInstant(now, TimeConfig.SERVICE_ZONE));
+		return (today ? "오늘 " : "내일 ") + start.getHour() + "시";
+	}
+}

@@ -146,9 +146,13 @@ public class Match extends BaseEntity {
 
 	public boolean requiresUnderCapacityFollowUp(int maleOccupiedCount, int femaleOccupiedCount, Instant now) {
 		Instant startsAt = courtSlot.getStartsAt();
-		boolean recruitmentFilled = maleOccupiedCount >= maleRecruitCount && femaleOccupiedCount >= femaleRecruitCount;
-		return status == MatchStatus.RECRUITING && recruitmentExtendedAt == null && !recruitmentFilled
+		return status == MatchStatus.RECRUITING && recruitmentExtendedAt == null
+				&& hasOpenSeat(maleOccupiedCount, femaleOccupiedCount)
 				&& !now.isBefore(startsAt.minus(UNDER_CAPACITY_FOLLOW_UP_BEFORE_START)) && now.isBefore(startsAt);
+	}
+
+	public boolean hasOpenSeat(int maleOccupiedCount, int femaleOccupiedCount) {
+		return maleOccupiedCount < maleRecruitCount || femaleOccupiedCount < femaleRecruitCount;
 	}
 
 	public void extendRecruitment(int maleOccupiedCount, int femaleOccupiedCount, Instant extendedAt) {
