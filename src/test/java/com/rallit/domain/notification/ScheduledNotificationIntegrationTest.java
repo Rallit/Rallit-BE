@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -24,6 +25,7 @@ import com.rallit.domain.match.enums.MatchCancelReason;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.notification.repository.NotificationRepository;
 import com.rallit.domain.notification.service.MatchReminder;
+import com.rallit.domain.notification.service.PaymentDueReminder;
 import com.rallit.domain.notification.service.ProposalExpiry;
 import com.rallit.domain.notification.service.ScheduledNotificationJob;
 import com.rallit.domain.notification.service.UnderCapacityAlert;
@@ -57,6 +59,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 	@Autowired private MatchReminder reminder;
 	@Autowired private ProposalExpiry proposalExpiry;
 	@Autowired private UnderCapacityAlert underCapacity;
+	@Autowired private PaymentDueReminder paymentDueReminder;
 	@Autowired private NotificationRepository notifications;
 	@Autowired private JdbcTemplate jdbc;
 	@Autowired private EntityManager entityManager;
@@ -461,6 +464,83 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void expiresAPendingApplicationWhenTheAcceptDuePasses() {
+		var match = open(STARTS_AT);
+		var application = apply(match, member);
+
+		runAt("2026-12-23T12:59:59.999999");
+		assertThat(applicationStatus(application)).isEqualTo("PENDING");
+
+		runAt("2026-12-23T13:00");
+		runAt("2026-12-23T13:01");
+
+		assertThat(applicationStatus(application)).isEqualTo("EXPIRED");
+		assertThat(jdbc.queryForObject("select closed_at from match_application where id = ?", Timestamp.class,
+				application.getId()).toInstant()).isEqualTo(seoul("2026-12-23T13:00"));
+		assertThat(sent(match, "APPLICATION_EXPIRED")).containsExactly(new Row(member, "APPLICATION_EXPIRED",
+				"호스트가 기한 안에 신청을 수락하지 않았어요", TIME_AND_PLACE, application.getId(), null));
+	}
+
+	@Test
+	void expiresAnUnpaidApplicationAtThePaymentDueAndAReportedOneWhenTheMatchStarts() {
+		var match = open(STARTS_AT);
+		var unpaid = awaitPayment(match, member, OPENED_AT, seoul("2026-12-21T12:00"));
+		var payer = member(Gender.MALE);
+		var reported = awaitPayment(match, payer, OPENED_AT, seoul("2026-12-21T12:00"));
+		reported.submitPaymentInfo("홍길동", "01012345678", OPENED_AT);
+		reported.reportPayment(OPENED_AT);
+
+		runAt("2026-12-21T11:59:59.999999");
+		assertThat(applicationStatus(unpaid)).isEqualTo("PAYMENT_PENDING");
+
+		runAt("2026-12-21T12:00");
+		assertThat(applicationStatus(unpaid)).isEqualTo("EXPIRED");
+		assertThat(applicationStatus(reported)).isEqualTo("PAYMENT_REPORTED");
+
+		runAt("2026-12-23T13:59:59.999999");
+		assertThat(applicationStatus(reported)).isEqualTo("PAYMENT_REPORTED");
+
+		runAt("2026-12-23T14:00");
+		assertThat(applicationStatus(reported)).isEqualTo("EXPIRED");
+		assertThat(jdbc.queryForObject("select payment_reported_at from match_application where id = ?",
+				Timestamp.class, reported.getId())).isNotNull();
+		assertThat(sent(match, "APPLICATION_EXPIRED")).containsExactly(
+				new Row(member, "APPLICATION_EXPIRED", "입금 기한이 지나 신청이 만료됐어요", TIME_AND_PLACE,
+						unpaid.getId(), null),
+				new Row(payer, "APPLICATION_EXPIRED", "경기 전까지 입금을 확인하지 못해 신청이 만료됐어요", TIME_AND_PLACE,
+						reported.getId(), null));
+	}
+
+	@Test
+	void remindsThirtyMinutesBeforeThePaymentDueOnlyOnce() {
+		var match = open(STARTS_AT);
+		var application = awaitPayment(match, member, OPENED_AT, seoul("2026-12-21T12:00"));
+
+		runAt("2026-12-21T11:29:59.999999");
+		assertThat(sent(match, "PAYMENT_DUE_SOON")).isEmpty();
+
+		runAt("2026-12-21T11:30");
+		runAt("2026-12-21T11:31");
+
+		assertThat(sent(match, "PAYMENT_DUE_SOON")).containsExactly(new Row(member, "PAYMENT_DUE_SOON",
+				"입금 기한이 30분 남았어요", TIME_AND_PLACE, application.getId(), null));
+	}
+
+	@Test
+	void skipsThePaymentReminderWhenAcceptedWithinThirtyMinutesOfTheDueOrAlreadyReported() {
+		var match = open(STARTS_AT);
+		awaitPayment(match, member, seoul("2026-12-21T11:30:00.000001"), seoul("2026-12-21T12:00"));
+		var reported = awaitPayment(match, member(Gender.MALE), OPENED_AT, seoul("2026-12-21T12:00"));
+		reported.submitPaymentInfo("홍길동", "01012345678", OPENED_AT);
+		reported.reportPayment(OPENED_AT);
+
+		runAt("2026-12-21T11:45");
+
+		assertThat(sent(match, "PAYMENT_DUE_SOON")).isEmpty();
+		assertThat(paymentDueReminder.findDueMatchIdsByDedupeKey()).isEmpty();
+	}
+
+	@Test
 	void findsWhatWasSentAmongAnyNumberOfKeys() {
 		var match = open(STARTS_AT);
 		runAt("2026-12-23T11:00");
@@ -507,8 +587,20 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		return application;
 	}
 
+	private MatchApplication awaitPayment(Match match, User applicant, Instant acceptedAt, Instant paymentDueAt) {
+		var application = apply(match, applicant);
+		application.accept(acceptedAt, paymentDueAt);
+		return application;
+	}
+
+	private String applicationStatus(MatchApplication application) {
+		return jdbc.queryForObject("select status from match_application where id = ?", String.class,
+				application.getId());
+	}
+
 	private MatchApplication apply(Match match, User applicant) {
-		var application = MatchApplication.create(match, applicant, OPENED_AT);
+		var application = MatchApplication.create(match, applicant, OPENED_AT,
+				match.getCourtSlot().getStartsAt().minus(Duration.ofHours(1)));
 		entityManager.persist(application);
 		return application;
 	}

@@ -36,7 +36,7 @@ public interface NotificationSwagger {
 					- 서울 날짜로 30일 전에 생긴 알림까지 나옵니다.
 					- 추천 매치 알림은 아직 만들지 않아 `RECOMMENDED`는 항상 빈 목록입니다.
 					- `profileImageUrl`은 내가 호스트면 신청하거나 제안받은 회원, 아니면 호스트의 사진입니다. 호스트가 받는 경기 예정과 인원 미달은 상대가 한 명이 아니라 null입니다.
-					- 경기 예정, 답장 기한 지남, 인원 미달은 시간이 되면 생깁니다. 서버가 1분마다 확인하므로 보통 1분 안에 생깁니다.
+					- 경기 예정, 답장 기한 지남, 인원 미달, 입금 기한 30분 전, 기한이 지나 생긴 신청 만료는 시간이 되면 생깁니다. 서버가 1분마다 확인하므로 보통 1분 안에 생깁니다.
 
 					| `type` | 받는 사람 | 누르면 이동할 화면 | 쓰는 값 |
 					| --- | --- | --- | --- |
@@ -44,6 +44,8 @@ public interface NotificationSwagger {
 					| `PARTICIPATION_CANCELED` 참가 취소 | 호스트 | 신청자 관리(MCH-02-01) | `matchId` |
 					| `APPLICATION_ACCEPTED` 신청 수락 | 신청자 | 신청 상세(MCH-03-02) | `applicationId` |
 					| `APPLICATION_REJECTED` 신청 거절 | 신청자 | 신청 상세 | `applicationId` |
+					| `APPLICATION_EXPIRED` 신청 만료(수락·입금 기한 지남, 경기 시작 전 입금 미확인, 입금 안 됨, 자리 마감, 지금 인원으로 진행) | 신청자 | 신청 상세 | `applicationId` |
+					| `PAYMENT_DUE_SOON` 입금 기한 30분 전 | 입금 대기 신청자 | 입금 안내(MCH-03-08) | `applicationId` |
 					| `PARTICIPATION_CONFIRMED` 입금 확인(참가 확정) | 신청자 | 참가 확정(MCH-03-05) | `applicationId` |
 					| `MATCH_CONFIRMED` 매치 확정 | 확정된 참가자 | 신청 상세 | `applicationId` |
 					| `MATCH_CANCELED` 매치 취소 | 확정된 참가자, 수락을 기다리던 신청자 | 취소된 매치의 신청 상세(MCH-04-05) | `applicationId` |

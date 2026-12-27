@@ -152,6 +152,27 @@ public interface MatchApplicationRepository extends JpaRepository<MatchApplicati
 	List<MatchApplication> findAllWithApplicantByMatchIdsAndStatuses(@Param("matchIds") Collection<Long> matchIds,
 			@Param("statuses") Collection<MatchApplicationStatus> statuses);
 
+	@Query("""
+			select a.id as applicationId, a.match.id as matchId
+			from MatchApplication a
+			join a.match m
+			join m.courtSlot s
+			where (a.status = com.rallit.domain.match.enums.MatchApplicationStatus.PENDING and a.acceptDueAt <= :now)
+			or (a.status = com.rallit.domain.match.enums.MatchApplicationStatus.PAYMENT_PENDING
+				and a.paymentDueAt <= :now)
+			or (a.status = com.rallit.domain.match.enums.MatchApplicationStatus.PAYMENT_REPORTED
+				and s.startsAt <= :now)
+			order by a.id
+			""")
+	List<OverdueApplication> findOverdue(@Param("now") Instant now);
+
+	interface OverdueApplication {
+
+		Long getApplicationId();
+
+		Long getMatchId();
+	}
+
 	interface MatchApplicant {
 
 		Long getMatchId();

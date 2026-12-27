@@ -16,6 +16,7 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -43,6 +44,7 @@ import com.rallit.domain.match.enums.MatchCancelReason;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.match.exception.MatchApplicationErrorStatus;
 import com.rallit.domain.match.repository.MatchRepository;
+import com.rallit.domain.match.service.MatchApplicationExpiry;
 import com.rallit.domain.match.service.MatchApplicationService;
 import com.rallit.domain.match.service.MatchCancellationService;
 import com.rallit.domain.match.service.MatchPaymentService;
@@ -110,6 +112,9 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 
 	@Autowired
 	private MatchProposalService matchProposalService;
+
+	@Autowired
+	private MatchApplicationExpiry matchApplicationExpiry;
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
@@ -280,8 +285,8 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 				exception -> assertThat(exception.getCode()).isEqualTo(MatchApplicationErrorStatus.APPLICATION_DUPLICATED));
 		assertThatThrownBy(() -> jdbcTemplate.update("""
 				INSERT INTO match_application (match_id, applicant_user_id, applicant_gender, status,
-				    refund_policy_agreed_at, created_at, updated_at)
-				VALUES (?, ?, 'FEMALE', 'PENDING', now(), now(), now())
+				    refund_policy_agreed_at, accept_due_at, created_at, updated_at)
+				VALUES (?, ?, 'FEMALE', 'PENDING', now(), now() + interval '1 hour', now(), now())
 				""", match.getId(), applicant.getId())).isInstanceOf(DataIntegrityViolationException.class);
 	}
 
@@ -469,6 +474,74 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 				.containsEntry("payment_reported_at", null)
 				.hasEntrySatisfying("closed_at", closedAt -> assertThat(closedAt).isNotNull());
 		reportPayment(applicant, applicationId).andExpect(status().isOk());
+	}
+
+	@Test
+	void expiredApplicantsAreToldWhyTheirApplicationExpired() throws Exception {
+		Match match = recruitingMatch(1, 2);
+		User filledOut = activeUser(Gender.MALE);
+		long filledOutId = reportedApplication(filledOut, match);
+		User unpaid = activeUser(Gender.FEMALE);
+		long unpaidId = reportedApplication(unpaid, match);
+		jdbcTemplate.update("UPDATE match_application SET payment_due_at = ? WHERE id = ?",
+				Timestamp.from(clock.instant().minus(1, ChronoUnit.MINUTES)), unpaidId);
+
+		confirmPayment(acceptedApplication(activeUser(Gender.MALE), match)).andExpect(status().isOk());
+		rejectReport(unpaidId).andExpect(status().isOk());
+
+		assertThat(applicationStatus(filledOutId)).isEqualTo("EXPIRED");
+		assertThat(notificationTitles(filledOut, "APPLICATION_EXPIRED"))
+				.containsExactly("모집 인원이 다 차서 신청이 만료됐어요");
+		assertThat(notificationTitles(unpaid, "APPLICATION_EXPIRED"))
+				.containsExactly("입금이 확인되지 않아 신청이 만료됐어요");
+	}
+
+	@Test
+	void confirmingAPendingPaymentIsRefusedAfterTheDueButAReportedOneIsNot() throws Exception {
+		Match match = recruitingMatch(1, 2);
+		long pendingId = acceptedApplication(activeUser(Gender.FEMALE), match);
+		long reportedId = reportedApplication(activeUser(Gender.FEMALE), match);
+		jdbcTemplate.update("UPDATE match_application SET payment_due_at = ? WHERE id IN (?, ?)",
+				Timestamp.from(clock.instant()), pendingId, reportedId);
+
+		confirmPayment(pendingId)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("PAYMENT_DUE_PASSED"));
+		confirmPayment(reportedId).andExpect(status().isOk());
+
+		assertThat(applicationStatus(pendingId)).isEqualTo("PAYMENT_PENDING");
+		assertThat(applicationStatus(reportedId)).isEqualTo("CONFIRMED");
+	}
+
+	@Test
+	void expiryWaitingOnAReportJustBeforeTheDueKeepsTheReport() throws Exception {
+		Match match = recruitingMatch(1, 2);
+		User applicant = activeUser(Gender.FEMALE);
+		long applicationId = paymentInfoSubmitted(applicant, match);
+		Instant dueAt = clock.instant().plus(2, ChronoUnit.SECONDS);
+		jdbcTemplate.update("UPDATE match_application SET payment_due_at = ? WHERE id = ?", Timestamp.from(dueAt),
+				applicationId);
+		CountDownLatch reported = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					matchPaymentService.report(applicant.getId(), applicationId);
+					reported.countDown();
+					await(release);
+				}));
+		assertThat(reported.await(30, TimeUnit.SECONDS)).isTrue();
+		Thread.sleep(Math.max(0, Duration.between(clock.instant(), dueAt).toMillis()) + 50);
+		Future<?> expiring = executor.submit(() -> matchApplicationExpiry.send(match.getId()));
+		awaitBlockedOnLock();
+		assertThat(expiring).isNotDone();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+		expiring.get(30, TimeUnit.SECONDS);
+
+		assertThat(applicationRow(applicationId)).containsEntry("status", "PAYMENT_REPORTED")
+				.hasEntrySatisfying("payment_reported_at", reportedAt -> assertThat(reportedAt).isNotNull());
+		assertThat(notificationTypes(applicant)).doesNotContain("APPLICATION_EXPIRED");
 	}
 
 	@Test
@@ -775,6 +848,12 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 	private List<String> notificationTypes(User recipient) {
 		return jdbcTemplate.queryForList("SELECT type FROM notification WHERE recipient_user_id = ? ORDER BY id",
 				String.class, recipient.getId());
+	}
+
+	private List<String> notificationTitles(User recipient, String type) {
+		return jdbcTemplate.queryForList(
+				"SELECT title FROM notification WHERE recipient_user_id = ? AND type = ? ORDER BY id", String.class,
+				recipient.getId(), type);
 	}
 
 	private static void await(CountDownLatch latch) {

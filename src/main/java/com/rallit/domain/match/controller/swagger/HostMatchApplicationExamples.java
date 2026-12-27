@@ -116,6 +116,8 @@ final class HostMatchApplicationExamples {
 			"{\"isSuccess\":false,\"code\":\"APPLICATION_NOT_FOUND\",\"message\":\"참가 신청 내역을 찾을 수 없습니다.\"}";
 	static final String APPLICATION_NOT_PENDING =
 			"{\"isSuccess\":false,\"code\":\"APPLICATION_NOT_PENDING\",\"message\":\"수락 또는 거절을 기다리는 참가 신청이 아닙니다.\"}";
+	static final String ACCEPT_DUE_PASSED =
+			"{\"isSuccess\":false,\"code\":\"ACCEPT_DUE_PASSED\",\"message\":\"수락 기한이 지난 참가 신청입니다.\"}";
 	static final String APPLICATION_NOT_REJECTED =
 			"{\"isSuccess\":false,\"code\":\"APPLICATION_NOT_REJECTED\",\"message\":\"거절한 참가 신청만 되돌릴 수 있습니다.\"}";
 	static final String SEAT_UNAVAILABLE =

@@ -22,6 +22,7 @@ public enum MatchApplicationErrorStatus implements BaseErrorCode {
 	INVALID_CANCEL_REASON(HttpStatus.BAD_REQUEST, "선택할 수 없는 취소 사유입니다."),
 	APPLICATION_NOT_PENDING(HttpStatus.CONFLICT, "수락 또는 거절을 기다리는 참가 신청이 아닙니다."),
 	APPLICATION_NOT_REJECTED(HttpStatus.CONFLICT, "거절한 참가 신청만 되돌릴 수 있습니다."),
+	ACCEPT_DUE_PASSED(HttpStatus.CONFLICT, "수락 기한이 지난 참가 신청입니다."),
 	PAYMENT_NOT_PENDING(HttpStatus.CONFLICT, "입금을 기다리는 참가 신청이 아닙니다."),
 	PAYMENT_INFO_REQUIRED(HttpStatus.CONFLICT, "결제 화면에서 신청자 정보를 먼저 입력해 주세요."),
 	PAYMENT_DUE_PASSED(HttpStatus.CONFLICT, "입금 기한이 지났습니다."),

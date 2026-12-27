@@ -169,14 +169,15 @@ class NotificationCreationIntegrationTest extends IntegrationTestSupport {
 		long confirmedId = apply(member, matchId);
 		confirmParticipant(matchId, confirmedId);
 		var waiting = member("대기자", Gender.MALE);
-		apply(waiting, matchId);
+		long waitingId = apply(waiting, matchId);
 		now.set(STARTS_AT.minus(Duration.ofHours(20)));
 
 		perform(host, "/api/v1/host/matches/" + matchId + "/confirm", "");
 
 		assertThat(notifications(member)).last()
 				.isEqualTo(new Row("MATCH_CONFIRMED", "매치가 확정됐어요", BODY, matchId, confirmedId, null));
-		assertThat(types(waiting)).isEmpty();
+		assertThat(notifications(waiting)).containsExactly(new Row("APPLICATION_EXPIRED",
+				"호스트가 지금 인원으로 매치를 확정해 신청이 만료됐어요", BODY, matchId, waitingId, null));
 		assertThat(types(host)).doesNotContain("MATCH_CONFIRMED");
 	}
 

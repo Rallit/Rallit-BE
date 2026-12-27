@@ -10,6 +10,7 @@ import com.rallit.domain.match.dto.response.AdminPaymentResponse;
 import com.rallit.domain.match.dto.response.MatchApplicationPaymentResponse;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchApplication;
+import com.rallit.domain.match.enums.MatchApplicationExpireReason;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.enums.MatchProposalStatus;
 import com.rallit.domain.match.enums.MatchStatus;
@@ -106,6 +107,10 @@ public class MatchPaymentService {
 		Match match = lockMatchOf(applicationId);
 		MatchApplication application = lockApplication(applicationId, match);
 		application.rejectPaymentReport(now());
+		if (application.getStatus() == MatchApplicationStatus.EXPIRED) {
+			events.publishEvent(
+					new MatchEvent.ApplicationExpired(applicationId, MatchApplicationExpireReason.PAYMENT_NOT_RECEIVED));
+		}
 		return MatchApplicationPaymentResponse.from(application);
 	}
 
@@ -126,7 +131,11 @@ public class MatchPaymentService {
 
 	private void expireUnconfirmed(Match match, Gender gender, Instant now) {
 		applications.findAllByMatchIdAndApplicantGenderAndStatusInForUpdate(match.getId(), gender,
-				MatchApplicationStatus.UNCONFIRMED).forEach(application -> application.expire(now));
+				MatchApplicationStatus.UNCONFIRMED).forEach(application -> {
+					application.expire(now);
+					events.publishEvent(new MatchEvent.ApplicationExpired(application.getId(),
+							MatchApplicationExpireReason.RECRUITMENT_FILLED));
+				});
 	}
 
 	private int confirmedCount(Match match, Gender gender) {

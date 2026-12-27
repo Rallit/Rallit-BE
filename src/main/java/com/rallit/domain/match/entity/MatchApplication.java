@@ -1,9 +1,12 @@
 package com.rallit.domain.match.entity;
 
 import java.time.Instant;
+import java.util.Optional;
 
 import com.rallit.domain.match.enums.MatchApplicationCancelReason;
+import com.rallit.domain.match.enums.MatchApplicationExpireReason;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
+import com.rallit.domain.match.exception.MatchApplicationAcceptDuePassedException;
 import com.rallit.domain.match.exception.MatchApplicationCancelClosedException;
 import com.rallit.domain.match.exception.MatchApplicationNotCancelableException;
 import com.rallit.domain.match.exception.MatchApplicationNotPendingException;
@@ -65,6 +68,9 @@ public class MatchApplication extends BaseEntity {
 	@Column(nullable = false)
 	private Instant refundPolicyAgreedAt;
 
+	@Column(nullable = false)
+	private Instant acceptDueAt;
+
 	private Instant acceptedAt;
 
 	private Instant paymentDueAt;
@@ -92,20 +98,22 @@ public class MatchApplication extends BaseEntity {
 
 	private Instant closedAt;
 
-	private MatchApplication(Match match, User applicant, Instant refundPolicyAgreedAt) {
+	private MatchApplication(Match match, User applicant, Instant refundPolicyAgreedAt, Instant acceptDueAt) {
 		this.match = match;
 		this.applicant = applicant;
 		this.applicantGender = applicant.getGender();
 		this.status = MatchApplicationStatus.PENDING;
 		this.refundPolicyAgreedAt = refundPolicyAgreedAt;
+		this.acceptDueAt = acceptDueAt;
 	}
 
-	public static MatchApplication create(Match match, User applicant, Instant refundPolicyAgreedAt) {
-		return new MatchApplication(match, applicant, refundPolicyAgreedAt);
+	public static MatchApplication create(Match match, User applicant, Instant refundPolicyAgreedAt,
+			Instant acceptDueAt) {
+		return new MatchApplication(match, applicant, refundPolicyAgreedAt, acceptDueAt);
 	}
 
 	public void accept(Instant acceptedAt, Instant paymentDueAt) {
-		validatePending();
+		validateRespondable(acceptedAt);
 		this.status = MatchApplicationStatus.PAYMENT_PENDING;
 		this.acceptedAt = acceptedAt;
 		this.paymentDueAt = paymentDueAt;
@@ -151,6 +159,9 @@ public class MatchApplication extends BaseEntity {
 		if (!MatchApplicationStatus.AWAITING_PAYMENT.contains(status)) {
 			throw new MatchApplicationPaymentNotAwaitingException();
 		}
+		if (status == MatchApplicationStatus.PAYMENT_PENDING && !confirmedAt.isBefore(paymentDueAt)) {
+			throw new MatchApplicationPaymentDuePassedException();
+		}
 		this.status = MatchApplicationStatus.CONFIRMED;
 		this.paymentConfirmedAt = confirmedAt;
 		this.paymentConfirmedBy = confirmedBy;
@@ -173,14 +184,17 @@ public class MatchApplication extends BaseEntity {
 	}
 
 	public void reject(Instant rejectedAt) {
-		validatePending();
+		validateRespondable(rejectedAt);
 		this.status = MatchApplicationStatus.REJECTED;
 		this.closedAt = rejectedAt;
 	}
 
-	public void cancelRejection() {
+	public void cancelRejection(Instant canceledAt) {
 		if (status != MatchApplicationStatus.REJECTED) {
 			throw new MatchApplicationNotRejectedException();
+		}
+		if (!canceledAt.isBefore(acceptDueAt)) {
+			throw new MatchApplicationAcceptDuePassedException();
 		}
 		this.status = MatchApplicationStatus.PENDING;
 		this.closedAt = null;
@@ -192,6 +206,21 @@ public class MatchApplication extends BaseEntity {
 		}
 		this.status = MatchApplicationStatus.EXPIRED;
 		this.closedAt = expiredAt;
+	}
+
+	public Optional<MatchApplicationExpireReason> overdueReason(Instant now) {
+		return switch (status) {
+			case PENDING -> overdue(now, acceptDueAt, MatchApplicationExpireReason.ACCEPT_DUE_PASSED);
+			case PAYMENT_PENDING -> overdue(now, paymentDueAt, MatchApplicationExpireReason.PAYMENT_DUE_PASSED);
+			case PAYMENT_REPORTED -> overdue(now, match.getCourtSlot().getStartsAt(),
+					MatchApplicationExpireReason.MATCH_STARTED);
+			default -> Optional.empty();
+		};
+	}
+
+	private static Optional<MatchApplicationExpireReason> overdue(Instant now, Instant dueAt,
+			MatchApplicationExpireReason reason) {
+		return now.isBefore(dueAt) ? Optional.empty() : Optional.of(reason);
 	}
 
 	public void cancel(MatchApplicationCancelReason cancelReason, Instant canceledAt) {
@@ -217,6 +246,13 @@ public class MatchApplication extends BaseEntity {
 	public void validatePending() {
 		if (status != MatchApplicationStatus.PENDING) {
 			throw new MatchApplicationNotPendingException();
+		}
+	}
+
+	private void validateRespondable(Instant now) {
+		validatePending();
+		if (!now.isBefore(acceptDueAt)) {
+			throw new MatchApplicationAcceptDuePassedException();
 		}
 	}
 }

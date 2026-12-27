@@ -111,7 +111,8 @@ public interface MatchApplicationSwagger {
 			description = "입금 대기(PAYMENT_PENDING)인 본인 신청을 송금 후 확인 대기(PAYMENT_REPORTED)로 바꿉니다. 요청 본문은 없습니다. "
 					+ "입금 기한 전에만 할 수 있습니다(PAYMENT_DUE_PASSED). 입금 대기가 아니면 PAYMENT_NOT_PENDING, "
 					+ "결제 정보를 입력하기 전이면 PAYMENT_INFO_REQUIRED입니다. "
-					+ "확인 대기는 운영자가 통장 내역을 확인할 때까지 만료되지 않고, 확인되면 참가 확정(CONFIRMED)됩니다.",
+					+ "확인 대기는 입금 기한이 지나도 만료되지 않고 운영자 확인을 기다리며, 확인되면 참가 확정(CONFIRMED)됩니다. "
+					+ "경기가 시작될 때까지 확인되지 않으면 만료(EXPIRED)됩니다.",
 			security = @SecurityRequirement(name = "bearerAuth"))
 	ResponseEntity<ApiResponse<MatchApplicationPaymentResponse>> reportPayment(
 			UserDetails principal,

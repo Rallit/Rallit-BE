@@ -221,7 +221,7 @@ class MatchTimeZoneIntegrationTest extends IntegrationTestSupport {
 
 	private long application(long matchId, User applicant) {
 		var application = MatchApplication.create(entityManager.find(Match.class, matchId),
-				entityManager.find(User.class, applicant.getId()), NOW);
+				entityManager.find(User.class, applicant.getId()), NOW, NOW.plus(Duration.ofDays(1)));
 		entityManager.persist(application);
 		entityManager.flush();
 		entityManager.clear();

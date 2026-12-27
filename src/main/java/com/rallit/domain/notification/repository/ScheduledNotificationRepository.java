@@ -37,6 +37,16 @@ public interface ScheduledNotificationRepository extends Repository<Notification
 	List<OverdueProposal> findOverdueProposals(Instant now);
 
 	@Query("""
+			select a.id as applicationId, a.match.id as matchId, a.acceptedAt as acceptedAt,
+				a.paymentDueAt as paymentDueAt
+			from MatchApplication a
+			where a.status = com.rallit.domain.match.enums.MatchApplicationStatus.PAYMENT_PENDING
+			and a.paymentDueAt > :now and a.paymentDueAt <= :until
+			order by a.paymentDueAt, a.id
+			""")
+	List<PaymentDue> findPaymentsDueBetween(Instant now, Instant until);
+
+	@Query("""
 			select m.id as matchId, m.host.id as hostId, m.createdAt as openedAt, s.startsAt as startsAt
 			from Match m
 			join m.courtSlot s
@@ -72,6 +82,17 @@ public interface ScheduledNotificationRepository extends Repository<Notification
 		Long getProposalId();
 
 		Long getMatchId();
+	}
+
+	interface PaymentDue {
+
+		Long getApplicationId();
+
+		Long getMatchId();
+
+		Instant getAcceptedAt();
+
+		Instant getPaymentDueAt();
 	}
 
 	interface UnfilledMatch {

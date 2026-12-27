@@ -27,6 +27,7 @@ public interface AdminPaymentSwagger {
 	@Operation(
 			summary = "입금 확인",
 			description = "통장에서 입금을 확인한 신청을 참가 확정(CONFIRMED)합니다. 확인 대기와 입금 대기 모두 확인할 수 있습니다. "
+					+ "입금 대기는 입금 기한 전에만 확인할 수 있고, 지났으면 PAYMENT_DUE_PASSED입니다. "
 					+ "해당 성별 자리가 이미 찼으면 SEAT_UNAVAILABLE, 경기가 시작됐으면 PAYMENT_CONFIRM_CLOSED입니다. "
 					+ "이 확정으로 해당 성별 자리가 차면 같은 성별의 남은 신청·입금 대기·확인 대기를 만료(EXPIRED)합니다. "
 					+ "만료된 확인 대기는 이미 송금한 신청이라 전액 환불 대상입니다. "

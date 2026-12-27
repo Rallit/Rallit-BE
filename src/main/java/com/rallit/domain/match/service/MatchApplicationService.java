@@ -52,6 +52,7 @@ public class MatchApplicationService {
 
 	private static final Duration CLOSED_APPLICATION_VISIBLE_PERIOD = Duration.ofDays(7);
 
+	private static final Duration ACCEPT_PERIOD = Duration.ofHours(24);
 	private static final Duration PAYMENT_PERIOD = Duration.ofHours(24);
 
 	private final MatchApplicationRepository matchApplicationRepository;
@@ -77,7 +78,7 @@ public class MatchApplicationService {
 		});
 		try {
 			MatchApplication application = matchApplicationRepository.saveAndFlush(
-					MatchApplication.create(match, applicant, now));
+					MatchApplication.create(match, applicant, now, dueAt(match, now, ACCEPT_PERIOD)));
 			events.publishEvent(new MatchEvent.ApplicationReceived(application.getId()));
 			return MatchApplicationCreateResponse.from(application);
 		} catch (DataIntegrityViolationException failure) {
@@ -164,7 +165,7 @@ public class MatchApplicationService {
 		Instant now = now();
 		validateRecruiting(match, now);
 		validateSeatAvailable(match, application);
-		application.accept(now, paymentDueAt(match, now));
+		application.accept(now, dueAt(match, now, PAYMENT_PERIOD));
 		events.publishEvent(new MatchEvent.ApplicationAccepted(applicationId));
 		return MatchApplicationAcceptResponse.from(application);
 	}
@@ -185,15 +186,16 @@ public class MatchApplicationService {
 				.orElseThrow(() -> new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND));
 		MatchApplication application = matchApplicationRepository.findByIdAndMatchIdForUpdate(applicationId, matchId)
 				.orElseThrow(() -> new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_FOUND));
-		application.cancelRejection();
-		validateRecruiting(match, now());
+		Instant now = now();
+		application.cancelRejection(now);
+		validateRecruiting(match, now);
 		validateSeatAvailable(match, application);
 		events.publishEvent(new MatchEvent.ApplicationRejectionCanceled(applicationId));
 		return MatchApplicationRejectResponse.from(application);
 	}
 
-	private static Instant paymentDueAt(Match match, Instant acceptedAt) {
-		Instant due = acceptedAt.plus(PAYMENT_PERIOD);
+	private static Instant dueAt(Match match, Instant from, Duration period) {
+		Instant due = from.plus(period);
 		Instant finalDeadline = MatchApplicationEligibility.finalDeadline(match);
 		return due.isBefore(finalDeadline) ? due : finalDeadline;
 	}

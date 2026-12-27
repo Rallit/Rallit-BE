@@ -603,7 +603,7 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 
 	private void participate(long matchId, User applicant, MatchApplicationStatus status) {
 		var application = MatchApplication.create(entityManager.getReference(Match.class, matchId),
-				entityManager.find(User.class, applicant.getId()), now.get());
+				entityManager.find(User.class, applicant.getId()), now.get(), now.get().plus(Duration.ofDays(1)));
 		entityManager.persist(application);
 		entityManager.flush();
 		jdbc.update("update match_application set status = ?, closed_at = ? where id = ?", status.name(),
