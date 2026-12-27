@@ -20,7 +20,8 @@ public record MatchDetailResponse(Long matchId, MatchStatus matchStatus, List<Ma
 		Instant startsAt, Instant endsAt, Integer participationFee,
 		@Schema(description = "모집 NTRP 하한. 미설정이면 null", types = {"number", "null"}) BigDecimal minNtrp,
 		@Schema(description = "모집 NTRP 상한. 미설정이면 null", types = {"number", "null"}) BigDecimal maxNtrp,
-		@Schema(description = "호스트, 참가 확정 인원, 결제 대기 인원을 합한 수") long currentParticipantCount, int capacity,
+		@Schema(description = "호스트와 참가 확정 인원을 합한 수. 입금 대기와 확인 대기 인원은 세지 않습니다.")
+		long currentParticipantCount, int capacity,
 		@Schema(description = "호스트와 같은 성별만 모집하는지 여부") boolean sameGenderOnly,
 		@Schema(description = "호스트 성별이자 모집하는 성별. `sameGenderOnly`가 false이면 null입니다.",
 				types = {"string", "null"}) Gender hostGender,
