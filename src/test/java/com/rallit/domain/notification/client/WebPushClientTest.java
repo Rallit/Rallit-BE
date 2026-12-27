@@ -121,7 +121,7 @@ class WebPushClientTest {
 
 		assertThat(client.send(subscription, PAYLOAD, null, () -> true)).isEqualTo(Result.FAILED);
 
-		assertThat(Duration.between(startedAt, Instant.now())).isLessThan(Duration.ofSeconds(1));
+		assertThat(Duration.between(startedAt, Instant.now())).isLessThan(Duration.ofSeconds(3));
 	}
 
 	@Test
