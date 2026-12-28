@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -446,7 +447,9 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(status().isOk())
         .andExpect(jsonPath(mine + ".tags[0]").value("호스트 - 매치 관리"))
         .andExpect(jsonPath(mine + ".security[0].bearerAuth").exists())
-        .andExpect(jsonPath(mine + ".parameters[*].name", containsInAnyOrder("statuses", "page", "size")))
+        .andExpect(jsonPath(mine + ".parameters[*].name",
+            containsInAnyOrder("statuses", "recipientUserId", "page", "size")))
+        .andExpect(jsonPath(mine + ".parameters[?(@.name == 'recipientUserId')].required").value(false))
         .andExpect(jsonPath(mine + ".parameters[?(@.name == 'statuses')].required").value(false))
         .andExpect(jsonPath(mine + ".parameters[?(@.name == 'statuses')].schema.items.enum[*]",
             containsInAnyOrder("RECRUITING", "CONFIRMED")))
@@ -456,8 +459,13 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath(mine + ".responses['200'].content['application/json']"
             + ".examples['매치 현황'].value.result.items[*].matchStatus",
             containsInAnyOrder("RECRUITING", "CONFIRMED")))
+        .andExpect(jsonPath(mine + ".responses['200'].content['application/json']"
+            + ".examples['제안받을 회원을 보낸 경우'].value.result.items[1].proposalBlockReason")
+            .value("PROPOSAL_DUPLICATED"))
         .andExpect(jsonPath(mine + ".responses['400'].content['application/json']"
             + ".examples['조회할 수 없는 상태'].value.code").value("COMMON400"))
+        .andExpect(jsonPath(mine + ".responses['404'].content['application/json']"
+            + ".examples['회원 없음'].value.code").value("USER_NOT_FOUND"))
         .andExpect(jsonPath(mine + ".responses['400'].content['application/json']"
             + ".examples['페이지 범위 초과'].value.code").value("MATCH_PAGE_OUT_OF_RANGE"))
         .andExpect(jsonPath(hosted + ".tags[0]").value("플레이어"))
@@ -469,10 +477,18 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andReturn().getResponse();
     JsonNode openApi = json.readTree(docs.getContentAsString());
 
-    for (String path : List.of("/api/v1/host/matches", "/api/v1/users/{userId}/hosted-matches")) {
-      assertThat(paginationSchema(openApi, path).at("/properties/items/items/$ref").asText())
-          .isEqualTo("#/components/schemas/MatchListItemResponse");
-    }
+    assertThat(paginationSchema(openApi, "/api/v1/users/{userId}/hosted-matches")
+        .at("/properties/items/items/$ref").asText()).isEqualTo("#/components/schemas/MatchListItemResponse");
+    assertThat(paginationSchema(openApi, "/api/v1/host/matches")
+        .at("/properties/items/items/$ref").asText()).isEqualTo("#/components/schemas/HostMatchListItemResponse");
+    JsonNode item = openApi.at("/components/schemas/MatchListItemResponse/properties");
+    JsonNode hostItem = openApi.at("/components/schemas/HostMatchListItemResponse/properties");
+    List<String> hostItemFields = new ArrayList<>(item.propertyNames());
+    hostItemFields.add("proposalBlockReason");
+    assertThat(item.propertyNames()).doesNotContain("proposalBlockReason");
+    assertThat(hostItem.propertyNames()).containsExactlyInAnyOrderElementsOf(hostItemFields);
+    assertThat(hostItem.at("/proposalBlockReason/type")).extracting(JsonNode::asText)
+        .containsExactlyInAnyOrder("string", "null");
   }
 
   @Test

@@ -87,8 +87,8 @@ class MatchDiscoveryServiceTest {
 		var users = mock(UserRepository.class);
 		when(users.findById(APPLICANT_ID)).thenReturn(Optional.of(applicant));
 		var clock = Clock.fixed(match.getRecruitmentDeadline().minus(Duration.ofDays(1)), ZoneOffset.UTC);
-		return new MatchDiscoveryService(matches, applications, new MatchApplicationEligibility(applications), users,
-				mock(AreaRepository.class), clock).detail(MATCH_ID, APPLICANT_ID);
+		return new MatchDiscoveryService(matches, applications, new MatchApplicationEligibility(applications),
+				mock(MatchProposalEligibility.class), users, mock(AreaRepository.class), clock).detail(MATCH_ID, APPLICANT_ID);
 	}
 
 	private static User user(long id, Gender gender) {

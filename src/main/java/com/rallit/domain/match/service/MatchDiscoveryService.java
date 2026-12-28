@@ -12,9 +12,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 
 import com.rallit.domain.match.dto.request.MatchListFilter;
+import com.rallit.domain.match.dto.response.HostMatchListItemResponse;
 import com.rallit.domain.match.dto.response.MatchDetailResponse;
 import com.rallit.domain.match.dto.response.MatchListItemResponse;
 import com.rallit.domain.match.entity.Match;
@@ -53,6 +55,7 @@ public class MatchDiscoveryService {
 	private final MatchRepository matches;
 	private final MatchApplicationRepository applications;
 	private final MatchApplicationEligibility eligibility;
+	private final MatchProposalEligibility proposalEligibility;
 	private final UserRepository users;
 	private final AreaRepository areas;
 	private final Clock clock;
@@ -84,20 +87,40 @@ public class MatchDiscoveryService {
 	}
 
 	public PageResponse<MatchListItemResponse> hostedBy(Long hostId, int page, int size) {
-		return listItems(matches.findRecruitingMatchesByHostId(hostId, MatchStatus.RECRUITING, now(),
-				PageRequest.of(page, size)));
+		return listItems(recruitingMatches(hostId, now(), page, size));
 	}
 
-	public PageResponse<MatchListItemResponse> hostedByMe(Long userId, List<MatchStatus> statuses, int page, int size) {
-		if (statuses == null || statuses.isEmpty()) {
-			return hostedBy(userId, page, size);
-		}
-		if (!HOST_LISTABLE_STATUSES.containsAll(statuses)) {
+	public PageResponse<HostMatchListItemResponse> hostedByMe(Long userId, List<MatchStatus> statuses,
+			Long recipientUserId, int page, int size) {
+		boolean byStatus = statuses != null && !statuses.isEmpty();
+		if (byStatus && (recipientUserId != null || !HOST_LISTABLE_STATUSES.containsAll(statuses))) {
 			throw new GeneralException(ErrorStatus._BAD_REQUEST);
 		}
+		if (recipientUserId != null) {
+			return hostedForProposal(userId, recipientUserId, page, size);
+		}
+		var result = byStatus ? hostedMatches(userId, statuses, page, size)
+				: recruitingMatches(userId, now(), page, size);
+		return listItems(result, HostMatchListItemResponse::from);
+	}
+
+	private PageResponse<HostMatchListItemResponse> hostedForProposal(Long userId, Long recipientUserId, int page,
+			int size) {
+		var recipient = proposalEligibility.findRecipient(userId, recipientUserId);
+		var now = now();
+		var result = recruitingMatches(userId, now, page, size);
+		var blockReasons = proposalEligibility.blockReasons(result.getContent(), recipient, now);
+		return listItems(result, (match, occupiedSeats) -> HostMatchListItemResponse.forProposal(match, occupiedSeats,
+				blockReasons.get(match.getId())));
+	}
+
+	private Page<Match> recruitingMatches(Long hostId, Instant now, int page, int size) {
+		return matches.findRecruitingMatchesByHostId(hostId, MatchStatus.RECRUITING, now, PageRequest.of(page, size));
+	}
+
+	private Page<Match> hostedMatches(Long hostId, List<MatchStatus> statuses, int page, int size) {
 		var today = LocalDate.ofInstant(clock.instant(), TimeConfig.SERVICE_ZONE);
-		return listItems(matches.findMatchesByHostIdAndStatuses(userId, statuses, startOfDay(today),
-				PageRequest.of(page, size)));
+		return matches.findMatchesByHostIdAndStatuses(hostId, statuses, startOfDay(today), PageRequest.of(page, size));
 	}
 
 	public MatchDetailResponse detail(Long matchId, Long userId) {
@@ -147,10 +170,13 @@ public class MatchDiscoveryService {
 	}
 
 	private PageResponse<MatchListItemResponse> listItems(Page<Match> page) {
+		return listItems(page, MatchListItemResponse::from);
+	}
+
+	private <T> PageResponse<T> listItems(Page<Match> page, BiFunction<Match, Long, T> toItem) {
 		MatchPageRange.requireInRange(page);
 		var counts = occupiedSeats(page.stream().map(Match::getId).toList());
-		return PageResponse.from(page.map(match -> MatchListItemResponse.from(match,
-				counts.getOrDefault(match.getId(), 0L))));
+		return PageResponse.from(page.map(match -> toItem.apply(match, counts.getOrDefault(match.getId(), 0L))));
 	}
 
 	private Map<Long, Long> occupiedSeats(List<Long> ids) {

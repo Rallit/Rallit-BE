@@ -10,7 +10,6 @@ import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.exception.MatchApplicationErrorStatus;
 import com.rallit.domain.match.exception.MatchErrorStatus;
-import com.rallit.domain.match.exception.MatchProposalErrorStatus;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
@@ -59,24 +58,6 @@ class MatchApplicationEligibility {
 		return Optional.empty();
 	}
 
-	Optional<BaseErrorCode> proposalBlockReason(Match match, User recipient, Instant now) {
-		var closedReason = closedReason(match, now);
-		if (closedReason.isPresent()) {
-			return closedReason;
-		}
-		if (!recruitsGender(match, recipient.getGender())) {
-			return Optional.of(MatchApplicationErrorStatus.GENDER_NOT_RECRUITED);
-		}
-		if (!applications.findStatusesByMatchIdAndApplicantIdAndStatusIn(match.getId(), recipient.getId(),
-				MatchApplicationStatus.ACTIVE).isEmpty()) {
-			return Optional.of(MatchProposalErrorStatus.RECIPIENT_ALREADY_APPLIED);
-		}
-		if (isFull(match, recipient.getGender())) {
-			return Optional.of(MatchApplicationErrorStatus.RECRUITMENT_FULL);
-		}
-		return Optional.empty();
-	}
-
 	static Optional<BaseErrorCode> closedReason(Match match, Instant now) {
 		if (match.getStatus() != MatchStatus.RECRUITING) {
 			return Optional.of(MatchErrorStatus.MATCH_NOT_RECRUITING);
@@ -104,12 +85,12 @@ class MatchApplicationEligibility {
 				MatchApplicationStatus.SEAT_OCCUPYING) >= recruitCount(match, gender);
 	}
 
-	private static boolean recruitsGender(Match match, Gender gender) {
+	static boolean recruitsGender(Match match, Gender gender) {
 		return recruitCount(match, gender) > 0
 				&& (!match.isSameGenderOnly() || match.getHost().getGender() == gender);
 	}
 
-	private static int recruitCount(Match match, Gender gender) {
+	static int recruitCount(Match match, Gender gender) {
 		return gender == Gender.MALE ? match.getMaleRecruitCount() : match.getFemaleRecruitCount();
 	}
 }
