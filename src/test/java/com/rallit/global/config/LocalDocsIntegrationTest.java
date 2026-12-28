@@ -464,6 +464,8 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
             .value("PROPOSAL_DUPLICATED"))
         .andExpect(jsonPath(mine + ".responses['400'].content['application/json']"
             + ".examples['조회할 수 없는 상태'].value.code").value("COMMON400"))
+        .andExpect(jsonPath(mine + ".responses['403'].content['application/json']"
+            + ".examples['온보딩 미완료'].value.code").value("MATCH_ONBOARDING_REQUIRED"))
         .andExpect(jsonPath(mine + ".responses['404'].content['application/json']"
             + ".examples['회원 없음'].value.code").value("USER_NOT_FOUND"))
         .andExpect(jsonPath(mine + ".responses['400'].content['application/json']"

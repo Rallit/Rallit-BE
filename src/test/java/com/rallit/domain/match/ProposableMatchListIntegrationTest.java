@@ -173,9 +173,7 @@ class ProposableMatchListIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void rejectsRecipientsLikeSendingAProposal() throws Exception {
-		var onboarding = User.signUp();
-		entityManager.persist(onboarding);
-		entityManager.flush();
+		var onboarding = onboardingMember();
 
 		for (int attempt = 0; attempt < 2; attempt++) {
 			list("recipientUserId", host.getId().toString()).andExpect(status().isBadRequest())
@@ -186,6 +184,40 @@ class ProposableMatchListIntegrationTest extends IntegrationTestSupport {
 			}
 			open(match());
 		}
+	}
+
+	@Test
+	void hidesWhetherARecipientExistsFromMembersWhoHaveNotOnboarded() throws Exception {
+		var requester = onboardingMember();
+		var recipientIds = List.of(recipient.getId(), onboardingMember().getId(), Long.MAX_VALUE, requester.getId());
+
+		for (Long recipientId : recipientIds) {
+			for (var result : List.of(listAs(requester, "recipientUserId", recipientId.toString()),
+					sendAs(requester, Long.MAX_VALUE, recipientId))) {
+				result.andExpect(status().isForbidden())
+						.andExpect(jsonPath("$.code").value("MATCH_ONBOARDING_REQUIRED"))
+						.andExpect(jsonPath("$.message").value("온보딩을 완료해야 경기를 제안할 수 있습니다."));
+			}
+		}
+	}
+
+	@Test
+	void checksTheInputBeforeOnboarding() throws Exception {
+		var requester = onboardingMember();
+
+		listAs(requester, "recipientUserId", recipient.getId().toString(), "statuses", "RECRUITING")
+				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMON400"));
+		listAs(requester, "recipientUserId", "0")
+				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMON400"));
+	}
+
+	@Test
+	void doesNotRequireOnboardingWithoutARecipient() throws Exception {
+		var requester = onboardingMember();
+
+		assertThat(items(listAs(requester))).isEmpty();
+		assertThat(items(listAs(requester, "recipientUserId", ""))).isEmpty();
+		assertThat(items(listAs(requester, "statuses", "RECRUITING"))).isEmpty();
 	}
 
 	@ParameterizedTest
@@ -292,17 +324,29 @@ class ProposableMatchListIntegrationTest extends IntegrationTestSupport {
 	}
 
 	private ResultActions send(long matchId, User to) throws Exception {
-		return mvc.perform(post("/api/v1/proposals").header("Authorization", bearer(host))
+		return sendAs(host, matchId, to.getId());
+	}
+
+	private ResultActions sendAs(User from, long matchId, Long recipientId) throws Exception {
+		return mvc.perform(post("/api/v1/proposals").header("Authorization", bearer(from))
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"recipientUserId\": %d, \"matchId\": %d}".formatted(to.getId(), matchId)));
+				.content("{\"recipientUserId\": %d, \"matchId\": %d}".formatted(recipientId, matchId)));
 	}
 
 	private ResultActions list(String... params) throws Exception {
-		return request("/api/v1/host/matches", params);
+		return listAs(host, params);
+	}
+
+	private ResultActions listAs(User user, String... params) throws Exception {
+		return requestAs(user, "/api/v1/host/matches", params);
 	}
 
 	private ResultActions request(String path, String... params) throws Exception {
-		var request = get(path).header("Authorization", bearer(host));
+		return requestAs(host, path, params);
+	}
+
+	private ResultActions requestAs(User user, String path, String... params) throws Exception {
+		var request = get(path).header("Authorization", bearer(user));
 		for (int i = 0; i < params.length; i += 2) {
 			request.param(params[i], params[i + 1]);
 		}
@@ -372,6 +416,13 @@ class ProposableMatchListIntegrationTest extends IntegrationTestSupport {
 
 	private User member(Gender gender) {
 		var user = EntityFixtures.user(entityManager, "제안" + UUID.randomUUID().toString().substring(0, 8), gender);
+		entityManager.persist(user);
+		entityManager.flush();
+		return user;
+	}
+
+	private User onboardingMember() {
+		var user = User.signUp();
 		entityManager.persist(user);
 		entityManager.flush();
 		return user;
