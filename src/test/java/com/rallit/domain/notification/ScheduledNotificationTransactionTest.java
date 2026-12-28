@@ -36,7 +36,6 @@ import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
 import com.rallit.domain.match.repository.MatchProposalRepository;
 import com.rallit.domain.match.repository.MatchRepository;
-import com.rallit.domain.match.service.MatchApplicationExpiryJob;
 import com.rallit.domain.match.service.MatchApplicationService;
 import com.rallit.domain.match.service.MatchCancellationService;
 import com.rallit.domain.match.service.MatchProposalService;
@@ -80,7 +79,6 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 	private static final Instant STARTS_AT = Instant.parse("2026-12-23T05:00:00Z");
 
 	@Autowired private ScheduledNotificationJob job;
-	@Autowired private MatchApplicationExpiryJob expiryJob;
 	@Autowired private MatchCancellationService cancellation;
 	@Autowired private MatchApplicationService participation;
 	@Autowired private PushSubscriptionRepository subscriptions;
@@ -306,28 +304,6 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 			assertThat(request.header("Ttl")).isEqualTo("3600");
 			assertThat(JsonPath.<String>read(request.payload(), "$.type")).isEqualTo("PROPOSAL_EXPIRED");
 			assertThat(JsonPath.<Number>read(request.payload(), "$.proposalId").longValue()).isEqualTo(proposalId);
-		}
-	}
-
-	@ParameterizedTest
-	@CsvSource({
-			"PENDING, 2026-12-23T13:00, 호스트가 기한 안에 신청을 수락하지 않았어요, 3600",
-			"PAYMENT_PENDING, 2026-12-23T13:30, 입금 기한이 지나 신청이 만료됐어요, 1800",
-			"PAYMENT_REPORTED, 2026-12-23T14:00, 경기 전까지 입금을 확인하지 못해 신청이 만료됐어요, 86400"})
-	void keepsTheOverdueApplicationPushUntilTheStartAndTheReportedOneForADay(String status, LocalDateTime now,
-			String title, String timeToLive) throws Exception {
-		jdbc.update("update match_application set status = ?, payment_confirmed_at = null where match_id = ?", status,
-				matchId);
-		when(clock.instant()).thenReturn(seoul(now));
-		try (var push = new FakePushService()) {
-			subscriptions.save(push.subscription(member, "/phone"));
-
-			expiryJob.run();
-
-			var request = push.take();
-			assertThat(request.header("Ttl")).isEqualTo(timeToLive);
-			assertThat(JsonPath.<String>read(request.payload(), "$.type")).isEqualTo("APPLICATION_EXPIRED");
-			assertThat(JsonPath.<String>read(request.payload(), "$.title")).isEqualTo(title);
 		}
 	}
 

@@ -516,12 +516,8 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@ParameterizedTest
-	@CsvSource({
-			"2026-12-23T13:59:59.999999, true",
-			"2026-12-23T14:00, false",
-			"2026-12-26T09:30, false"})
-	void expiresOverdueApplicationsLateAtTheirDueButTellsApplicantsOnlyBeforeTheStart(String processedAt,
-			boolean notified) {
+	@ValueSource(strings = {"2026-12-23T13:59:59.999999", "2026-12-23T14:00", "2026-12-26T09:30"})
+	void expiresOverdueApplicationsLateAtTheirDueAndStillTellsApplicants(String processedAt) {
 		var match = open(STARTS_AT);
 		var pending = apply(match, member);
 		var payer = member(Gender.MALE);
@@ -534,16 +530,17 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		assertThat(closedAt(pending)).isEqualTo(seoul("2026-12-23T13:00"));
 		assertThat(applicationStatus(unpaid)).isEqualTo("EXPIRED");
 		assertThat(closedAt(unpaid)).isEqualTo(seoul("2026-12-21T12:00"));
-		assertThat(sent(match, "APPLICATION_EXPIRED")).extracting(Row::recipientId)
-				.isEqualTo(notified ? List.of(member.getId(), payer.getId()) : List.of());
+		assertThat(sent(match, "APPLICATION_EXPIRED")).containsExactly(
+				new Row(member, "APPLICATION_EXPIRED", "호스트가 기한 안에 신청을 수락하지 않았어요", TIME_AND_PLACE,
+						pending.getId(), null),
+				new Row(payer, "APPLICATION_EXPIRED", "입금 기한이 지나 신청이 만료됐어요", TIME_AND_PLACE,
+						unpaid.getId(), null));
 	}
 
 	@Test
-	void tellsAReportedApplicantEvenWhenTheMatchStartedDaysAgo() {
+	void expiresAReportedApplicationLateAtTheMatchStart() {
 		var match = open(STARTS_AT);
-		apply(match, member);
-		var payer = member(Gender.MALE);
-		var reported = awaitPayment(match, payer, OPENED_AT, seoul("2026-12-21T12:00"));
+		var reported = awaitPayment(match, member, OPENED_AT, seoul("2026-12-21T12:00"));
 		reported.submitPaymentInfo("홍길동", "01012345678", OPENED_AT);
 		reported.reportPayment(OPENED_AT);
 
@@ -551,7 +548,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 
 		assertThat(applicationStatus(reported)).isEqualTo("EXPIRED");
 		assertThat(closedAt(reported)).isEqualTo(STARTS_AT);
-		assertThat(sent(match, "APPLICATION_EXPIRED")).containsExactly(new Row(payer, "APPLICATION_EXPIRED",
+		assertThat(sent(match, "APPLICATION_EXPIRED")).containsExactly(new Row(member, "APPLICATION_EXPIRED",
 				"경기 전까지 입금을 확인하지 못해 신청이 만료됐어요", TIME_AND_PLACE, reported.getId(), null));
 	}
 

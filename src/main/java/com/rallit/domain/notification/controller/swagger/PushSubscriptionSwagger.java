@@ -56,7 +56,7 @@ public interface PushSubscriptionSwagger {
 					```
 
 					- 같은 알림이 드물게 두 번 올 수 있어 `showNotification`의 `tag`에 `notificationId`를 넣습니다.
-					- 기기가 하루 넘게 꺼져 있으면 그동안의 푸시는 오지 않습니다. 경기 예정은 그날 자정이나 경기 시작 중 이른 시각까지, 인원 미달, 답장 기한 지남, 수락 기한이나 입금 기한이 지난 신청 만료는 경기 시작까지만 기다립니다. 알림 목록에는 남아 있습니다.
+					- 기기가 하루 넘게 꺼져 있으면 그동안의 푸시는 오지 않습니다. 경기 예정은 그날 자정이나 경기 시작 중 이른 시각까지, 인원 미달과 답장 기한 지남은 경기 시작까지만 기다립니다. 알림 목록에는 남아 있습니다.
 					""")
 	@ApiResponses({
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "등록 성공",

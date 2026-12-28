@@ -1,15 +1,11 @@
 package com.rallit.domain.notification.service;
 
-import java.time.Clock;
-import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.entity.MatchProposal;
 import com.rallit.domain.match.enums.MatchApplicationCancelReason;
-import com.rallit.domain.match.enums.MatchApplicationExpireReason;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.event.MatchEvent;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
@@ -28,14 +24,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.MANDATORY)
 public class MatchNotificationListener {
 
-	private static final Set<MatchApplicationExpireReason> NOTIFIED_ONLY_BEFORE_START = Set.of(
-			MatchApplicationExpireReason.ACCEPT_DUE_PASSED, MatchApplicationExpireReason.PAYMENT_DUE_PASSED);
-
 	private final NotificationRepository notifications;
 	private final MatchApplicationRepository applications;
 	private final MatchProposalRepository proposals;
 	private final NotificationWriter writer;
-	private final Clock clock;
 
 	@EventListener
 	public void on(MatchEvent.ApplicationReceived event) {
@@ -65,13 +57,7 @@ public class MatchNotificationListener {
 
 	@EventListener
 	public void on(MatchEvent.ApplicationExpired event) {
-		MatchApplication application = applications.getReferenceById(event.applicationId());
-		Instant pushUntil = NOTIFIED_ONLY_BEFORE_START.contains(event.reason())
-				? application.getMatch().getCourtSlot().getStartsAt() : null;
-		if (pushUntil != null && !clock.instant().isBefore(pushUntil)) {
-			return;
-		}
-		notifyApplicant(NotificationType.APPLICATION_EXPIRED, application, pushUntil,
+		notifyApplicant(NotificationType.APPLICATION_EXPIRED, applications.getReferenceById(event.applicationId()),
 				switch (event.reason()) {
 					case ACCEPT_DUE_PASSED -> "호스트가 기한 안에 신청을 수락하지 않았어요";
 					case PAYMENT_DUE_PASSED -> "입금 기한이 지나 신청이 만료됐어요";
@@ -136,11 +122,7 @@ public class MatchNotificationListener {
 	}
 
 	private void notifyApplicant(NotificationType type, MatchApplication application, String title) {
-		notifyApplicant(type, application, null, title);
-	}
-
-	private void notifyApplicant(NotificationType type, MatchApplication application, Instant pushUntil, String title) {
 		writer.save(Notification.of(type, application.getApplicant(), application, title,
-				MatchNotificationText.summary(application.getMatch())), pushUntil);
+				MatchNotificationText.summary(application.getMatch())));
 	}
 }
