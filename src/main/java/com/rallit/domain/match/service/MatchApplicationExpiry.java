@@ -37,10 +37,8 @@ public class MatchApplicationExpiry {
 		matches.findByIdForUpdate(matchId).orElseThrow();
 		Instant now = now();
 		applications.findAllByMatchIdAndStatusInForUpdate(matchId, MatchApplicationStatus.UNCONFIRMED)
-				.forEach(application -> application.overdueReason(now).ifPresent(reason -> {
-					application.expire(now);
-					events.publishEvent(new MatchEvent.ApplicationExpired(application.getId(), reason));
-				}));
+				.forEach(application -> application.expireIfOverdue(now).ifPresent(reason ->
+						events.publishEvent(new MatchEvent.ApplicationExpired(application.getId(), reason))));
 	}
 
 	private Instant now() {

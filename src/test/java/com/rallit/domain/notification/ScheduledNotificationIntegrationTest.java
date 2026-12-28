@@ -17,6 +17,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import com.rallit.domain.court.entity.Court;
+import com.rallit.domain.match.dto.response.MyMatchApplicationListItemResponse;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.entity.MatchProposal;
@@ -24,6 +25,7 @@ import com.rallit.domain.match.enums.MatchApplicationCancelReason;
 import com.rallit.domain.match.enums.MatchCancelReason;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.match.service.MatchApplicationExpiryJob;
+import com.rallit.domain.match.service.MatchApplicationService;
 import com.rallit.domain.notification.repository.NotificationRepository;
 import com.rallit.domain.notification.service.MatchReminder;
 import com.rallit.domain.notification.service.PaymentDueReminder;
@@ -58,6 +60,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 
 	@Autowired private ScheduledNotificationJob job;
 	@Autowired private MatchApplicationExpiryJob expiryJob;
+	@Autowired private MatchApplicationService participation;
 	@Autowired private MatchReminder reminder;
 	@Autowired private ProposalExpiry proposalExpiry;
 	@Autowired private UnderCapacityAlert underCapacity;
@@ -477,8 +480,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		runAt("2026-12-23T13:01");
 
 		assertThat(applicationStatus(application)).isEqualTo("EXPIRED");
-		assertThat(jdbc.queryForObject("select closed_at from match_application where id = ?", Timestamp.class,
-				application.getId()).toInstant()).isEqualTo(seoul("2026-12-23T13:00"));
+		assertThat(closedAt(application)).isEqualTo(seoul("2026-12-23T13:00"));
 		assertThat(sent(match, "APPLICATION_EXPIRED")).containsExactly(new Row(member, "APPLICATION_EXPIRED",
 				"호스트가 기한 안에 신청을 수락하지 않았어요", TIME_AND_PLACE, application.getId(), null));
 	}
@@ -511,6 +513,56 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 						unpaid.getId(), null),
 				new Row(payer, "APPLICATION_EXPIRED", "경기 전까지 입금을 확인하지 못해 신청이 만료됐어요", TIME_AND_PLACE,
 						reported.getId(), null));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"2026-12-23T13:59:59.999999", "2026-12-23T14:00", "2026-12-26T09:30"})
+	void expiresOverdueApplicationsLateAtTheirDueAndStillTellsApplicants(String processedAt) {
+		var match = open(STARTS_AT);
+		var pending = apply(match, member);
+		var payer = member(Gender.MALE);
+		var unpaid = awaitPayment(match, payer, OPENED_AT, seoul("2026-12-21T12:00"));
+
+		runAt(processedAt);
+		runAt(processedAt);
+
+		assertThat(applicationStatus(pending)).isEqualTo("EXPIRED");
+		assertThat(closedAt(pending)).isEqualTo(seoul("2026-12-23T13:00"));
+		assertThat(applicationStatus(unpaid)).isEqualTo("EXPIRED");
+		assertThat(closedAt(unpaid)).isEqualTo(seoul("2026-12-21T12:00"));
+		assertThat(sent(match, "APPLICATION_EXPIRED")).containsExactly(
+				new Row(member, "APPLICATION_EXPIRED", "호스트가 기한 안에 신청을 수락하지 않았어요", TIME_AND_PLACE,
+						pending.getId(), null),
+				new Row(payer, "APPLICATION_EXPIRED", "입금 기한이 지나 신청이 만료됐어요", TIME_AND_PLACE,
+						unpaid.getId(), null));
+	}
+
+	@Test
+	void expiresAReportedApplicationLateAtTheMatchStart() {
+		var match = open(STARTS_AT);
+		var reported = awaitPayment(match, member, OPENED_AT, seoul("2026-12-21T12:00"));
+		reported.submitPaymentInfo("홍길동", "01012345678", OPENED_AT);
+		reported.reportPayment(OPENED_AT);
+
+		runAt("2026-12-26T09:30");
+
+		assertThat(applicationStatus(reported)).isEqualTo("EXPIRED");
+		assertThat(closedAt(reported)).isEqualTo(STARTS_AT);
+		assertThat(sent(match, "APPLICATION_EXPIRED")).containsExactly(new Row(member, "APPLICATION_EXPIRED",
+				"경기 전까지 입금을 확인하지 못해 신청이 만료됐어요", TIME_AND_PLACE, reported.getId(), null));
+	}
+
+	@ParameterizedTest
+	@CsvSource({"2026-12-30T13:00, true", "2026-12-30T13:00:00.000001, false"})
+	void listsAnApplicationExpiredLateForSevenDaysFromItsDue(String processedAt, boolean listed) {
+		var application = apply(open(STARTS_AT), member);
+
+		runAt(processedAt);
+
+		assertThat(applicationStatus(application)).isEqualTo("EXPIRED");
+		assertThat(participation.getMyClosedApplications(member.getId(), 0, 10).items())
+				.extracting(MyMatchApplicationListItemResponse::closedAt)
+				.isEqualTo(listed ? List.of(seoul("2026-12-23T13:00")) : List.of());
 	}
 
 	@Test
@@ -601,6 +653,11 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		entityManager.flush();
 		return jdbc.queryForObject("select status from match_application where id = ?", String.class,
 				application.getId());
+	}
+
+	private Instant closedAt(MatchApplication application) {
+		return jdbc.queryForObject("select closed_at from match_application where id = ?", Timestamp.class,
+				application.getId()).toInstant();
 	}
 
 	private MatchApplication apply(Match match, User applicant) {

@@ -208,19 +208,23 @@ public class MatchApplication extends BaseEntity {
 		this.closedAt = expiredAt;
 	}
 
-	public Optional<MatchApplicationExpireReason> overdueReason(Instant now) {
+	public Optional<MatchApplicationExpireReason> expireIfOverdue(Instant now) {
 		return switch (status) {
-			case PENDING -> overdue(now, acceptDueAt, MatchApplicationExpireReason.ACCEPT_DUE_PASSED);
-			case PAYMENT_PENDING -> overdue(now, paymentDueAt, MatchApplicationExpireReason.PAYMENT_DUE_PASSED);
-			case PAYMENT_REPORTED -> overdue(now, match.getCourtSlot().getStartsAt(),
+			case PENDING -> expireIfOverdue(now, acceptDueAt, MatchApplicationExpireReason.ACCEPT_DUE_PASSED);
+			case PAYMENT_PENDING -> expireIfOverdue(now, paymentDueAt, MatchApplicationExpireReason.PAYMENT_DUE_PASSED);
+			case PAYMENT_REPORTED -> expireIfOverdue(now, match.getCourtSlot().getStartsAt(),
 					MatchApplicationExpireReason.MATCH_STARTED);
 			default -> Optional.empty();
 		};
 	}
 
-	private static Optional<MatchApplicationExpireReason> overdue(Instant now, Instant dueAt,
+	private Optional<MatchApplicationExpireReason> expireIfOverdue(Instant now, Instant dueAt,
 			MatchApplicationExpireReason reason) {
-		return now.isBefore(dueAt) ? Optional.empty() : Optional.of(reason);
+		if (now.isBefore(dueAt)) {
+			return Optional.empty();
+		}
+		expire(dueAt);
+		return Optional.of(reason);
 	}
 
 	public void cancel(MatchApplicationCancelReason cancelReason, Instant canceledAt) {
