@@ -106,7 +106,8 @@ public class MatchDiscoveryService {
 
 	private PageResponse<HostMatchListItemResponse> hostedForProposal(Long userId, Long recipientUserId, int page,
 			int size) {
-		var recipient = proposalEligibility.findRecipient(userId, recipientUserId);
+		var proposer = users.findById(userId).orElseThrow(() -> new GeneralException(ErrorStatus._UNAUTHORIZED));
+		var recipient = proposalEligibility.findRecipient(proposer, recipientUserId);
 		var now = now();
 		var result = recruitingMatches(userId, now, page, size);
 		var blockReasons = proposalEligibility.blockReasons(result.getContent(), recipient, now);

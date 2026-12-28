@@ -60,10 +60,7 @@ public class MatchProposalService {
 			throw new GeneralException(MatchProposalErrorStatus.PROPOSAL_MATCH_REQUIRED);
 		}
 		User host = users.findByIdForUpdate(userId).orElseThrow(() -> new GeneralException(ErrorStatus._UNAUTHORIZED));
-		if (!host.isOnboardingCompleted()) {
-			throw new GeneralException(MatchErrorStatus.MATCH_PROPOSAL_ONBOARDING_REQUIRED);
-		}
-		User recipient = eligibility.findRecipient(userId, request.recipientUserId());
+		User recipient = eligibility.findRecipient(host, request.recipientUserId());
 		MatchProposalEligibility.recipientBlockReason(recipient).ifPresent(reason -> {
 			throw new GeneralException(reason);
 		});

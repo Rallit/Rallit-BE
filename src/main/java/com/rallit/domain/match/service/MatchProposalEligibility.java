@@ -14,6 +14,7 @@ import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchProposal;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.exception.MatchApplicationErrorStatus;
+import com.rallit.domain.match.exception.MatchErrorStatus;
 import com.rallit.domain.match.exception.MatchProposalErrorStatus;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
 import com.rallit.domain.match.repository.MatchApplicationRepository.MatchApplicationCount;
@@ -34,8 +35,11 @@ class MatchProposalEligibility {
 	private final MatchApplicationRepository applications;
 	private final MatchProposalRepository proposals;
 
-	User findRecipient(Long proposerId, Long recipientId) {
-		if (recipientId.equals(proposerId)) {
+	User findRecipient(User proposer, Long recipientId) {
+		if (!proposer.isOnboardingCompleted()) {
+			throw new GeneralException(MatchErrorStatus.MATCH_PROPOSAL_ONBOARDING_REQUIRED);
+		}
+		if (recipientId.equals(proposer.getId())) {
 			throw new GeneralException(MatchProposalErrorStatus.PROPOSAL_TO_SELF);
 		}
 		return users.findById(recipientId).filter(User::isOnboardingCompleted)
