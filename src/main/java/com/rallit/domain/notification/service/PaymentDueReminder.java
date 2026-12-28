@@ -3,6 +3,7 @@ package com.rallit.domain.notification.service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +37,7 @@ public class PaymentDueReminder implements ScheduledNotification {
 
 	@Override
 	public Map<String, Long> findDueMatchIdsByDedupeKey() {
-		Instant now = clock.instant();
+		Instant now = now();
 		Map<String, Long> matchIds = new LinkedHashMap<>();
 		due.findPaymentsDueBetween(now, now.plus(LEAD)).stream()
 				.filter(payment -> isDue(now, payment.getAcceptedAt(), payment.getPaymentDueAt()))
@@ -49,13 +50,17 @@ public class PaymentDueReminder implements ScheduledNotification {
 	@Transactional(timeout = TIMEOUT_SECONDS)
 	public void send(Long matchId) {
 		matches.findByIdForUpdate(matchId).orElseThrow();
-		Instant now = clock.instant();
+		Instant now = now();
 		applications.findAllByMatchIdAndStatusInForUpdate(matchId, List.of(MatchApplicationStatus.PAYMENT_PENDING))
 				.stream()
 				.filter(application -> isDue(now, application.getAcceptedAt(), application.getPaymentDueAt()))
 				.forEach(application -> writer.save(Notification.of(type(), application.getApplicant(), application,
 						"입금하지 않으면 신청이 취소돼요", MatchNotificationText.paymentDue(application.getPaymentDueAt())),
 						application.getPaymentDueAt()));
+	}
+
+	private Instant now() {
+		return clock.instant().truncatedTo(ChronoUnit.MICROS);
 	}
 
 	private static boolean isDue(Instant now, Instant acceptedAt, Instant paymentDueAt) {

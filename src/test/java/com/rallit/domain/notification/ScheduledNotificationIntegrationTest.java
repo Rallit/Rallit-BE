@@ -23,6 +23,7 @@ import com.rallit.domain.match.entity.MatchProposal;
 import com.rallit.domain.match.enums.MatchApplicationCancelReason;
 import com.rallit.domain.match.enums.MatchCancelReason;
 import com.rallit.domain.match.enums.MatchType;
+import com.rallit.domain.match.service.MatchApplicationExpiryJob;
 import com.rallit.domain.notification.repository.NotificationRepository;
 import com.rallit.domain.notification.service.MatchReminder;
 import com.rallit.domain.notification.service.PaymentDueReminder;
@@ -56,6 +57,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 	private static final String TIME_AND_PLACE = "12.23(수) 14시 · 장충 테니스장";
 
 	@Autowired private ScheduledNotificationJob job;
+	@Autowired private MatchApplicationExpiryJob expiryJob;
 	@Autowired private MatchReminder reminder;
 	@Autowired private ProposalExpiry proposalExpiry;
 	@Autowired private UnderCapacityAlert underCapacity;
@@ -574,6 +576,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 	private void runAt(String time) {
 		at(time);
 		job.run();
+		expiryJob.run();
 	}
 
 	private void at(String time) {
@@ -595,6 +598,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	private String applicationStatus(MatchApplication application) {
+		entityManager.flush();
 		return jdbc.queryForObject("select status from match_application where id = ?", String.class,
 				application.getId());
 	}

@@ -557,7 +557,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 				}));
 		assertThat(accepted.await(30, TimeUnit.SECONDS)).isTrue();
 		Thread.sleep(Math.max(0, Duration.between(clock.instant(), dueAt).toMillis()) + 50);
-		Future<?> expiring = executor.submit(() -> matchApplicationExpiry.send(match.getId()));
+		Future<?> expiring = executor.submit(() -> matchApplicationExpiry.expire(match.getId()));
 		awaitBlockedOnLock();
 		assertThat(expiring).isNotDone();
 		release.countDown();
@@ -579,7 +579,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
 				status -> {
-					matchApplicationExpiry.send(match.getId());
+					matchApplicationExpiry.expire(match.getId());
 					expired.countDown();
 					await(release);
 				}));
