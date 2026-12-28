@@ -28,6 +28,7 @@ import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.region.entity.Area;
 import com.rallit.domain.region.repository.AreaRepository;
 import com.rallit.domain.user.entity.Ntrp;
+import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.repository.UserRepository;
 import com.rallit.global.apiPayload.PageResponse;
 import com.rallit.global.apiPayload.code.status.ErrorStatus;
@@ -46,6 +47,8 @@ public class MatchDiscoveryService {
 
 	private static final Set<MatchStatus> HOST_LISTABLE_STATUSES =
 			EnumSet.of(MatchStatus.RECRUITING, MatchStatus.CONFIRMED);
+
+	private static final Set<MatchStatus> DETAIL_STATUSES = EnumSet.of(MatchStatus.RECRUITING, MatchStatus.CONFIRMED);
 
 	private final MatchRepository matches;
 	private final MatchApplicationRepository applications;
@@ -99,17 +102,26 @@ public class MatchDiscoveryService {
 
 	public MatchDetailResponse detail(Long matchId, Long userId) {
 		var now = now();
-		var match = matches.findDiscoveryDetail(matchId, MatchStatus.RECRUITING, now)
+		var match = matches.findDiscoveryDetail(matchId, DETAIL_STATUSES, now)
 				.orElseThrow(() -> new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND));
 		var applicant = users.findById(userId).orElseThrow(() -> new GeneralException(ErrorStatus._UNAUTHORIZED));
 		var statuses = eligibility.reapplyBlockingStatuses(match, applicant);
-		var reason = eligibility.blockReason(match, applicant, now, statuses);
+		requireDetailViewer(match, applicant, statuses);
+		boolean recruitmentOpen = MatchApplicationEligibility.closedReason(match, now).isEmpty();
+		var blockReason = recruitmentOpen ? eligibility.blockReason(match, applicant, now, statuses).orElse(null)
+				: MatchErrorStatus.MATCH_RECRUITMENT_CLOSED;
 		var myApplicationStatus = statuses.stream().filter(MatchApplicationStatus.ACTIVE::contains)
 				.findFirst().orElse(null);
 		long count = occupiedSeats(List.of(matchId)).getOrDefault(matchId, 0L);
-		return MatchDetailResponse.from(match, count,
-				MatchApplicationEligibility.isWithinRecruitmentWindow(match, now), reason.orElse(null),
-				myApplicationStatus, YearMonth.from(now.atZone(TimeConfig.SERVICE_ZONE)));
+		return MatchDetailResponse.from(match, count, recruitmentOpen, blockReason, myApplicationStatus,
+				YearMonth.from(now.atZone(TimeConfig.SERVICE_ZONE)));
+	}
+
+	private void requireDetailViewer(Match match, User viewer, List<MatchApplicationStatus> viewerStatuses) {
+		if (match.getStatus() == MatchStatus.CONFIRMED && !match.getHost().getId().equals(viewer.getId())
+				&& !viewerStatuses.contains(MatchApplicationStatus.CONFIRMED)) {
+			throw new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND);
+		}
 	}
 
 	private void requireValidTime(MatchListFilter filter) {
