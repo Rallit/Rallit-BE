@@ -3,6 +3,7 @@ package com.rallit.domain.notification.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchApplication;
@@ -26,6 +27,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
 public class MatchNotificationListener {
+
+	private static final Set<MatchApplicationExpireReason> NOTIFIED_ONLY_BEFORE_START = Set.of(
+			MatchApplicationExpireReason.ACCEPT_DUE_PASSED, MatchApplicationExpireReason.PAYMENT_DUE_PASSED);
 
 	private final NotificationRepository notifications;
 	private final MatchApplicationRepository applications;
@@ -62,7 +66,7 @@ public class MatchNotificationListener {
 	@EventListener
 	public void on(MatchEvent.ApplicationExpired event) {
 		MatchApplication application = applications.getReferenceById(event.applicationId());
-		Instant pushUntil = MatchApplicationExpireReason.NOTIFIED_ONLY_BEFORE_START.contains(event.reason())
+		Instant pushUntil = NOTIFIED_ONLY_BEFORE_START.contains(event.reason())
 				? application.getMatch().getCourtSlot().getStartsAt() : null;
 		if (pushUntil != null && !clock.instant().isBefore(pushUntil)) {
 			return;
