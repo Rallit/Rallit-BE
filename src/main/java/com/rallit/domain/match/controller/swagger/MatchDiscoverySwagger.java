@@ -111,7 +111,7 @@ public interface MatchDiscoverySwagger {
 			boolean sameGenderOnly,
 			@Parameter(description = "true이면 본인 개설, 진행 중이거나 거절된 신청, 모집 성별과 남은 자리를 확인해 "
 					+ "내가 신청할 수 있는 매치만 목록과 전체 건수에 포함합니다. "
-					+ "결제 대기 중인 참가자도 자리를 차지한 것으로 셉니다.")
+					+ "자리는 참가 확정 인원만 세고 입금 대기와 확인 대기 인원은 세지 않습니다.")
 			boolean applicableOnly,
 			@Parameter(description = "true이면 랭킹 매치만 조회합니다.")
 			boolean rankedOnly,
