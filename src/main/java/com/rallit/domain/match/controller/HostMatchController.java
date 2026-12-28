@@ -2,9 +2,9 @@ package com.rallit.domain.match.controller;
 
 import com.rallit.domain.match.controller.swagger.HostMatchSwagger;
 import com.rallit.domain.match.dto.request.MatchCancelRequest;
+import com.rallit.domain.match.dto.response.HostMatchListItemResponse;
 import com.rallit.domain.match.dto.response.MatchCancelResponse;
 import com.rallit.domain.match.dto.response.MatchConfirmResponse;
-import com.rallit.domain.match.dto.response.MatchListItemResponse;
 import com.rallit.domain.match.dto.response.MatchRecruitmentExtendResponse;
 import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.service.MatchCancellationService;
@@ -37,13 +37,14 @@ public class HostMatchController implements HostMatchSwagger {
 
 	@Override
 	@GetMapping
-	public ResponseEntity<ApiResponse<PageResponse<MatchListItemResponse>>> list(
+	public ResponseEntity<ApiResponse<PageResponse<HostMatchListItemResponse>>> list(
 			@AuthenticationPrincipal UserDetails principal,
 			@RequestParam(required = false) List<MatchStatus> statuses,
+			@RequestParam(required = false) Long recipientUserId,
 			@RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "20") int size) {
 		return ResponseEntity.ok(ApiResponse.onSuccess(
-				matchDiscoveryService.hostedByMe(principal.userId(), statuses, page, size)));
+				matchDiscoveryService.hostedByMe(principal.userId(), statuses, recipientUserId, page, size)));
 	}
 
 	@Override

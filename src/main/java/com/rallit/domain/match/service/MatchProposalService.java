@@ -7,6 +7,7 @@ import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import com.rallit.domain.match.dto.request.MatchProposalCreateRequest;
@@ -18,7 +19,6 @@ import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.entity.MatchProposal;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
-import com.rallit.domain.match.enums.MatchProposalStatus;
 import com.rallit.domain.match.event.MatchEvent;
 import com.rallit.domain.match.exception.MatchErrorStatus;
 import com.rallit.domain.match.exception.MatchProposalErrorStatus;
@@ -26,7 +26,6 @@ import com.rallit.domain.match.repository.MatchApplicationRepository;
 import com.rallit.domain.match.repository.MatchProposalRepository;
 import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.user.entity.User;
-import com.rallit.domain.user.exception.UserErrorStatus;
 import com.rallit.domain.user.repository.UserRepository;
 import com.rallit.global.apiPayload.PageResponse;
 import com.rallit.global.apiPayload.code.status.ErrorStatus;
@@ -51,7 +50,7 @@ public class MatchProposalService {
 	private final MatchApplicationRepository applications;
 	private final UserRepository users;
 	private final MatchCreationService creation;
-	private final MatchApplicationEligibility eligibility;
+	private final MatchProposalEligibility eligibility;
 	private final Clock clock;
 	private final ApplicationEventPublisher events;
 
@@ -64,14 +63,18 @@ public class MatchProposalService {
 		if (!host.isOnboardingCompleted()) {
 			throw new GeneralException(MatchErrorStatus.MATCH_PROPOSAL_ONBOARDING_REQUIRED);
 		}
-		User recipient = findRecipient(userId, request.recipientUserId());
+		User recipient = eligibility.findRecipient(userId, request.recipientUserId());
+		MatchProposalEligibility.recipientBlockReason(recipient).ifPresent(reason -> {
+			throw new GeneralException(reason);
+		});
 		Match match = request.newMatch() == null
 				? lockHostedMatch(userId, request.matchId()) : openMatch(host, request.newMatch());
 		Instant now = now();
-		eligibility.proposalBlockReason(match, recipient, now).ifPresent(reason -> {
+		Optional<MatchProposal> lastProposal = proposals.findUnexpiredForUpdate(match.getId(), recipient.getId());
+		eligibility.blockReason(match, recipient, lastProposal, now).ifPresent(reason -> {
 			throw new GeneralException(reason);
 		});
-		closeLastProposal(match, recipient, now);
+		lastProposal.ifPresent(proposal -> expire(proposal, now));
 		MatchProposal proposal = proposals.saveAndFlush(
 				MatchProposal.create(match, recipient, messageOf(request), replyDueAt(match, now)));
 		events.publishEvent(new MatchEvent.ProposalReceived(proposal.getId()));
@@ -134,18 +137,6 @@ public class MatchProposalService {
 						Collectors.mapping(MatchApplication::getApplicant, Collectors.toList())));
 	}
 
-	private User findRecipient(Long userId, Long recipientId) {
-		if (recipientId.equals(userId)) {
-			throw new GeneralException(MatchProposalErrorStatus.PROPOSAL_TO_SELF);
-		}
-		User recipient = users.findById(recipientId).filter(User::isOnboardingCompleted)
-				.orElseThrow(() -> new GeneralException(UserErrorStatus.USER_NOT_FOUND));
-		if (!recipient.canReceiveProposals()) {
-			throw new GeneralException(MatchProposalErrorStatus.RECIPIENT_NOT_ACCEPTING_PROPOSALS);
-		}
-		return recipient;
-	}
-
 	private Match lockHostedMatch(Long userId, Long matchId) {
 		Long hostId = matches.findHostIdById(matchId)
 				.orElseThrow(() -> new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND));
@@ -161,18 +152,9 @@ public class MatchProposalService {
 				MatchCreationRules.proposalRecruitment(newMatch, host.getGender()), newMatch.ranked());
 	}
 
-	private void closeLastProposal(Match match, User recipient, Instant now) {
-		proposals.findUnexpiredForUpdate(match.getId(), recipient.getId()).ifPresent(previous -> {
-			MatchProposalStatus status = previous.statusAt(now);
-			if (status == MatchProposalStatus.REJECTED) {
-				throw new GeneralException(MatchProposalErrorStatus.PROPOSAL_REJECTED);
-			}
-			if (status == MatchProposalStatus.PENDING) {
-				throw new GeneralException(MatchProposalErrorStatus.PROPOSAL_DUPLICATED);
-			}
-			previous.expire(now);
-			proposals.flush();
-		});
+	private void expire(MatchProposal proposal, Instant now) {
+		proposal.expire(now);
+		proposals.flush();
 	}
 
 	private static String messageOf(MatchProposalCreateRequest request) {

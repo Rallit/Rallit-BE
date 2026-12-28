@@ -259,8 +259,10 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 		entityManager.persist(onboarding);
 
 		for (User unavailable : List.of(disabled, withoutTimeSlots)) {
-			propose(host, unavailable, matchId, null).andExpect(status().isConflict())
-					.andExpect(jsonPath("$.code").value("RECIPIENT_NOT_ACCEPTING_PROPOSALS"));
+			for (long proposed : List.of(matchId, Long.MAX_VALUE)) {
+				propose(host, unavailable, proposed, null).andExpect(status().isConflict())
+						.andExpect(jsonPath("$.code").value("RECIPIENT_NOT_ACCEPTING_PROPOSALS"));
+			}
 		}
 		propose(host, onboarding, matchId, null).andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
