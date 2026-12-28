@@ -24,6 +24,7 @@ import com.rallit.domain.auth.service.TokenSessionService;
 import com.rallit.domain.court.entity.Court;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
+import com.rallit.domain.match.enums.MatchConfirmationType;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
@@ -424,8 +425,7 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 		var matches = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7));
 		saveApplication(matches.doublesId(), applicant, MatchApplicationStatus.CONFIRMED);
 		saveApplication(matches.singlesId(), applicant, MatchApplicationStatus.PENDING);
-		User host = users.findById(jdbc.queryForObject("select host_user_id from match where id = ?", Long.class,
-				matches.singlesId())).orElseThrow();
+		User host = hostOf(matches.singlesId());
 
 		detail(matches.doublesId(), applicant)
 				.andExpect(jsonPath("$.result.myApplicationStatus").value("CONFIRMED"));
@@ -440,23 +440,105 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.applicationBlockReason").value("HOST_NOT_ALLOWED"));
 	}
 
-	@Test
-	void detailStaysHiddenFromParticipantsOnceTheMatchIsConfirmed() throws Exception {
+	@ParameterizedTest
+	@EnumSource(MatchConfirmationType.class)
+	void confirmedMatchDetailIsOpenToTheHostAndConfirmedParticipantsBeforeTheDeadline(MatchConfirmationType type)
+			throws Exception {
 		User participant = activeUser();
 		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).singlesId();
 		saveApplication(matchId, participant, MatchApplicationStatus.CONFIRMED);
-		jdbc.update("""
-				update match set status = 'CONFIRMED', confirmation_type = 'FILLED', confirmed_at = now() where id = ?
-				""", matchId);
+		confirmMatch(matchId, type);
 
-		mvc.perform(get("/api/v1/matches/{matchId}", matchId).header("Authorization", bearer(participant)))
-				.andExpect(status().isNotFound())
-				.andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"));
+		detail(matchId, participant)
+				.andExpect(jsonPath("$.result.matchStatus").value("CONFIRMED"))
+				.andExpect(jsonPath("$.result.currentParticipantCount").value(2))
+				.andExpect(jsonPath("$.result.recruitmentOpen").value(false))
+				.andExpect(jsonPath("$.result.canApply").value(false))
+				.andExpect(jsonPath("$.result.applicationBlockReason").value("MATCH_RECRUITMENT_CLOSED"))
+				.andExpect(jsonPath("$.result.myApplicationStatus").value("CONFIRMED"));
+		detail(matchId, hostOf(matchId))
+				.andExpect(jsonPath("$.result.matchStatus").value("CONFIRMED"))
+				.andExpect(jsonPath("$.result.recruitmentOpen").value(false))
+				.andExpect(jsonPath("$.result.canApply").value(false))
+				.andExpect(jsonPath("$.result.applicationBlockReason").value("MATCH_RECRUITMENT_CLOSED"))
+				.andExpect(jsonPath("$.result.myApplicationStatus").value(nullValue()));
+	}
+
+	@ParameterizedTest
+	@EnumSource(MatchConfirmationType.class)
+	void confirmedMatchDetailStaysHiddenFromEveryoneElse(MatchConfirmationType type) throws Exception {
+		User rejected = activeUser();
+		User canceled = activeUser();
+		User expired = activeUser();
+		User stranger = activeUser();
+		var matches = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7));
+		long matchId = matches.singlesId();
+		saveApplication(matchId, activeUser(), MatchApplicationStatus.CONFIRMED);
+		saveApplication(matchId, rejected, MatchApplicationStatus.REJECTED);
+		saveApplication(matchId, canceled, MatchApplicationStatus.CANCELED);
+		saveApplication(matchId, expired, MatchApplicationStatus.EXPIRED);
+		saveApplication(matches.doublesId(), stranger, MatchApplicationStatus.CONFIRMED);
+		confirmMatch(matchId, type);
+
+		for (User viewer : List.of(rejected, canceled, expired, stranger)) {
+			detailNotFound(matchId, viewer);
+		}
+		mvc.perform(post("/api/v1/matches/{matchId}/applications", matchId)
+						.header("Authorization", bearer(stranger)).contentType(MediaType.APPLICATION_JSON)
+						.content("{\"refundPolicyAgreed\":true}"))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("MATCH_NOT_RECRUITING"));
+	}
+
+	@Test
+	void confirmedMatchDetailIsHiddenFromTheHostAndParticipantsOnceTheMatchStarts() throws Exception {
+		User participant = activeUser();
+		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).singlesId();
+		saveApplication(matchId, participant, MatchApplicationStatus.CONFIRMED);
+		confirmMatch(matchId, MatchConfirmationType.FILLED);
+		var startsAt = clock.instant();
+		jdbc.update("""
+				update court_slot set starts_at = ?, ends_at = ?
+				where id = (select court_slot_id from match where id = ?)
+				""", Timestamp.from(startsAt), Timestamp.from(startsAt.plus(2, ChronoUnit.HOURS)), matchId);
+		entityManager.clear();
+
+		detailNotFound(matchId, participant);
+		detailNotFound(matchId, hostOf(matchId));
+	}
+
+	@Test
+	void canceledMatchDetailIsHiddenFromTheHostAndParticipants() throws Exception {
+		User participant = activeUser();
+		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).singlesId();
+		saveApplication(matchId, participant, MatchApplicationStatus.CONFIRMED);
+		jdbc.update("update match set status = 'CANCELED' where id = ?", matchId);
+		entityManager.clear();
+
+		detailNotFound(matchId, participant);
+		detailNotFound(matchId, hostOf(matchId));
 	}
 
 	private ResultActions detail(long matchId, User viewer) throws Exception {
 		return mvc.perform(get("/api/v1/matches/{matchId}", matchId).header("Authorization", bearer(viewer)))
 				.andExpect(status().isOk());
+	}
+
+	private void detailNotFound(long matchId, User viewer) throws Exception {
+		mvc.perform(get("/api/v1/matches/{matchId}", matchId).header("Authorization", bearer(viewer)))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"));
+	}
+
+	private User hostOf(long matchId) {
+		return users.findById(jdbc.queryForObject("select host_user_id from match where id = ?", Long.class, matchId))
+				.orElseThrow();
+	}
+
+	private void confirmMatch(long matchId, MatchConfirmationType type) {
+		jdbc.update("update match set status = 'CONFIRMED', confirmation_type = ?, confirmed_at = now() where id = ?",
+				type.name(), matchId);
+		entityManager.clear();
 	}
 
 	private void saveApplication(long matchId, User applicant, MatchApplicationStatus status) {
