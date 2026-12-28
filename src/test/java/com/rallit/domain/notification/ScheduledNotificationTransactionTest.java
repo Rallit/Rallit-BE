@@ -353,7 +353,8 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 				.maleRecruitCount(1).femaleRecruitCount(1).participationFee(10000)
 				.recruitmentDeadline(startsAt.minus(Duration.ofHours(1))).build());
 		matchIds.add(match.getId());
-		var application = MatchApplication.create(match, member, OPENED_AT);
+		var application = MatchApplication.create(match, member, OPENED_AT,
+				slot.getStartsAt().minus(Duration.ofHours(1)));
 		EntityFixtures.confirm(application, OPENED_AT);
 		applications.save(application);
 		return match.getId();

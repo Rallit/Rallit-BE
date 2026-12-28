@@ -38,8 +38,9 @@ public class MatchNotificationListener {
 
 	@EventListener
 	public void on(MatchEvent.ApplicationAccepted event) {
-		notifyApplicant(NotificationType.APPLICATION_ACCEPTED, applications.getReferenceById(event.applicationId()),
-				"호스트가 신청을 수락했어요");
+		MatchApplication application = applications.getReferenceById(event.applicationId());
+		writer.save(Notification.of(NotificationType.APPLICATION_ACCEPTED, application.getApplicant(), application,
+				"호스트가 신청을 수락했어요", MatchNotificationText.paymentDue(application.getPaymentDueAt())));
 	}
 
 	@EventListener
@@ -52,6 +53,19 @@ public class MatchNotificationListener {
 	public void on(MatchEvent.ApplicationRejectionCanceled event) {
 		notifications.deleteByDedupeKey(
 				Notification.dedupeKey(NotificationType.APPLICATION_REJECTED, event.applicationId()));
+	}
+
+	@EventListener
+	public void on(MatchEvent.ApplicationExpired event) {
+		notifyApplicant(NotificationType.APPLICATION_EXPIRED, applications.getReferenceById(event.applicationId()),
+				switch (event.reason()) {
+					case ACCEPT_DUE_PASSED -> "호스트가 기한 안에 신청을 수락하지 않았어요";
+					case PAYMENT_DUE_PASSED -> "입금 기한이 지나 신청이 만료됐어요";
+					case PAYMENT_NOT_RECEIVED -> "입금이 확인되지 않아 신청이 만료됐어요";
+					case MATCH_STARTED -> "경기 전까지 입금을 확인하지 못해 신청이 만료됐어요";
+					case RECRUITMENT_FILLED -> "모집 인원이 다 차서 신청이 만료됐어요";
+					case CONFIRMED_WITH_CURRENT_PLAYERS -> "호스트가 지금 인원으로 매치를 확정해 신청이 만료됐어요";
+				});
 	}
 
 	@EventListener

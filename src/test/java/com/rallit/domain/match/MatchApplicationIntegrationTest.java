@@ -226,8 +226,8 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 				status -> {
 					jdbcTemplate.update("""
 							INSERT INTO match_application (match_id, applicant_user_id, applicant_gender, status,
-							    refund_policy_agreed_at, created_at, updated_at)
-							VALUES (?, ?, 'FEMALE', 'PENDING', now(), now(), now())
+							    refund_policy_agreed_at, accept_due_at, created_at, updated_at)
+							VALUES (?, ?, 'FEMALE', 'PENDING', now(), now() + interval '1 hour', now(), now())
 							""", match.getId(), applicant.getId());
 					inserted.countDown();
 					try {

@@ -87,14 +87,15 @@ class NotificationCreationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@ParameterizedTest
-	@CsvSource({"accept, APPLICATION_ACCEPTED, 호스트가 신청을 수락했어요", "reject, APPLICATION_REJECTED, 호스트가 신청을 거절했어요"})
-	void tellsTheApplicantAboutTheDecision(String decision, String type, String title) throws Exception {
+	@CsvSource({"accept, APPLICATION_ACCEPTED, 호스트가 신청을 수락했어요, 12.21(월) 12:00까지 참가비를 입금해 주세요.",
+			"reject, APPLICATION_REJECTED, 호스트가 신청을 거절했어요, 12.23(수) 14시 · 장충 테니스장"})
+	void tellsTheApplicantAboutTheDecision(String decision, String type, String title, String body) throws Exception {
 		long matchId = open(STARTS_AT);
 		long applicationId = apply(member, matchId);
 
 		decide(matchId, applicationId, decision);
 
-		assertThat(notifications(member)).containsExactly(new Row(type, title, BODY, matchId, applicationId, null));
+		assertThat(notifications(member)).containsExactly(new Row(type, title, body, matchId, applicationId, null));
 		assertThat(types(host)).containsExactly("APPLICATION_RECEIVED");
 	}
 
@@ -169,14 +170,15 @@ class NotificationCreationIntegrationTest extends IntegrationTestSupport {
 		long confirmedId = apply(member, matchId);
 		confirmParticipant(matchId, confirmedId);
 		var waiting = member("대기자", Gender.MALE);
-		apply(waiting, matchId);
+		long waitingId = apply(waiting, matchId);
 		now.set(STARTS_AT.minus(Duration.ofHours(20)));
 
 		perform(host, "/api/v1/host/matches/" + matchId + "/confirm", "");
 
 		assertThat(notifications(member)).last()
 				.isEqualTo(new Row("MATCH_CONFIRMED", "매치가 확정됐어요", BODY, matchId, confirmedId, null));
-		assertThat(types(waiting)).isEmpty();
+		assertThat(notifications(waiting)).containsExactly(new Row("APPLICATION_EXPIRED",
+				"호스트가 지금 인원으로 매치를 확정해 신청이 만료됐어요", BODY, matchId, waitingId, null));
 		assertThat(types(host)).doesNotContain("MATCH_CONFIRMED");
 	}
 

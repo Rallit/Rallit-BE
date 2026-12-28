@@ -9,6 +9,7 @@ import com.rallit.domain.match.dto.response.MatchConfirmResponse;
 import com.rallit.domain.match.dto.response.MatchRecruitmentExtendResponse;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchApplication;
+import com.rallit.domain.match.enums.MatchApplicationExpireReason;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.enums.MatchProposalStatus;
 import com.rallit.domain.match.event.MatchEvent;
@@ -50,7 +51,11 @@ public class MatchFollowUpService {
 				occupiedCount(activeApplications, Gender.FEMALE), now);
 		activeApplications.stream()
 				.filter(application -> MatchApplicationStatus.UNCONFIRMED.contains(application.getStatus()))
-				.forEach(application -> application.expire(now));
+				.forEach(application -> {
+					application.expire(now);
+					events.publishEvent(new MatchEvent.ApplicationExpired(application.getId(),
+							MatchApplicationExpireReason.CONFIRMED_WITH_CURRENT_PLAYERS));
+				});
 		matchProposalRepository.findAllByMatchIdAndStatusForUpdate(matchId, MatchProposalStatus.PENDING)
 				.forEach(proposal -> proposal.expire(now));
 		events.publishEvent(new MatchEvent.MatchConfirmed(matchId));

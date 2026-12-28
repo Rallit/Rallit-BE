@@ -1,5 +1,7 @@
 package com.rallit.domain.match.event;
 
+import com.rallit.domain.match.enums.MatchApplicationExpireReason;
+
 public interface MatchEvent {
 
 	record ApplicationReceived(Long applicationId) implements MatchEvent {
@@ -18,6 +20,9 @@ public interface MatchEvent {
 	}
 
 	record ParticipationCanceled(Long applicationId) implements MatchEvent {
+	}
+
+	record ApplicationExpired(Long applicationId, MatchApplicationExpireReason reason) implements MatchEvent {
 	}
 
 	record MatchConfirmed(Long matchId) implements MatchEvent {

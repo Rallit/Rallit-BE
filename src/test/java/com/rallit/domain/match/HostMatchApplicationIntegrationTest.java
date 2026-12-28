@@ -45,6 +45,7 @@ import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.match.exception.MatchApplicationErrorStatus;
 import com.rallit.domain.match.exception.MatchErrorStatus;
 import com.rallit.domain.match.repository.MatchRepository;
+import com.rallit.domain.match.service.MatchApplicationExpiry;
 import com.rallit.domain.match.service.MatchApplicationService;
 import com.rallit.domain.match.service.MatchCancellationService;
 import com.rallit.domain.match.service.MatchFollowUpService;
@@ -101,6 +102,9 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 	@Autowired
 	private MatchApplicationService matchApplicationService;
+
+	@Autowired
+	private MatchApplicationExpiry matchApplicationExpiry;
 
 	@Autowired
 	private MatchCancellationService matchCancellationService;
@@ -492,6 +496,104 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.code").value("SEAT_UNAVAILABLE"));
 
 		assertThat(applicationRow(rejectedId)).isEqualTo(rejectedRow);
+	}
+
+	@Test
+	void acceptDueIsADayAfterApplyingOrAnHourBeforeTheStartWhicheverComesFirst() {
+		User host = activeUser(Gender.MALE);
+		Match later = recruitingMatch(host, 1, 2);
+		Match soon = underCapacityMatch(host, 1, 2);
+		Instant before = clock.instant().truncatedTo(ChronoUnit.MICROS);
+		long laterId = apply(activeUser(Gender.FEMALE), later);
+		long soonId = apply(activeUser(Gender.FEMALE), soon);
+		Instant after = clock.instant();
+
+		assertThat(((Timestamp) applicationRow(laterId).get("accept_due_at")).toInstant())
+				.isBetween(before.plus(1, ChronoUnit.DAYS), after.plus(1, ChronoUnit.DAYS));
+		assertThat(((Timestamp) applicationRow(soonId).get("accept_due_at")).toInstant())
+				.isEqualTo(soon.getCourtSlot().getStartsAt().minus(1, ChronoUnit.HOURS));
+	}
+
+	@Test
+	void hostCannotAnswerOrRestoreAnApplicationAfterTheAcceptDue() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = recruitingMatch(host, 1, 2);
+		long pendingId = apply(activeUser(Gender.FEMALE), match);
+		long rejectedId = apply(activeUser(Gender.FEMALE), match);
+		reject(host, match, rejectedId).andExpect(status().isOk());
+		jdbcTemplate.update("UPDATE match_application SET accept_due_at = ? WHERE id IN (?, ?)",
+				Timestamp.from(clock.instant()), pendingId, rejectedId);
+
+		accept(host, match, pendingId)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("ACCEPT_DUE_PASSED"));
+		reject(host, match, pendingId)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("ACCEPT_DUE_PASSED"));
+		cancelRejection(host, match, rejectedId)
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("ACCEPT_DUE_PASSED"));
+
+		assertThat(applicationStatus(pendingId)).isEqualTo("PENDING");
+		assertThat(applicationStatus(rejectedId)).isEqualTo("REJECTED");
+	}
+
+	@Test
+	void expiryWaitingOnAnAcceptJustBeforeTheDueSeesTheAcceptedApplication() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = recruitingMatch(host, 1, 2);
+		long applicationId = apply(activeUser(Gender.FEMALE), match);
+		Instant dueAt = clock.instant().plus(2, ChronoUnit.SECONDS);
+		jdbcTemplate.update("UPDATE match_application SET accept_due_at = ? WHERE id = ?", Timestamp.from(dueAt),
+				applicationId);
+		CountDownLatch accepted = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					matchApplicationService.accept(host.getId(), match.getId(), applicationId);
+					accepted.countDown();
+					await(release);
+				}));
+		assertThat(accepted.await(30, TimeUnit.SECONDS)).isTrue();
+		Thread.sleep(Math.max(0, Duration.between(clock.instant(), dueAt).toMillis()) + 50);
+		Future<?> expiring = executor.submit(() -> matchApplicationExpiry.expire(match.getId()));
+		awaitBlockedOnLock();
+		assertThat(expiring).isNotDone();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+		expiring.get(30, TimeUnit.SECONDS);
+
+		assertThat(applicationStatus(applicationId)).isEqualTo("PAYMENT_PENDING");
+	}
+
+	@Test
+	void acceptWaitingOnExpirySeesTheExpiredApplication() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = recruitingMatch(host, 1, 2);
+		long applicationId = apply(activeUser(Gender.FEMALE), match);
+		jdbcTemplate.update("UPDATE match_application SET accept_due_at = ? WHERE id = ?",
+				Timestamp.from(clock.instant()), applicationId);
+		CountDownLatch expired = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					matchApplicationExpiry.expire(match.getId());
+					expired.countDown();
+					await(release);
+				}));
+		assertThat(expired.await(30, TimeUnit.SECONDS)).isTrue();
+		Future<Throwable> accepting = executor.submit(
+				() -> catchThrowable(() -> matchApplicationService.accept(host.getId(), match.getId(), applicationId)));
+		awaitBlockedOnLock();
+		assertThat(accepting).isNotDone();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+
+		assertThat(accepting.get(30, TimeUnit.SECONDS)).isInstanceOfSatisfying(GeneralException.class,
+				exception -> assertThat(exception.getCode()).isEqualTo(MatchApplicationErrorStatus.APPLICATION_NOT_PENDING));
+		assertThat(applicationStatus(applicationId)).isEqualTo("EXPIRED");
 	}
 
 	@Test
@@ -1542,8 +1644,8 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	private long insertPendingApplication(Match match, User applicant) {
 		return jdbcTemplate.queryForObject("""
 				INSERT INTO match_application (match_id, applicant_user_id, applicant_gender, status,
-				    refund_policy_agreed_at, created_at, updated_at)
-				VALUES (?, ?, ?, 'PENDING', now(), now(), now())
+				    refund_policy_agreed_at, accept_due_at, created_at, updated_at)
+				VALUES (?, ?, ?, 'PENDING', now(), now() + interval '1 hour', now(), now())
 				RETURNING id
 				""", Long.class, match.getId(), applicant.getId(), applicant.getGender().name());
 	}

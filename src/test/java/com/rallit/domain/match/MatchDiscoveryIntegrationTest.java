@@ -193,8 +193,8 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 		jdbc.update("update match set female_recruit_count = 1 where id = ?", doublesId);
 		jdbc.update("""
 				insert into match_application (match_id, applicant_user_id, applicant_gender, status,
-					refund_policy_agreed_at, created_at, updated_at)
-				values (?, ?, 'FEMALE', 'PENDING', now(), now(), now())
+					refund_policy_agreed_at, accept_due_at, created_at, updated_at)
+				values (?, ?, 'FEMALE', 'PENDING', now(), now() + interval '1 hour', now(), now())
 				""", doublesId, activeUser().getId());
 
 		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
@@ -348,8 +348,8 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 		User accepted = activeUser();
 		jdbc.update("""
 				insert into match_application (match_id, applicant_user_id, applicant_gender, status,
-					refund_policy_agreed_at, created_at, updated_at)
-				values (?, ?, 'FEMALE', 'CONFIRMED', now(), now(), now())
+					refund_policy_agreed_at, accept_due_at, created_at, updated_at)
+				values (?, ?, 'FEMALE', 'CONFIRMED', now(), now() + interval '1 hour', now(), now())
 				""", matchId, accepted.getId());
 		mvc.perform(get("/api/v1/matches/{matchId}", matchId).header("Authorization", bearer))
 				.andExpect(status().isOk())
