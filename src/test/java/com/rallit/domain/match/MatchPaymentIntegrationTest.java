@@ -454,8 +454,8 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 		User applicant = activeUser(Gender.FEMALE);
 		long applicationId = reportedApplication(applicant, match);
 		long lateId = reportedApplication(activeUser(Gender.FEMALE), match);
-		jdbcTemplate.update("UPDATE match_application SET payment_due_at = ? WHERE id = ?",
-				Timestamp.from(clock.instant().minus(1, ChronoUnit.MINUTES)), lateId);
+		Timestamp passedDue = Timestamp.from(clock.instant().minus(1, ChronoUnit.MINUTES));
+		jdbcTemplate.update("UPDATE match_application SET payment_due_at = ? WHERE id = ?", passedDue, lateId);
 
 		rejectReport(applicationId)
 				.andExpect(status().isOk())
@@ -472,7 +472,7 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 				.containsEntry("payment_reported_at", null).containsEntry("closed_at", null);
 		assertThat(applicationRow(lateId)).containsEntry("status", "EXPIRED")
 				.containsEntry("payment_reported_at", null)
-				.hasEntrySatisfying("closed_at", closedAt -> assertThat(closedAt).isNotNull());
+				.hasEntrySatisfying("closed_at", closedAt -> assertThat((Timestamp) closedAt).isAfter(passedDue));
 		reportPayment(applicant, applicationId).andExpect(status().isOk());
 	}
 
