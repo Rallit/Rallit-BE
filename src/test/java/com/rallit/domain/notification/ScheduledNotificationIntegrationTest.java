@@ -516,6 +516,46 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@ParameterizedTest
+	@CsvSource({
+			"2026-12-23T13:59:59.999999, true",
+			"2026-12-23T14:00, false",
+			"2026-12-26T09:30, false"})
+	void expiresOverdueApplicationsLateAtTheirDueButTellsApplicantsOnlyBeforeTheStart(String processedAt,
+			boolean notified) {
+		var match = open(STARTS_AT);
+		var pending = apply(match, member);
+		var payer = member(Gender.MALE);
+		var unpaid = awaitPayment(match, payer, OPENED_AT, seoul("2026-12-21T12:00"));
+
+		runAt(processedAt);
+		runAt(processedAt);
+
+		assertThat(applicationStatus(pending)).isEqualTo("EXPIRED");
+		assertThat(closedAt(pending)).isEqualTo(seoul("2026-12-23T13:00"));
+		assertThat(applicationStatus(unpaid)).isEqualTo("EXPIRED");
+		assertThat(closedAt(unpaid)).isEqualTo(seoul("2026-12-21T12:00"));
+		assertThat(sent(match, "APPLICATION_EXPIRED")).extracting(Row::recipientId)
+				.isEqualTo(notified ? List.of(member.getId(), payer.getId()) : List.of());
+	}
+
+	@Test
+	void tellsAReportedApplicantEvenWhenTheMatchStartedDaysAgo() {
+		var match = open(STARTS_AT);
+		apply(match, member);
+		var payer = member(Gender.MALE);
+		var reported = awaitPayment(match, payer, OPENED_AT, seoul("2026-12-21T12:00"));
+		reported.submitPaymentInfo("홍길동", "01012345678", OPENED_AT);
+		reported.reportPayment(OPENED_AT);
+
+		runAt("2026-12-26T09:30");
+
+		assertThat(applicationStatus(reported)).isEqualTo("EXPIRED");
+		assertThat(closedAt(reported)).isEqualTo(STARTS_AT);
+		assertThat(sent(match, "APPLICATION_EXPIRED")).containsExactly(new Row(payer, "APPLICATION_EXPIRED",
+				"경기 전까지 입금을 확인하지 못해 신청이 만료됐어요", TIME_AND_PLACE, reported.getId(), null));
+	}
+
+	@ParameterizedTest
 	@CsvSource({"2026-12-30T13:00, true", "2026-12-30T13:00:00.000001, false"})
 	void listsAnApplicationExpiredLateForSevenDaysFromItsDue(String processedAt, boolean listed) {
 		var application = apply(open(STARTS_AT), member);
