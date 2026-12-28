@@ -10,6 +10,7 @@ import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.event.MatchEvent;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
 import com.rallit.domain.match.repository.MatchProposalRepository;
+import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.notification.entity.Notification;
 import com.rallit.domain.notification.enums.NotificationType;
 import com.rallit.domain.notification.repository.NotificationRepository;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class MatchNotificationListener {
 
 	private final NotificationRepository notifications;
+	private final MatchRepository matches;
 	private final MatchApplicationRepository applications;
 	private final MatchProposalRepository proposals;
 	private final NotificationWriter writer;
@@ -65,6 +67,7 @@ public class MatchNotificationListener {
 					case MATCH_STARTED -> "경기 전까지 입금을 확인하지 못해 신청이 만료됐어요";
 					case RECRUITMENT_FILLED -> "모집 인원이 다 차서 신청이 만료됐어요";
 					case CONFIRMED_WITH_CURRENT_PLAYERS -> "호스트가 지금 인원으로 매치를 확정해 신청이 만료됐어요";
+					case CONFIRMED_AT_FINAL_DEADLINE -> "입금 확인 전에 매치가 지금 인원으로 확정돼 신청이 만료됐어요";
 				});
 	}
 
@@ -83,16 +86,26 @@ public class MatchNotificationListener {
 
 	@EventListener
 	public void on(MatchEvent.MatchConfirmed event) {
-		applications.findAllWithApplicantByMatchIdAndStatusIn(event.matchId(), List.of(MatchApplicationStatus.CONFIRMED))
-				.forEach(application -> notifyApplicant(NotificationType.MATCH_CONFIRMED, application, "매치가 확정됐어요"));
+		notifyConfirmedParticipants(event.matchId());
 	}
 
 	@EventListener
 	public void on(MatchEvent.MatchCanceled event) {
-		applications.findAllWithApplicantByMatchIdAndStatusIn(event.matchId(), List.of(MatchApplicationStatus.CANCELED))
-				.stream()
-				.filter(application -> application.getCancelReason() == MatchApplicationCancelReason.MATCH_CANCELED)
-				.forEach(application -> notifyApplicant(NotificationType.MATCH_CANCELED, application, "매치가 취소됐어요"));
+		notifyCanceledApplicants(event.matchId());
+	}
+
+	@EventListener
+	public void on(MatchEvent.MatchConfirmedAtFinalDeadline event) {
+		notifyConfirmedParticipants(event.matchId());
+		notifyHost(NotificationType.MATCH_CONFIRMED, matches.getReferenceById(event.matchId()),
+				"경기 1시간 전이라 지금 인원으로 매치가 확정됐어요");
+	}
+
+	@EventListener
+	public void on(MatchEvent.MatchCanceledAtFinalDeadline event) {
+		notifyCanceledApplicants(event.matchId());
+		notifyHost(NotificationType.MATCH_CANCELED, matches.getReferenceById(event.matchId()),
+				"경기 1시간 전까지 확정된 참가자가 없어 매치가 취소됐어요");
 	}
 
 	@EventListener
@@ -114,6 +127,24 @@ public class MatchNotificationListener {
 	public void on(MatchEvent.ProposalRejectionCanceled event) {
 		notifications.deleteByDedupeKey(
 				Notification.dedupeKey(NotificationType.PROPOSAL_REJECTED, event.proposalId()));
+	}
+
+	private void notifyConfirmedParticipants(Long matchId) {
+		applications.findAllWithApplicantByMatchIdAndStatusIn(matchId, List.of(MatchApplicationStatus.CONFIRMED))
+				.forEach(application -> notifyApplicant(NotificationType.MATCH_CONFIRMED, application, "매치가 확정됐어요"));
+	}
+
+	private void notifyCanceledApplicants(Long matchId) {
+		applications.findAllWithApplicantByMatchIdAndStatusIn(matchId, List.of(MatchApplicationStatus.CANCELED))
+				.stream()
+				.filter(application -> application.getCancelReason() == MatchApplicationCancelReason.MATCH_CANCELED)
+				.forEach(application -> notifyApplicant(NotificationType.MATCH_CANCELED, application, "매치가 취소됐어요"));
+	}
+
+	private void notifyHost(NotificationType type, Match match, String title) {
+		writer.save(Notification.of(type, match.getHost(), match, null, title, MatchNotificationText.summary(match),
+				Notification.dedupeKey(type.name(), match.getId(), match.getHost().getId(),
+						match.getCourtSlot().getStartsAt())));
 	}
 
 	private void notifyHost(NotificationType type, MatchApplication application, String title) {

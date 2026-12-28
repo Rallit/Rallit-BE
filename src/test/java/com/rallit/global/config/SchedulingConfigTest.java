@@ -12,6 +12,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.rallit.domain.match.service.MatchApplicationExpiry;
 import com.rallit.domain.match.service.MatchApplicationExpiryJob;
+import com.rallit.domain.match.service.MatchFinalDeadlineFollowUp;
+import com.rallit.domain.match.service.MatchFinalDeadlineFollowUpJob;
 import com.rallit.domain.notification.client.WebPushClient;
 import com.rallit.domain.notification.entity.Notification;
 import com.rallit.domain.notification.entity.PushSubscription;
@@ -95,6 +97,15 @@ class SchedulingConfigTest {
 	void looksForOverdueApplicationsEveryMinute() {
 		contexts.withBean(MatchApplicationExpiry.class, () -> mock(MatchApplicationExpiry.class))
 				.withBean(MatchApplicationExpiryJob.class)
+				.run(context -> assertThat(context.getBean(ScheduledTaskHolder.class).getScheduledTasks()).singleElement()
+						.extracting(ScheduledTask::getTask).isInstanceOfSatisfying(CronTask.class,
+								task -> assertThat(task.getExpression()).isEqualTo("0 * * * * *")));
+	}
+
+	@Test
+	void looksForMatchesPastTheFinalDeadlineEveryMinute() {
+		contexts.withBean(MatchFinalDeadlineFollowUp.class, () -> mock(MatchFinalDeadlineFollowUp.class))
+				.withBean(MatchFinalDeadlineFollowUpJob.class)
 				.run(context -> assertThat(context.getBean(ScheduledTaskHolder.class).getScheduledTasks()).singleElement()
 						.extracting(ScheduledTask::getTask).isInstanceOfSatisfying(CronTask.class,
 								task -> assertThat(task.getExpression()).isEqualTo("0 * * * * *")));

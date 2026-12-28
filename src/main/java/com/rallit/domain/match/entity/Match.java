@@ -195,7 +195,18 @@ public class Match extends BaseEntity {
 
 	public void confirmWithCurrentPlayers(int maleOccupiedCount, int femaleOccupiedCount, Instant confirmedAt) {
 		validateUnderCapacityFollowUp(maleOccupiedCount, femaleOccupiedCount, confirmedAt);
-		if (maleOccupiedCount + femaleOccupiedCount == 0) {
+		confirmCurrentPlayers(maleOccupiedCount + femaleOccupiedCount, confirmedAt);
+	}
+
+	public void confirmAtFinalDeadline(int occupiedCount, Instant confirmedAt) {
+		if (status != MatchStatus.RECRUITING) {
+			throw new GeneralException(MatchErrorStatus.MATCH_NOT_RECRUITING);
+		}
+		confirmCurrentPlayers(occupiedCount, confirmedAt);
+	}
+
+	private void confirmCurrentPlayers(int occupiedCount, Instant confirmedAt) {
+		if (occupiedCount == 0) {
 			throw new GeneralException(MatchErrorStatus.MATCH_NO_PARTICIPANTS);
 		}
 		this.status = MatchStatus.CONFIRMED;

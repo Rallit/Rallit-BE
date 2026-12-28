@@ -216,6 +216,15 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 	@Query("select m.host.id from Match m where m.id = :id")
 	Optional<Long> findHostIdById(@Param("id") Long id);
 
+	@Query("""
+			select m.id from Match m
+			join m.courtSlot s
+			where m.status = com.rallit.domain.match.enums.MatchStatus.RECRUITING
+			and s.startsAt <= timestampadd(hour, 1, :now) and s.startsAt > :now
+			order by m.id
+			""")
+	List<Long> findRecruitingIdsPastFinalDeadline(@Param("now") Instant now);
+
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select m from Match m where m.id = :id")
 	Optional<Match> findByIdForUpdate(@Param("id") Long id);
