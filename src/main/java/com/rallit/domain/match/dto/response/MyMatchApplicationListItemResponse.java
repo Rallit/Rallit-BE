@@ -18,7 +18,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 public record MyMatchApplicationListItemResponse(Long applicationId, MatchApplicationStatus applicationStatus,
 		MatchApplicationCancelReason cancelReason, Instant appliedAt,
-		@Schema(description = "신청이 거절·취소·만료된 시각. 진행 중인 신청은 null", types = {"string", "null"})
+		@Schema(description = "신청이 거절·취소·만료된 시각. 수락 기한이나 입금 기한이 지나 만료됐으면 그 기한, "
+				+ "확인 대기로 경기가 시작돼 만료됐으면 경기 시작 시각. 진행 중인 신청은 null", types = {"string", "null"})
 		Instant closedAt,
 		Long matchId, MatchStatus matchStatus,
 		List<MatchType> matchTypes, Instant startsAt, Instant endsAt, String courtName, String courtAddress, String courtNumber,
