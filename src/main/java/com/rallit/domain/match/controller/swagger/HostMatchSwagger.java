@@ -1,9 +1,9 @@
 package com.rallit.domain.match.controller.swagger;
 
 import com.rallit.domain.match.dto.request.MatchCancelRequest;
+import com.rallit.domain.match.dto.response.HostMatchListItemResponse;
 import com.rallit.domain.match.dto.response.MatchCancelResponse;
 import com.rallit.domain.match.dto.response.MatchConfirmResponse;
-import com.rallit.domain.match.dto.response.MatchListItemResponse;
 import com.rallit.domain.match.dto.response.MatchRecruitmentExtendResponse;
 import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.global.apiPayload.ApiResponse;
@@ -22,6 +22,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import java.util.List;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -42,6 +43,18 @@ public interface HostMatchSwagger {
 					**`statuses`를 생략하거나 빈 값으로 보낼 때 (제안할 매치 고르기)**
 
 					- 내가 연 매치 중 모집 중(`RECRUITING`)이고 모집 마감과 최종 마감(경기 시작 1시간 전)이 모두 지나지 않은 매치만 나옵니다.
+					- `recipientUserId`로 제안받을 회원을 보내면 항목마다 `proposalBlockReason`이 추가됩니다. 그 회원에게 제안할 수 있으면 `null`이고, 제안할 수 없으면 아래 값입니다. 제안할 수 없는 매치도 목록에서 빠지지 않습니다.
+					- 값은 지금 그 매치로 `POST /api/v1/proposals`를 요청하면 받을 오류 코드와 같습니다. 여러 이유에 해당하면 표에서 위에 있는 값입니다.
+					- 조회한 뒤에 상태가 바뀔 수 있으므로 제안을 보낼 때 다시 검사합니다.
+
+					| `proposalBlockReason` | 상황 |
+					| --- | --- |
+					| `RECIPIENT_NOT_ACCEPTING_PROPOSALS` | 제안을 받지 않는 회원입니다. 모든 매치가 이 값입니다 |
+					| `GENDER_NOT_RECRUITED` | 매치가 그 회원의 성별을 모집하지 않습니다 |
+					| `RECIPIENT_ALREADY_APPLIED` | 그 회원이 이미 신청했거나 참가 중입니다 |
+					| `RECRUITMENT_FULL` | 그 회원의 성별 자리가 찼습니다 |
+					| `PROPOSAL_REJECTED` | 그 회원이 이 매치의 제안을 거절했습니다 |
+					| `PROPOSAL_DUPLICATED` | 이 매치로 보낸 제안이 응답 대기 중입니다 |
 
 					**공통**
 
@@ -57,13 +70,17 @@ public interface HostMatchSwagger {
 											value = HostMatchApplicationExamples.HOST_MATCHES_BY_STATUS),
 									@ExampleObject(name = "제안할 매치 고르기",
 											value = HostMatchApplicationExamples.HOST_MATCHES),
+									@ExampleObject(name = "제안받을 회원을 보낸 경우",
+											value = HostMatchApplicationExamples.HOST_MATCHES_FOR_PROPOSAL),
 									@ExampleObject(name = "연 매치 없음", value = MatchDiscoveryExamples.EMPTY_LIST)
 							})),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
-					description = "조회할 수 없는 상태가 있거나, 페이지 값이 올바르지 않거나 결과 범위를 벗어났습니다.",
+					description = "조회할 수 없는 상태가 있거나, `statuses`와 `recipientUserId`를 함께 보냈거나, 본인을 제안받을 회원으로 보냈거나, "
+							+ "페이지 값이 올바르지 않거나 결과 범위를 벗어났습니다.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ApiResponse.class), examples = {
 									@ExampleObject(name = "조회할 수 없는 상태", value = MatchDiscoveryExamples.BAD_REQUEST),
+									@ExampleObject(name = "본인에게 제안", value = MatchProposalExamples.PROPOSAL_TO_SELF),
 									@ExampleObject(name = "페이지 범위 초과",
 											value = MatchDiscoveryExamples.PAGE_OUT_OF_RANGE)
 							})),
@@ -71,9 +88,20 @@ public interface HostMatchSwagger {
 					description = "서비스 Bearer 토큰 누락, 만료 또는 인증 실패",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ApiResponse.class),
-							examples = @ExampleObject(name = "인증 필요", value = HostMatchApplicationExamples.UNAUTHORIZED)))
+							examples = @ExampleObject(name = "인증 필요", value = HostMatchApplicationExamples.UNAUTHORIZED))),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403",
+					description = "온보딩을 완료하지 않은 회원이 `recipientUserId`를 보냈습니다. 보내지 않으면 온보딩을 완료하지 않아도 조회할 수 있습니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class),
+							examples = @ExampleObject(name = "온보딩 미완료",
+									value = MatchProposalExamples.ONBOARDING_REQUIRED))),
+			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+					description = "`recipientUserId`로 보낸 회원이 없거나 온보딩을 완료하지 않았습니다.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ApiResponse.class),
+							examples = @ExampleObject(name = "회원 없음", value = MatchProposalExamples.USER_NOT_FOUND)))
 	})
-	ResponseEntity<ApiResponse<PageResponse<MatchListItemResponse>>> list(
+	ResponseEntity<ApiResponse<PageResponse<HostMatchListItemResponse>>> list(
 			@Parameter(hidden = true) UserDetails principal,
 			@Parameter(description = "조회할 매치 상태. 하나 이상 일치하면 포함합니다. "
 					+ "`statuses=RECRUITING&statuses=CONFIRMED` 또는 `statuses=RECRUITING,CONFIRMED`로 전달할 수 있습니다. "
@@ -81,6 +109,9 @@ public interface HostMatchSwagger {
 					array = @ArraySchema(schema = @Schema(type = "string",
 							allowableValues = {"RECRUITING", "CONFIRMED"})))
 			List<@NotNull MatchStatus> statuses,
+			@Parameter(description = "경기 제안을 받을 회원 ID. 보내면 항목마다 그 회원에게 제안할 수 없는 이유 `proposalBlockReason`을 줍니다. "
+					+ "`statuses`와 함께 보내면 400입니다.", example = "11")
+			@Positive Long recipientUserId,
 			@Parameter(description = "0부터 시작하는 페이지. 첫 페이지 이후 결과 범위를 벗어나면 400입니다.")
 			@Min(0) @Max(10000) int page,
 			@Parameter(description = "페이지당 요청할 최대 항목 수")

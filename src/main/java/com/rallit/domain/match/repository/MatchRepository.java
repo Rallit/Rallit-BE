@@ -186,9 +186,9 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			join fetch s.court c
 			left join fetch c.area
 			join fetch m.host
-			where m.id = :id and m.status = :matchStatus and s.startsAt > :now
+			where m.id = :id and m.status in :statuses and s.startsAt > :now
 			""")
-	Optional<Match> findDiscoveryDetail(Long id, MatchStatus matchStatus, Instant now);
+	Optional<Match> findDiscoveryDetail(Long id, Collection<MatchStatus> statuses, Instant now);
 
 	@Query(value = """
 			select m from Match m

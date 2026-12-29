@@ -454,8 +454,8 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 		User applicant = activeUser(Gender.FEMALE);
 		long applicationId = reportedApplication(applicant, match);
 		long lateId = reportedApplication(activeUser(Gender.FEMALE), match);
-		jdbcTemplate.update("UPDATE match_application SET payment_due_at = ? WHERE id = ?",
-				Timestamp.from(clock.instant().minus(1, ChronoUnit.MINUTES)), lateId);
+		Timestamp passedDue = Timestamp.from(clock.instant().minus(1, ChronoUnit.MINUTES));
+		jdbcTemplate.update("UPDATE match_application SET payment_due_at = ? WHERE id = ?", passedDue, lateId);
 
 		rejectReport(applicationId)
 				.andExpect(status().isOk())
@@ -472,7 +472,7 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 				.containsEntry("payment_reported_at", null).containsEntry("closed_at", null);
 		assertThat(applicationRow(lateId)).containsEntry("status", "EXPIRED")
 				.containsEntry("payment_reported_at", null)
-				.hasEntrySatisfying("closed_at", closedAt -> assertThat(closedAt).isNotNull());
+				.hasEntrySatisfying("closed_at", closedAt -> assertThat((Timestamp) closedAt).isAfter(passedDue));
 		reportPayment(applicant, applicationId).andExpect(status().isOk());
 	}
 
@@ -575,9 +575,19 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 		jdbcTemplate.update("UPDATE match SET recruitment_deadline = ? WHERE id = ?",
 				Timestamp.from(clock.instant().minus(1, ChronoUnit.MINUTES)), closed.getId());
 
+		for (var viewer : Map.of(leaving, reopened, late, closed).entrySet()) {
+			detail(viewer.getKey(), viewer.getValue()).andExpect(status().isOk())
+					.andExpect(jsonPath("$.result.matchStatus").value("CONFIRMED"));
+		}
+
 		cancel(leaving, leavingId).andExpect(status().isOk());
 		cancel(late, lateId).andExpect(status().isOk());
 
+		detail(leaving, reopened).andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.matchStatus").value("RECRUITING"))
+				.andExpect(jsonPath("$.result.canApply").value(true));
+		detail(late, closed).andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("MATCH_NOT_FOUND"));
 		assertThat(jdbcTemplate.queryForMap("SELECT status, confirmed_at, confirmation_type FROM match WHERE id = ?",
 				reopened.getId()))
 				.containsEntry("status", "RECRUITING").containsEntry("confirmed_at", null)
@@ -780,6 +790,10 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 	private ResultActions cancel(User user, long applicationId) throws Exception {
 		return mvc.perform(post("/api/v1/applications/{id}/cancel", applicationId)
 				.header("Authorization", bearer(user)));
+	}
+
+	private ResultActions detail(User user, Match match) throws Exception {
+		return mvc.perform(get("/api/v1/matches/{matchId}", match.getId()).header("Authorization", bearer(user)));
 	}
 
 	private ResultActions confirmPayment(long applicationId) throws Exception {

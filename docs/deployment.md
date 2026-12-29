@@ -109,7 +109,7 @@ chmod 600 .env
 | `FRONTEND_CALLBACK_URL`, `ADMIN_FRONTEND_CALLBACK_URL` | 배포된 일반·운영자 FE의 로그인 완료 주소 |
 | `SERVICE_ORIGINS`, `ADMIN_ORIGINS` | 배포된 FE의 정확한 Origin. 여러 개면 쉼표로 구분 |
 | `AWS_REGION`, `S3_BUCKET`, `S3_PRESIGNED_*` | 이미지 저장소 설정. [5장](#5-s3-이미지-저장소) 참고 |
-| `SCHEDULING_ENABLED` | 선택. 시간 맞춰 도는 작업 사용 여부(기본 `true`). `false`면 경기 예정, 제안 답장 기한 지남, 인원 미달 알림이 만들어지지 않음 |
+| `SCHEDULING_ENABLED` | 선택. 시간 맞춰 도는 작업 사용 여부(기본 `true`). `false`면 기한이 지난 참가 신청이 자동으로 만료되지 않고, 경기 예정, 제안 답장 기한 지남, 인원 미달, 입금 기한 알림이 만들어지지 않음 |
 | `PAYMENT_ACCOUNT_BANK`, `PAYMENT_ACCOUNT_NUMBER`, `PAYMENT_ACCOUNT_HOLDER` | 참가비를 받을 랠릿 계좌의 은행, 계좌번호, 예금주. 호스트가 수락한 게스트의 신청 상세에 보여 줌. 비우면 계좌 정보 없이 응답 |
 | `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY` | 웹 푸시 서명 키(VAPID). `npx web-push generate-vapid-keys`가 출력하는 두 값을 환경마다 따로 설정. 둘 다 비우면 웹 푸시를 보내지 않고, 하나만 있으면 앱이 시작되지 않음. **공개키를 바꾸면 기존 구독이 모두 무효가 되므로 재배포할 때 새로 만들지 않음** |
 | `WEB_PUSH_SUBJECT` | 선택. 푸시 서버가 연락할 `https://` 주소(기본 `https://rallit.co.kr`). `localhost`는 Safari 푸시 서버가 거절 |
@@ -198,6 +198,31 @@ delete from notification
 where type in ('PROPOSAL_EXPIRED', 'MATCH_UNDER_CAPACITY')
    or (type = 'MATCH_REMINDER' and match_application_id is null);
 ```
+
+신청 자동 만료가 없던 이미지(V42 마이그레이션 이전)로 되돌리면 두 가지가 실패합니다. 이전 이미지는 `accept_due_at`을 채우지 않아 새 참가 신청이 저장되지 않고, 신청 만료나 입금 기한 알림을 받은 회원의 알림 목록이 500으로 실패합니다. 자동 복구도 같으므로, 되돌린 뒤 바로 아래 SQL을 실행합니다. 지운 신청 만료 알림은 다시 배포해도 생기지 않습니다.
+
+```sql
+alter table match_application alter column accept_due_at drop not null;
+delete from notification where type in ('APPLICATION_EXPIRED', 'PAYMENT_DUE_SOON');
+```
+
+이 SQL은 V41까지 적용된 이미지로 되돌릴 때만 충분합니다. 그보다 오래된 이미지는 SQL을 실행해도 다른 기능이 실패합니다. 예를 들어 확정 방식(`confirmation_type`)을 저장하지 않아 V41의 제약 때문에 지금 인원으로 진행이 실패하고, 확인 대기(`PAYMENT_REPORTED`) 상태를 몰라 이 상태의 신청을 읽지 못합니다.
+
+다시 배포할 때 이미 적용한 V42는 다시 실행되지 않습니다. 배포가 성공해 새 이미지로 바뀐 것을 확인한 뒤 바로 아래 SQL로 되돌린 동안 들어온 신청의 수락 기한을 채우고 제약을 다시 겁니다. SQL을 실행하기 전까지는 기한이 빈 신청의 수락과 거절이 실패하고, 같은 매치의 다른 신청도 만료되지 않습니다. 이전 이미지가 떠 있을 때 실행하면 새 참가 신청이 다시 저장되지 않습니다.
+
+```sql
+begin;
+lock table match_application;
+update match_application a
+set accept_due_at = least(a.created_at + interval '24 hours', s.starts_at - interval '1 hour')
+from match m
+join court_slot s on s.id = m.court_slot_id
+where m.id = a.match_id and a.accept_due_at is null;
+alter table match_application alter column accept_due_at set not null;
+commit;
+```
+
+SQL을 실행하면 되돌린 동안 기한이 지난 신청이 1분 안에 만료되고, 경기가 이미 끝났어도 신청자에게 만료 알림이 갑니다. `SCHEDULING_ENABLED`가 `false`면 만료도 알림도 실행되지 않으므로, 서버 `.env`에서 `true`로 바꾸고 다시 배포합니다.
 
 배포에 성공하면 최근 성공 이미지 3개만 남기고 같은 저장소의 나머지 태그를 삭제합니다. 정리에 실패하면 경고만 남기고, 볼륨은 건드리지 않습니다. 디스크가 이미 가득 차서 이미지 Pull이 실패하면 정리까지 진행되지 않으므로 직접 공간을 확보합니다.
 

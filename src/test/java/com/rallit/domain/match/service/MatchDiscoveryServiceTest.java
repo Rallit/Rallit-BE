@@ -13,7 +13,9 @@ import java.util.List;
 import java.util.Optional;
 
 import com.rallit.domain.match.dto.response.MatchDetailResponse;
+import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
+import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
 import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.region.repository.AreaRepository;
@@ -51,23 +53,42 @@ class MatchDiscoveryServiceTest {
 		assertThat(detail.myApplicationStatus()).isEqualTo(MatchApplicationStatus.PENDING);
 	}
 
+	@Test
+	void confirmedDetailStaysConsistentWhenMyParticipationIsCanceledDuringTheRequest() {
+		myApplicationStatusesChange(List.of(MatchApplicationStatus.CONFIRMED), List.of());
+		var match = match();
+		match.confirmIfFilled(match.getMaleRecruitCount(), match.getFemaleRecruitCount(), EntityFixtures.MATCH_STARTS_AT);
+
+		var detail = detail(match);
+
+		assertThat(detail.matchStatus()).isEqualTo(MatchStatus.CONFIRMED);
+		assertThat(detail.myApplicationStatus()).isEqualTo(MatchApplicationStatus.CONFIRMED);
+	}
+
 	private void myApplicationStatusesChange(List<MatchApplicationStatus> before, List<MatchApplicationStatus> after) {
 		when(applications.findStatusesByMatchIdAndApplicantIdAndStatusIn(any(), anyLong(), any()))
 				.thenReturn(before, after);
 	}
 
 	private MatchDetailResponse detail() {
+		return detail(match());
+	}
+
+	private static Match match() {
 		var host = user(HOST_ID, Gender.MALE);
-		var applicant = user(APPLICANT_ID, Gender.FEMALE);
-		var match = EntityFixtures.match(
+		return EntityFixtures.match(
 				EntityFixtures.courtSlot(EntityFixtures.court(), host, "1", EntityFixtures.MATCH_STARTS_AT), host);
+	}
+
+	private MatchDetailResponse detail(Match match) {
+		var applicant = user(APPLICANT_ID, Gender.FEMALE);
 		var matches = mock(MatchRepository.class);
 		when(matches.findDiscoveryDetail(anyLong(), any(), any())).thenReturn(Optional.of(match));
 		var users = mock(UserRepository.class);
 		when(users.findById(APPLICANT_ID)).thenReturn(Optional.of(applicant));
 		var clock = Clock.fixed(match.getRecruitmentDeadline().minus(Duration.ofDays(1)), ZoneOffset.UTC);
-		return new MatchDiscoveryService(matches, applications, new MatchApplicationEligibility(applications), users,
-				mock(AreaRepository.class), clock).detail(MATCH_ID, APPLICANT_ID);
+		return new MatchDiscoveryService(matches, applications, new MatchApplicationEligibility(applications),
+				mock(MatchProposalEligibility.class), users, mock(AreaRepository.class), clock).detail(MATCH_ID, APPLICANT_ID);
 	}
 
 	private static User user(long id, Gender gender) {

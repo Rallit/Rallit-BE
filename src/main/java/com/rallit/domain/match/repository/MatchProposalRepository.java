@@ -1,6 +1,7 @@
 package com.rallit.domain.match.repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -37,6 +38,13 @@ public interface MatchProposalRepository extends JpaRepository<MatchProposal, Lo
 			and p.status <> com.rallit.domain.match.enums.MatchProposalStatus.EXPIRED
 			""")
 	Optional<MatchProposal> findUnexpiredForUpdate(Long matchId, Long recipientId);
+
+	@Query("""
+			select p from MatchProposal p
+			where p.match.id in :matchIds and p.recipient.id = :recipientId
+			and p.status <> com.rallit.domain.match.enums.MatchProposalStatus.EXPIRED
+			""")
+	List<MatchProposal> findUnexpiredByMatchIdsAndRecipientId(Collection<Long> matchIds, Long recipientId);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select p from MatchProposal p where p.match.id = :matchId and p.status = :status order by p.id")

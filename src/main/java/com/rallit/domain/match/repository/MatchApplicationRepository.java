@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
@@ -71,6 +72,22 @@ public interface MatchApplicationRepository extends JpaRepository<MatchApplicati
 			""")
 	List<MatchApplicationCount> countByMatchIdsAndStatuses(@Param("matchIds") Collection<Long> matchIds,
 			@Param("statuses") Collection<MatchApplicationStatus> statuses);
+
+	@Query("""
+			select a.match.id as matchId, count(a) as count from MatchApplication a
+			where a.match.id in :matchIds and a.applicantGender = :gender and a.status in :statuses
+			group by a.match.id
+			""")
+	List<MatchApplicationCount> countByMatchIdsAndApplicantGenderAndStatuses(
+			@Param("matchIds") Collection<Long> matchIds, @Param("gender") Gender gender,
+			@Param("statuses") Collection<MatchApplicationStatus> statuses);
+
+	@Query("""
+			select a.match.id from MatchApplication a
+			where a.match.id in :matchIds and a.applicant.id = :applicantId and a.status in :statuses
+			""")
+	Set<Long> findMatchIdsByApplicantIdAndStatuses(@Param("matchIds") Collection<Long> matchIds,
+			@Param("applicantId") Long applicantId, @Param("statuses") Collection<MatchApplicationStatus> statuses);
 
 	@Query("""
 			select a from MatchApplication a
