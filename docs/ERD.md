@@ -254,6 +254,15 @@ erDiagram
         varchar p256dh
         varchar auth
     }
+    ADMIN_ACCESS_LOG {
+        bigint id PK
+        bigint admin_user_id
+        varchar ip_address
+        varchar action
+        bigint target_user_id
+        bigint match_application_id
+        timestamptz accessed_at
+    }
     IMAGE_UPLOAD {
         uuid id PK
         bigint owner_id FK
@@ -280,6 +289,7 @@ erDiagram
 - **알림:** 매치, 신청, 제안의 상태를 바꾸는 트랜잭션에서 알림(`notification`)을 함께 저장합니다. 경기 예정, 제안 답장 기한 지남, 인원 미달, 경기 결과 입력 알림은 1분마다 때가 된 매치를 찾아 저장합니다. 제목과 본문은 만들 때의 문구를 그대로 보관하고, 분류와 상대 프로필 사진은 매치, 신청(`match_application_id`), 제안(`match_proposal_id`) 참조로 계산합니다. 같은 일로 두 번 생기지 않도록 `dedupe_key`에 알림 종류와 신청 또는 제안 ID를 저장합니다. 경기 예정, 인원 미달, 경기 결과 입력은 매치 ID, 받는 회원 ID, 경기 시작 시각을 저장하고, 경기 예정은 전날과 2시간 전도 구분합니다.
 - **웹 푸시:** 회원이 알림을 허용한 브라우저를 `push_subscription`에 저장하고, 알림이 커밋된 뒤 각 브라우저의 푸시 서버로 보냅니다. `endpoint`는 브라우저마다 하나이며, 다른 회원이 같은 브라우저를 등록하면 그 회원의 것으로 바뀝니다. 푸시 서버가 만료됐다고 답한 구독은 지웁니다. 보낸 기록은 남기지 않습니다.
 - **이미지:** 프로필·코트 썸네일 이미지는 S3 Presigned URL로 업로드하고, DB에는 URL 대신 객체 키(`profile_image_key`, `thumbnail_image_key`)만 저장합니다. 업로드 발급 이력은 `image_upload`로 관리하며, `target_id`는 `purpose`에 따라 회원 ID(`PROFILE`, `RESERVATION_SCAN`) 또는 코트 ID(`COURT`)를 가리킵니다.
+- **운영자 접속기록:** 운영자가 회원의 정보를 조회하거나 처리하면 같은 트랜잭션에서 `admin_access_log`에 신청마다 한 줄을 저장합니다. 저장하지 못하면 조회와 처리도 실패합니다. 회원 행이 없어져도 기록은 남아야 하므로 외래 키를 걸지 않고 ID만 저장합니다. 트리거가 수정과 삭제를 거절합니다. 회원의 정보를 보여 주거나 바꾸는 운영자 API를 더할 때도 같은 트랜잭션에서 저장하고, 한 일은 `AdminAccessAction`에 값을 더합니다.
 - **삭제:** 결제·정산 기록 보존을 위해 회원과 매치는 물리 삭제하지 않습니다.
 
 ## 3. 주요 제약조건
@@ -300,4 +310,4 @@ erDiagram
 
 - 현재 범위는 MVP로 제한합니다.
 - 결제·환불·정산의 세부 정책은 기능 구현 시 확정합니다.
-- 실제 스키마는 `src/main/resources/db/migration`의 Flyway 마이그레이션(V1~V23)을 기준으로 합니다.
+- 실제 스키마는 `src/main/resources/db/migration`의 Flyway 마이그레이션을 기준으로 합니다.
