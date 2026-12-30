@@ -54,6 +54,7 @@ public interface NotificationSwagger {
 					| `MATCH_UNDER_CAPACITY` 인원 미달(시작 3시간 전) | 호스트 | 신청자 관리. `recruitment.underCapacityFollowUpRequired`가 `true`면 인원 미달(MCH-02-06), 모집을 연장했으면 `false`라 MCH-02-01 | `matchId` |
 					| `MATCH_RESULT_REMINDER` 경기 결과 입력(확정 24시간 전에도 게임 기록이 없음) | 호스트와 확정된 참가자 | 경기 결과 입력(MCH-05-01) | `matchId` |
 					| `PROPOSAL_RECEIVED` 제안 도착 | 제안받은 회원 | 받은 제안(PLY-03-01) | `proposalId` |
+					| `PROPOSAL_ACCEPTED` 제안 수락 | 제안을 보낸 호스트 | 보낸 제안(PLY-01-04) | `proposalId` |
 					| `PROPOSAL_REJECTED` 제안 거절 | 제안을 보낸 호스트 | 보낸 제안(PLY-01-04) | `proposalId` |
 					| `PROPOSAL_EXPIRED` 답장 기한 지남 | 제안을 보낸 호스트 | 보낸 제안(PLY-01-04) | `proposalId` |
 
