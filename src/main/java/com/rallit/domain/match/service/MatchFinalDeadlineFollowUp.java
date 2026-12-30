@@ -64,9 +64,10 @@ public class MatchFinalDeadlineFollowUp {
 		activeApplications.stream()
 				.filter(application -> MatchApplicationStatus.UNCONFIRMED.contains(application.getStatus()))
 				.forEach(application -> {
-					MatchApplicationExpireReason reason = application.overdueReason(now)
-							.orElse(MatchApplicationExpireReason.CONFIRMED_AT_FINAL_DEADLINE);
-					application.expire(now);
+					MatchApplicationExpireReason reason = application.expireIfOverdue(now).orElseGet(() -> {
+						application.expire(now);
+						return MatchApplicationExpireReason.CONFIRMED_AT_FINAL_DEADLINE;
+					});
 					events.publishEvent(new MatchEvent.ApplicationExpired(application.getId(), reason));
 				});
 		expireProposals(match, now);
