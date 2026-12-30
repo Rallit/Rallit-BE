@@ -24,6 +24,16 @@ erDiagram
     USERS ||--o{ MATCH_APPLICATION : applies
     MATCH ||--o{ MATCH_PROPOSAL : "offered by"
     USERS ||--o{ MATCH_PROPOSAL : receives
+    MATCH ||--o{ MATCH_GAME : records
+    MATCH_GAME ||--|{ MATCH_GAME_PLAYER : includes
+    USERS ||--o{ MATCH_GAME_PLAYER : plays
+    MATCH ||--o{ MATCH_ATTENDANCE : marks
+    USERS ||--o{ MATCH_ATTENDANCE : attends
+    MATCH ||--o| MATCH_RESULT : "confirmed as"
+    MATCH_RESULT ||--o{ MATCH_RESULT_PLAYER : includes
+    USERS ||--o{ MATCH_RESULT_PLAYER : earns
+    MATCH ||--o{ MATCH_RESULT_REPORT : receives
+    USERS ||--o{ MATCH_RESULT_REPORT : reports
     USERS ||--o{ MATCH_REQUEST : saves
     MATCH_APPLICATION ||--o{ PAYMENT : attempts
     PAYMENT ||--o{ PAYMENT_REFUND : refunds
@@ -148,6 +158,46 @@ erDiagram
         timestamptz reply_due_at
         timestamptz responded_at
     }
+    MATCH_GAME {
+        bigint id PK
+        bigint match_id FK
+        int winner_score
+        int loser_score
+        bigint modified_by_user_id FK
+        bigint version
+    }
+    MATCH_GAME_PLAYER {
+        bigint match_game_id PK,FK
+        bigint user_id PK,FK
+        varchar outcome
+    }
+    MATCH_ATTENDANCE {
+        bigint id PK
+        bigint match_id FK
+        bigint user_id FK
+        bigint marked_by_user_id FK
+    }
+    MATCH_RESULT {
+        bigint id PK
+        bigint match_id FK,UK
+        timestamptz confirmed_at
+        varchar void_reason
+    }
+    MATCH_RESULT_PLAYER {
+        bigint match_result_id PK,FK
+        bigint user_id PK,FK
+        int wins
+        int losses
+        varchar outcome
+        int points
+    }
+    MATCH_RESULT_REPORT {
+        bigint id PK
+        bigint match_id FK
+        bigint reporter_user_id FK
+        varchar reason
+        varchar detail
+    }
     MATCH_REQUEST {
         bigint id PK
         bigint owner_id FK
@@ -224,9 +274,10 @@ erDiagram
 - **코트 예약:** 매치 개설 시 코트 예약(`court_slot`)과 매치를 함께 저장하고 매치는 예약 인증 없이 즉시 `RECRUITING`으로 모집합니다. 다른 호스트는 같은 코트·코트 번호·시간대로도 개설할 수 있으며, 같은 호스트는 취소되지 않은 매치와 같은 코트·코트 번호에 시간이 겹치게 개설할 수 없습니다.
 - **매치:** 호스트는 참가 인원에 포함되며, 별도의 참가 신청이나 결제는 하지 않습니다. 전체 정원은 `1 + 남성 모집 인원 + 여성 모집 인원`입니다. 매치 유형은 복수 선택(`match_match_type`)할 수 있습니다.
 - **참가 신청:** 신청 → 호스트 수락 → PG 결제 → 참가 확정 순서로 진행합니다. 성별 잔여석은 신청 시점의 성별 스냅샷(`applicant_gender`)으로 계산합니다.
+- **경기 결과:** 경기가 끝난 뒤 72시간 동안 참가자가 함께 게임(`match_game`, `match_game_player`)을 적습니다. 그동안의 승패와 점수는 저장하지 않고 조회할 때 계산합니다. 72시간이 지나면 1분마다 도는 작업이 매치마다 `match_result`를, 회원마다 `match_result_player`를 저장합니다. 게임 기록이 없거나 참가자의 3/4 이상이 신고하면(`match_result_report`) 무효 이유(`void_reason`)만 남기고 회원별 행은 두지 않습니다. 그래서 `match_result_player`의 행은 모두 유효한 결과입니다. `points`는 랭킹 매치에만 있습니다. 게임에 이름이 없는 사람은 노쇼이고, 다른 참가자가 참석으로 표시하면 `match_attendance`에 저장합니다.
 - **매칭 요청:** 사용자가 저장한 검색 조건을 `conditions`(JSONB)에 보관합니다. 만료 시각(`expires_at`)이 지나거나 삭제(`deleted_at`)되면 비활성 요청으로 봅니다.
 - **결제:** 결제 시도와 환불 이력을 분리하고, 결과 불명 상황을 위한 `UNKNOWN` 상태를 관리합니다.
-- **알림:** 매치, 신청, 제안의 상태를 바꾸는 트랜잭션에서 알림(`notification`)을 함께 저장합니다. 경기 예정, 제안 답장 기한 지남, 인원 미달 알림은 1분마다 때가 된 매치를 찾아 저장합니다. 제목과 본문은 만들 때의 문구를 그대로 보관하고, 분류와 상대 프로필 사진은 매치, 신청(`match_application_id`), 제안(`match_proposal_id`) 참조로 계산합니다. 같은 일로 두 번 생기지 않도록 `dedupe_key`에 알림 종류와 신청 또는 제안 ID를 저장합니다. 경기 예정과 인원 미달은 매치 ID, 받는 회원 ID, 경기 시작 시각을 저장하고, 경기 예정은 전날과 2시간 전도 구분합니다.
+- **알림:** 매치, 신청, 제안의 상태를 바꾸는 트랜잭션에서 알림(`notification`)을 함께 저장합니다. 경기 예정, 제안 답장 기한 지남, 인원 미달, 경기 결과 입력 알림은 1분마다 때가 된 매치를 찾아 저장합니다. 제목과 본문은 만들 때의 문구를 그대로 보관하고, 분류와 상대 프로필 사진은 매치, 신청(`match_application_id`), 제안(`match_proposal_id`) 참조로 계산합니다. 같은 일로 두 번 생기지 않도록 `dedupe_key`에 알림 종류와 신청 또는 제안 ID를 저장합니다. 경기 예정, 인원 미달, 경기 결과 입력은 매치 ID, 받는 회원 ID, 경기 시작 시각을 저장하고, 경기 예정은 전날과 2시간 전도 구분합니다.
 - **웹 푸시:** 회원이 알림을 허용한 브라우저를 `push_subscription`에 저장하고, 알림이 커밋된 뒤 각 브라우저의 푸시 서버로 보냅니다. `endpoint`는 브라우저마다 하나이며, 다른 회원이 같은 브라우저를 등록하면 그 회원의 것으로 바뀝니다. 푸시 서버가 만료됐다고 답한 구독은 지웁니다. 보낸 기록은 남기지 않습니다.
 - **이미지:** 프로필·코트 썸네일 이미지는 S3 Presigned URL로 업로드하고, DB에는 URL 대신 객체 키(`profile_image_key`, `thumbnail_image_key`)만 저장합니다. 업로드 발급 이력은 `image_upload`로 관리하며, `target_id`는 `purpose`에 따라 회원 ID(`PROFILE`, `RESERVATION_SCAN`) 또는 코트 ID(`COURT`)를 가리킵니다.
 - **삭제:** 결제·정산 기록 보존을 위해 회원과 매치는 물리 삭제하지 않습니다.
@@ -240,6 +291,7 @@ erDiagram
 - 코트의 카카오 장소 ID에 UNIQUE 제약을 적용합니다.
 - 매치 전체 정원은 호스트 포함 2~6명입니다.
 - 동일 사용자의 중복 진행 신청을 제한하되, 취소·거절 이력은 보존합니다.
+- 경기 결과는 매치당 1건, 참석 표시와 신고는 매치와 회원의 조합마다 1건입니다. 본인의 참석은 본인이 표시할 수 없습니다.
 - 신청당 진행 중이거나 성공한 결제는 1건, 결제당 진행 중인 환불은 1건으로 제한합니다.
 - 결제 주문번호, PG 결제 키, 환불 멱등키, 알림 중복 방지 키에 UNIQUE 제약을 적용합니다.
 - 이미지 업로드는 JPEG·PNG 형식, 최대 5MB로 제한합니다.
