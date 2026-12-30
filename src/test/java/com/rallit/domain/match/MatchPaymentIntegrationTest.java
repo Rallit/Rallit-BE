@@ -609,7 +609,7 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 		for (Long applicationId : applicationIds) {
 			results.add(executor.submit(() -> {
 				start.await();
-				return catchThrowable(() -> matchPaymentService.confirm(admin.getId(), applicationId));
+				return catchThrowable(() -> matchPaymentService.confirm(admin.getId(), "127.0.0.1", applicationId));
 			}));
 		}
 		start.countDown();
@@ -640,7 +640,7 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 
 		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
 				status -> {
-					matchPaymentService.confirm(admin.getId(), confirmingId);
+					matchPaymentService.confirm(admin.getId(), "127.0.0.1", confirmingId);
 					confirmed.countDown();
 					await(release);
 				}));
@@ -675,7 +675,7 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 				}));
 		assertThat(appliedLatch.await(30, TimeUnit.SECONDS)).isTrue();
 		Future<Throwable> confirming = executor.submit(
-				() -> catchThrowable(() -> matchPaymentService.confirm(admin.getId(), confirmingId)));
+				() -> catchThrowable(() -> matchPaymentService.confirm(admin.getId(), "127.0.0.1", confirmingId)));
 		awaitBlockedOnLock();
 		assertThat(confirming).isNotDone();
 		release.countDown();
@@ -702,7 +702,7 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 				}));
 		assertThat(canceled.await(30, TimeUnit.SECONDS)).isTrue();
 		Future<Throwable> confirming = executor.submit(
-				() -> catchThrowable(() -> matchPaymentService.confirm(admin.getId(), applicationId)));
+				() -> catchThrowable(() -> matchPaymentService.confirm(admin.getId(), "127.0.0.1", applicationId)));
 		awaitBlockedOnLock();
 		assertThat(confirming).isNotDone();
 		release.countDown();
@@ -730,7 +730,7 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 				}));
 		assertThat(canceled.await(30, TimeUnit.SECONDS)).isTrue();
 		Future<Throwable> confirming = executor.submit(
-				() -> catchThrowable(() -> matchPaymentService.confirm(admin.getId(), applicationId)));
+				() -> catchThrowable(() -> matchPaymentService.confirm(admin.getId(), "127.0.0.1", applicationId)));
 		awaitBlockedOnLock();
 		assertThat(confirming).isNotDone();
 		release.countDown();
@@ -767,7 +767,7 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 
 	private long confirmedApplication(User applicant, Match match) {
 		long applicationId = acceptedApplication(applicant, match);
-		matchPaymentService.confirm(admin.getId(), applicationId);
+		matchPaymentService.confirm(admin.getId(), "127.0.0.1", applicationId);
 		return applicationId;
 	}
 
