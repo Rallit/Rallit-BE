@@ -68,7 +68,19 @@ public class MatchProposal extends BaseEntity {
 		return status == MatchProposalStatus.PENDING && !now.isBefore(replyDueAt) ? MatchProposalStatus.EXPIRED : status;
 	}
 
+	public boolean isAnswered() {
+		return status == MatchProposalStatus.ACCEPTED || status == MatchProposalStatus.REJECTED;
+	}
+
+	public void accept(Instant now) {
+		reply(MatchProposalStatus.ACCEPTED, now);
+	}
+
 	public void reject(Instant now) {
+		reply(MatchProposalStatus.REJECTED, now);
+	}
+
+	private void reply(MatchProposalStatus reply, Instant now) {
 		MatchProposalStatus current = statusAt(now);
 		if (current == MatchProposalStatus.EXPIRED) {
 			throw new GeneralException(MatchProposalErrorStatus.PROPOSAL_EXPIRED);
@@ -76,7 +88,7 @@ public class MatchProposal extends BaseEntity {
 		if (current != MatchProposalStatus.PENDING) {
 			throw new GeneralException(MatchProposalErrorStatus.PROPOSAL_NOT_PENDING);
 		}
-		this.status = MatchProposalStatus.REJECTED;
+		this.status = reply;
 		this.respondedAt = now;
 	}
 

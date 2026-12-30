@@ -34,6 +34,9 @@ public interface MatchEvent {
 	record ProposalReceived(Long proposalId) implements MatchEvent {
 	}
 
+	record ProposalAccepted(Long proposalId) implements MatchEvent {
+	}
+
 	record ProposalRejected(Long proposalId) implements MatchEvent {
 	}
 

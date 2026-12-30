@@ -22,7 +22,10 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record MatchApplicationDetailResponse(Long applicationId, MatchApplicationStatus status,
-		Instant appliedAt, Instant refundPolicyAgreedAt, Instant acceptedAt,
+		Instant appliedAt,
+		@Schema(description = "신청할 때 환불 정책에 동의한 시각. 경기 제안을 수락해 생긴 신청에는 없습니다.")
+		Instant refundPolicyAgreedAt,
+		Instant acceptedAt,
 		@Schema(description = "운영자가 입금을 확인해 참가 확정된 시각. 참가 확정 전에는 없습니다.") Instant paymentConfirmedAt,
 		MatchInfo match, HostInfo host, PaymentInfo payment, List<ParticipantInfo> participants,
 		CancellationInfo cancellation) {

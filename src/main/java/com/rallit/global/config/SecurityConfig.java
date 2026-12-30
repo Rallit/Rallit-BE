@@ -312,7 +312,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/v1/applications/*/cancel",
                     "/api/v1/applications/*/payment-info", "/api/v1/applications/*/report-payment")
                 .authenticated()
-                .requestMatchers(HttpMethod.POST, "/api/v1/proposals", "/api/v1/proposals/*/reject",
+                .requestMatchers(HttpMethod.POST, "/api/v1/proposals", "/api/v1/proposals/*/accept",
+                    "/api/v1/proposals/*/reject",
                     "/api/v1/proposals/*/cancel-rejection")
                 .authenticated()
                 .requestMatchers(HttpMethod.PUT, "/api/v1/notifications/*/read",

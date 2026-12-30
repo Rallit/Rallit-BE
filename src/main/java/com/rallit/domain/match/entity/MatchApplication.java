@@ -65,7 +65,6 @@ public class MatchApplication extends BaseEntity {
 	@Column(length = 30)
 	private MatchApplicationCancelReason cancelReason;
 
-	@Column(nullable = false)
 	private Instant refundPolicyAgreedAt;
 
 	@Column(nullable = false)
@@ -112,8 +111,21 @@ public class MatchApplication extends BaseEntity {
 		return new MatchApplication(match, applicant, refundPolicyAgreedAt, acceptDueAt);
 	}
 
+	public static MatchApplication createFrom(MatchProposal proposal) {
+		return new MatchApplication(proposal.getMatch(), proposal.getRecipient(), null, proposal.getReplyDueAt());
+	}
+
 	public void accept(Instant acceptedAt, Instant paymentDueAt) {
 		validateRespondable(acceptedAt);
+		awaitPayment(acceptedAt, paymentDueAt);
+	}
+
+	public void acceptByProposal(Instant acceptedAt, Instant paymentDueAt) {
+		validatePending();
+		awaitPayment(acceptedAt, paymentDueAt);
+	}
+
+	private void awaitPayment(Instant acceptedAt, Instant paymentDueAt) {
 		this.status = MatchApplicationStatus.PAYMENT_PENDING;
 		this.acceptedAt = acceptedAt;
 		this.paymentDueAt = paymentDueAt;
@@ -241,6 +253,14 @@ public class MatchApplication extends BaseEntity {
 		this.cancelReason = cancelReason;
 		this.canceledAt = canceledAt;
 		this.closedAt = canceledAt;
+	}
+
+	public boolean blocksAccepting(MatchProposal proposal) {
+		return switch (status) {
+			case PAYMENT_PENDING, PAYMENT_REPORTED, CONFIRMED -> true;
+			case REJECTED -> !closedAt.isBefore(proposal.getCreatedAt());
+			case PENDING, CANCELED, EXPIRED -> false;
+		};
 	}
 
 	public boolean isParticipantOfCanceledMatch() {

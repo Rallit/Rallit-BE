@@ -51,6 +51,7 @@ public interface MatchApplicationSwagger {
 			description = "종료된 참가 신청(REJECTED, CANCELED, EXPIRED) 중 끝난 지 7일이 지나지 않은 신청을 "
 					+ "끝난 시각(closedAt) 최신순으로 조회합니다. "
 					+ "호스트가 매치를 취소해 끝난 신청은 cancelReason이 MATCH_CANCELED입니다. "
+					+ "시간이 겹치는 경기 제안을 수락해 자동으로 취소된 신청은 SCHEDULE_CONFLICT입니다. "
 					+ "startsAt과 endsAt은 UTC 시각(예: 2026-11-14T05:00:00Z)입니다.",
 			security = @SecurityRequirement(name = "bearerAuth"))
 	ResponseEntity<ApiResponse<PageResponse<MyMatchApplicationListItemResponse>>> getMyClosedApplications(

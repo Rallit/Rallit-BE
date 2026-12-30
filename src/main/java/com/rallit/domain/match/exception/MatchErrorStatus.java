@@ -23,6 +23,7 @@ public enum MatchErrorStatus implements BaseErrorCode {
 	MATCH_REQUEST_LIMIT_REACHED(HttpStatus.CONFLICT, "활성 매칭 요청을 최대 3개까지 저장할 수 있습니다."),
 	MATCH_NOT_RECRUITING(HttpStatus.CONFLICT, "모집 중인 매치가 아닙니다."),
 	MATCH_RECRUITMENT_CLOSED(HttpStatus.CONFLICT, "모집 기한이 지난 매치입니다."),
+	MATCH_CANCELED(HttpStatus.CONFLICT, "호스트가 취소한 매치입니다."),
 	MATCH_NOT_HOST(HttpStatus.FORBIDDEN, "매치를 개설한 호스트만 매치를 취소할 수 있습니다."),
 	MATCH_FOLLOW_UP_NOT_HOST(MATCH_NOT_HOST, "매치를 개설한 호스트만 인원 미달 후속 조치를 선택할 수 있습니다."),
 	MATCH_PROPOSAL_NOT_HOST(MATCH_NOT_HOST, "내가 연 매치로만 경기를 제안할 수 있습니다."),

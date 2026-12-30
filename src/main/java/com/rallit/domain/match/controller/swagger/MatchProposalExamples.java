@@ -17,6 +17,21 @@ final class MatchProposalExamples {
 			  }
 			}
 			""";
+	static final String ACCEPTED = """
+			{
+			  "isSuccess": true,
+			  "code": "COMMON200",
+			  "message": "성공입니다.",
+			  "result": {
+			    "proposalId": 71,
+			    "matchId": 42,
+			    "proposalStatus": "ACCEPTED",
+			    "applicationId": 305,
+			    "applicationStatus": "PAYMENT_PENDING",
+			    "paymentDueAt": "2026-12-25T07:30:00Z"
+			  }
+			}
+			""";
 	static final String REJECTED = """
 			{
 			  "isSuccess": true,
@@ -168,6 +183,12 @@ final class MatchProposalExamples {
 			"{\"isSuccess\":false,\"code\":\"RECIPIENT_ALREADY_APPLIED\",\"message\":\"이 매치에 이미 신청했거나 참가 중인 회원입니다.\"}";
 	static final String RECRUITMENT_FULL =
 			"{\"isSuccess\":false,\"code\":\"RECRUITMENT_FULL\",\"message\":\"해당 성별의 모집 인원이 모두 찼습니다.\"}";
+	static final String APPLICATION_DUPLICATED =
+			"{\"isSuccess\":false,\"code\":\"APPLICATION_DUPLICATED\",\"message\":\"이미 진행 중인 참가 신청이 있습니다.\"}";
+	static final String APPLICATION_REJECTED =
+			"{\"isSuccess\":false,\"code\":\"APPLICATION_REJECTED\",\"message\":\"호스트가 거절한 매치에는 다시 신청할 수 없습니다.\"}";
+	static final String MATCH_CANCELED =
+			"{\"isSuccess\":false,\"code\":\"MATCH_CANCELED\",\"message\":\"호스트가 취소한 매치입니다.\"}";
 	static final String MATCH_DUPLICATED =
 			"{\"isSuccess\":false,\"code\":\"MATCH_DUPLICATED\",\"message\":\"같은 코트 번호에 시간이 겹치는 매치를 이미 개설했습니다.\"}";
 }
