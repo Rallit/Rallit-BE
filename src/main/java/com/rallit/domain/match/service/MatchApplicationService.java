@@ -209,7 +209,7 @@ public class MatchApplicationService {
 	}
 
 	private Optional<MatchProposal> findWaitingProposal(MatchApplication application, Instant now) {
-		return matchProposalRepository.findUnexpiredForUpdate(application.getMatch().getId(),
+		return matchProposalRepository.findActiveForUpdate(application.getMatch().getId(),
 						application.getApplicant().getId())
 				.filter(proposal -> proposal.statusAt(now) == MatchProposalStatus.PENDING);
 	}

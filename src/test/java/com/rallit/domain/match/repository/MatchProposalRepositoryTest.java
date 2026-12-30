@@ -73,8 +73,8 @@ class MatchProposalRepositoryTest extends IntegrationTestSupport {
 	}
 
 	@ParameterizedTest
-	@EnumSource(value = MatchProposalStatus.class, names = "EXPIRED", mode = EnumSource.Mode.EXCLUDE)
-	void rejectsAnotherProposalToTheSameMemberUnlessTheLastOneExpired(MatchProposalStatus status) {
+	@EnumSource(value = MatchProposalStatus.class, names = {"PENDING", "REJECTED"})
+	void rejectsAnotherProposalWhileTheLastOneIsWaitingOrRejected(MatchProposalStatus status) {
 		propose(recipient, status);
 
 		assertThatThrownBy(() -> propose(recipient, MatchProposalStatus.PENDING))
@@ -82,10 +82,11 @@ class MatchProposalRepositoryTest extends IntegrationTestSupport {
 				.hasMessageContaining("uk_match_proposal_active");
 	}
 
-	@Test
-	void allowsProposingAgainAfterEveryEarlierProposalExpired() {
-		propose(recipient, MatchProposalStatus.EXPIRED);
-		propose(recipient, MatchProposalStatus.EXPIRED);
+	@ParameterizedTest
+	@EnumSource(value = MatchProposalStatus.class, names = {"ACCEPTED", "EXPIRED"})
+	void allowsProposingAgainAfterEveryEarlierProposalWasAcceptedOrExpired(MatchProposalStatus status) {
+		propose(recipient, status);
+		propose(recipient, status);
 
 		assertThatCode(() -> propose(recipient, MatchProposalStatus.PENDING)).doesNotThrowAnyException();
 	}

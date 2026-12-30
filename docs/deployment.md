@@ -197,6 +197,15 @@ flock -w 600 .deploy.lock bash deploy.sh <이미지>:<이전 태그>
 delete from notification where type = 'PROPOSAL_ACCEPTED';
 ```
 
+수락한 뒤 같은 매치를 다시 제안받은 회원이 있으면, 이전 이미지에서는 그 회원에게 다시 제안하거나 제안할 매치를 고르는 요청이 500으로 실패합니다. 아래 SQL로 예전 제안을 만료로 바꿉니다.
+
+```sql
+update match_proposal p set status = 'EXPIRED'
+where p.status = 'ACCEPTED'
+  and exists (select 1 from match_proposal n
+              where n.match_id = p.match_id and n.recipient_user_id = p.recipient_user_id and n.id > p.id);
+```
+
 경기 결과가 없던 이미지(V43 마이그레이션 이전)로 되돌리면 경기 결과 입력 알림을 받은 회원의 알림 목록이 500으로 실패합니다. 자동 복구도 같으므로, 되돌린 뒤 아래 SQL로 지웁니다.
 
 ```sql
