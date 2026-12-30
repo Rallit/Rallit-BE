@@ -8,6 +8,7 @@ import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import com.rallit.domain.match.dto.response.HostMatchApplicationListResponse;
@@ -19,8 +20,10 @@ import com.rallit.domain.match.dto.response.MatchApplicationRejectResponse;
 import com.rallit.domain.match.dto.response.MyMatchApplicationListItemResponse;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchApplication;
+import com.rallit.domain.match.entity.MatchProposal;
 import com.rallit.domain.match.enums.MatchApplicationCancelReason;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
+import com.rallit.domain.match.enums.MatchProposalStatus;
 import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.event.MatchEvent;
 import com.rallit.domain.match.exception.MatchApplicationErrorStatus;
@@ -29,6 +32,7 @@ import com.rallit.domain.match.exception.MatchErrorStatus;
 import com.rallit.domain.match.repository.MatchApplicationConstraintViolations;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
 import com.rallit.domain.match.repository.MatchApplicationRepository.MatchApplicationCount;
+import com.rallit.domain.match.repository.MatchProposalRepository;
 import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
@@ -53,10 +57,10 @@ public class MatchApplicationService {
 	private static final Duration CLOSED_APPLICATION_VISIBLE_PERIOD = Duration.ofDays(7);
 
 	private static final Duration ACCEPT_PERIOD = Duration.ofHours(24);
-	private static final Duration PAYMENT_PERIOD = Duration.ofHours(24);
 
 	private final MatchApplicationRepository matchApplicationRepository;
 	private final MatchRepository matchRepository;
+	private final MatchProposalRepository matchProposalRepository;
 	private final UserRepository userRepository;
 	private final Clock clock;
 	private final MatchApplicationEligibility eligibility;
@@ -76,17 +80,10 @@ public class MatchApplicationService {
 		eligibility.blockReason(match, applicant, now).ifPresent(reason -> {
 			throw new GeneralException(reason);
 		});
-		try {
-			MatchApplication application = matchApplicationRepository.saveAndFlush(
-					MatchApplication.create(match, applicant, now, dueAt(match, now, ACCEPT_PERIOD)));
-			events.publishEvent(new MatchEvent.ApplicationReceived(application.getId()));
-			return MatchApplicationCreateResponse.from(application);
-		} catch (DataIntegrityViolationException failure) {
-			if (!MatchApplicationConstraintViolations.isActiveApplicationConflict(failure)) {
-				throw failure;
-			}
-			throw new GeneralException(MatchApplicationErrorStatus.APPLICATION_DUPLICATED, failure);
-		}
+		MatchApplication application = saveOngoing(MatchApplication.create(match, applicant, now,
+				MatchApplicationEligibility.dueAt(match, now, ACCEPT_PERIOD)));
+		events.publishEvent(new MatchEvent.ApplicationReceived(application.getId()));
+		return MatchApplicationCreateResponse.from(application);
 	}
 
 	@Transactional(readOnly = true)
@@ -165,7 +162,8 @@ public class MatchApplicationService {
 		Instant now = now();
 		validateRecruiting(match, now);
 		validateSeatAvailable(match, application);
-		application.accept(now, dueAt(match, now, PAYMENT_PERIOD));
+		application.accept(now, MatchApplicationEligibility.paymentDueAt(match, now));
+		findWaitingProposal(application, now).ifPresent(proposal -> proposal.accept(now));
 		events.publishEvent(new MatchEvent.ApplicationAccepted(applicationId));
 		return MatchApplicationAcceptResponse.from(application);
 	}
@@ -173,8 +171,12 @@ public class MatchApplicationService {
 	@Transactional
 	public MatchApplicationRejectResponse reject(Long userId, Long matchId, Long applicationId) {
 		validateHost(findHostId(matchId), userId);
+		matchRepository.findByIdForShare(matchId)
+				.orElseThrow(() -> new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND));
 		MatchApplication application = findPendingApplicationForUpdate(matchId, applicationId);
-		application.reject(now());
+		Instant now = now();
+		application.reject(now);
+		findWaitingProposal(application, now).ifPresent(proposal -> proposal.expire(now));
 		events.publishEvent(new MatchEvent.ApplicationRejected(applicationId));
 		return MatchApplicationRejectResponse.from(application);
 	}
@@ -188,16 +190,28 @@ public class MatchApplicationService {
 				.orElseThrow(() -> new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_FOUND));
 		Instant now = now();
 		application.cancelRejection(now);
+		saveOngoing(application);
 		validateRecruiting(match, now);
 		validateSeatAvailable(match, application);
 		events.publishEvent(new MatchEvent.ApplicationRejectionCanceled(applicationId));
 		return MatchApplicationRejectResponse.from(application);
 	}
 
-	private static Instant dueAt(Match match, Instant from, Duration period) {
-		Instant due = from.plus(period);
-		Instant finalDeadline = MatchApplicationEligibility.finalDeadline(match);
-		return due.isBefore(finalDeadline) ? due : finalDeadline;
+	private MatchApplication saveOngoing(MatchApplication application) {
+		try {
+			return matchApplicationRepository.saveAndFlush(application);
+		} catch (DataIntegrityViolationException failure) {
+			if (!MatchApplicationConstraintViolations.isActiveApplicationConflict(failure)) {
+				throw failure;
+			}
+			throw new GeneralException(MatchApplicationErrorStatus.APPLICATION_DUPLICATED, failure);
+		}
+	}
+
+	private Optional<MatchProposal> findWaitingProposal(MatchApplication application, Instant now) {
+		return matchProposalRepository.findUnexpiredForUpdate(application.getMatch().getId(),
+						application.getApplicant().getId())
+				.filter(proposal -> proposal.statusAt(now) == MatchProposalStatus.PENDING);
 	}
 
 	private Long findHostId(Long matchId) {

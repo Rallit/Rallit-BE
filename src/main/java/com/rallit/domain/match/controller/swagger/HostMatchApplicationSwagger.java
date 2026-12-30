@@ -69,6 +69,7 @@ public interface HostMatchApplicationSwagger {
 					입금 대기는 자리를 잡지 않아서, 같은 성별 참가 확정 인원이 정원보다 적으면 수락할 수 있습니다.
 					모집 마감이나 최종 마감(경기 시작 1시간 전)이 지나면 수락할 수 없습니다.
 					수락 기한(신청 후 24시간과 경기 시작 1시간 전 중 빠른 시각)이 지난 신청은 수락할 수 없고(`ACCEPT_DUE_PASSED`), 서버가 1분 안에 만료합니다.
+					이 회원에게 같은 매치로 보낸 제안이 응답 대기 중이면 그 제안도 수락(`ACCEPTED`)이 됩니다.
 
 					성공하면 조회 API를 다시 호출해 화면을 갱신하세요.
 					""")
@@ -105,6 +106,7 @@ public interface HostMatchApplicationSwagger {
 			description = """
 					새 신청을 거절합니다. 요청 본문 없이 호출합니다. 거절된 회원은 같은 매치에 다시 신청할 수 없습니다.
 					수락 기한이 지난 신청은 거절할 수 없고(`ACCEPT_DUE_PASSED`), 서버가 1분 안에 만료합니다.
+					이 회원에게 같은 매치로 보낸 제안이 응답 대기 중이면 그 제안은 만료(`EXPIRED`)됩니다.
 
 					성공하면 조회 API를 다시 호출해 화면을 갱신하세요.
 					""")
@@ -143,6 +145,8 @@ public interface HostMatchApplicationSwagger {
 					- 매치가 모집 중이고 모집 마감과 최종 마감(경기 시작 1시간 전) 전일 때만 되돌릴 수 있습니다.
 					- 그 성별의 참가 확정 인원이 이미 정원만큼 찼으면 되돌릴 수 없습니다(`SEAT_UNAVAILABLE`).
 					- 수락 기한이 지난 신청은 되돌릴 수 없습니다(`ACCEPT_DUE_PASSED`).
+					- 거절한 뒤 다시 제안해서 그 회원이 수락했으면 되돌릴 수 없습니다(`APPLICATION_DUPLICATED`).
+					- 거절할 때 만료된 제안은 응답 대기로 돌아가지 않습니다.
 
 					성공하면 조회 API를 다시 호출해 화면을 갱신하세요.
 					""")
@@ -159,12 +163,15 @@ public interface HostMatchApplicationSwagger {
 									@ExampleObject(name = "신청 없음", value = HostMatchApplicationExamples.APPLICATION_NOT_FOUND)
 							})),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
-					description = "거절한 신청이 아니거나, 수락 기한이 지났거나, 해당 성별 자리가 다 찼거나, 모집이 끝난 매치입니다.",
+					description = "거절한 신청이 아니거나, 수락 기한이 지났거나, 진행 중인 다른 신청이 있거나, "
+							+ "해당 성별 자리가 다 찼거나, 모집이 끝난 매치입니다.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ApiResponse.class), examples = {
 									@ExampleObject(name = "거절한 신청 아님",
 											value = HostMatchApplicationExamples.APPLICATION_NOT_REJECTED),
 									@ExampleObject(name = "수락 기한 지남", value = HostMatchApplicationExamples.ACCEPT_DUE_PASSED),
+									@ExampleObject(name = "진행 중인 신청 있음",
+											value = MatchProposalExamples.APPLICATION_DUPLICATED),
 									@ExampleObject(name = "성별 잔여석 없음", value = HostMatchApplicationExamples.SEAT_UNAVAILABLE),
 									@ExampleObject(name = "모집 중 아님", value = HostMatchApplicationExamples.MATCH_NOT_RECRUITING),
 									@ExampleObject(name = "모집 마감", value = HostMatchApplicationExamples.MATCH_RECRUITMENT_CLOSED)
