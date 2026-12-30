@@ -96,7 +96,7 @@ public class MatchProposalAcceptanceService {
 	}
 
 	private void cancelOverlappingApplications(Match match, Long applicantId, Instant now) {
-		applications.findPendingOverlappingForUpdate(applicantId, match.getId(), match.getCourtSlot().getStartsAt(),
+		applications.findPendingOverlappingForUpdate(applicantId, match.getCourtSlot().getStartsAt(),
 						match.getCourtSlot().getEndsAt(), now)
 				.forEach(application -> application.cancel(MatchApplicationCancelReason.SCHEDULE_CONFLICT, now));
 	}
