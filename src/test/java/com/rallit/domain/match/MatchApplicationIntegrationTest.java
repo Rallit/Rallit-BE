@@ -377,6 +377,7 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 		Long earlyTodayCourtId = earlyToday.getCourtSlot().getCourt().getId();
 		jdbcTemplate.update("UPDATE court SET area_id = (SELECT id FROM areas WHERE code = '11440'), "
 				+ "thumbnail_image_key = 'courts/thumbnail.webp' WHERE id = ?", earlyTodayCourtId);
+		rank(tomorrow);
 
 		myApplications(applicant)
 				.andExpect(status().isOk())
@@ -396,8 +397,10 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.items[0].maxNtrp").value(3.5))
 				.andExpect(jsonPath("$.result.items[0].currentParticipantCount").value(1))
 				.andExpect(jsonPath("$.result.items[0].capacity").value(4))
+				.andExpect(jsonPath("$.result.items[0].ranked").value(false))
 				.andExpect(jsonPath("$.result.items[0].paymentDueAt").value(nullValue()))
 				.andExpect(jsonPath("$.result.items[1].applicationId").value(tomorrowId))
+				.andExpect(jsonPath("$.result.items[1].ranked").value(true))
 				.andExpect(jsonPath("$.result.items[1].applicationStatus").value("PAYMENT_PENDING"))
 				.andExpect(jsonPath("$.result.items[1].paymentDueAt").isString())
 				.andExpect(jsonPath("$.result.items[1].areaName").value(nullValue()))
@@ -451,6 +454,7 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 		Match rejectedMatch = recruitingMatch(host);
 		long rejectedId = id(apply(applicant, rejectedMatch.getId(), AGREED));
 		reject(host, rejectedMatch, rejectedId).andExpect(status().isOk());
+		rank(rejectedMatch);
 		long canceledId = id(apply(applicant, recruitingMatch(host).getId(), AGREED));
 		cancel(applicant, canceledId, null).andExpect(status().isOk());
 		long expiredId = id(apply(applicant, recruitingMatch(host).getId(), AGREED));
@@ -471,9 +475,11 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.items[0].applicationId").value(canceledId))
 				.andExpect(jsonPath("$.result.items[0].applicationStatus").value("CANCELED"))
 				.andExpect(jsonPath("$.result.items[0].closedAt").value(canceledAt.toString()))
+				.andExpect(jsonPath("$.result.items[0].ranked").value(false))
 				.andExpect(jsonPath("$.result.items[1].applicationId").value(rejectedId))
 				.andExpect(jsonPath("$.result.items[1].applicationStatus").value("REJECTED"))
 				.andExpect(jsonPath("$.result.items[1].closedAt").value(rejectedAt.toString()))
+				.andExpect(jsonPath("$.result.items[1].ranked").value(true))
 				.andExpect(jsonPath("$.result.items[2].applicationId").value(expiredId))
 				.andExpect(jsonPath("$.result.items[2].applicationStatus").value("EXPIRED"))
 				.andExpect(jsonPath("$.result.hasNext").value(false));
@@ -894,6 +900,10 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 	private void recruit(Match match) {
 		jdbcTemplate.update("UPDATE match SET status = 'RECRUITING' WHERE id = ?", match.getId());
+	}
+
+	private void rank(Match match) {
+		jdbcTemplate.update("UPDATE match SET ranked = true WHERE id = ?", match.getId());
 	}
 
 	private int applicationCount(Long matchId) {

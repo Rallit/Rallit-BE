@@ -305,6 +305,8 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
       assertThat(applications.at("/items/items/$ref").asText())
           .isEqualTo("#/components/schemas/MyMatchApplicationListItemResponse");
     }
+    assertThat(openApi.at("/components/schemas/MyMatchApplicationListItemResponse/properties/ranked/type").asText())
+        .isEqualTo("boolean");
   }
 
   @Test
