@@ -30,7 +30,7 @@ public record UserProfileResponse(
         user.getPreferredTimeSlots().stream().sorted().toList());
   }
 
-  static String formatNtrp(BigDecimal ntrp) {
+  public static String formatNtrp(BigDecimal ntrp) {
     if (ntrp == null) return null;
     return ntrp.compareTo(BigDecimal.valueOf(4)) >= 0 ? "4.0+" : ntrp.toPlainString();
   }
