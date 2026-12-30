@@ -11,7 +11,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -25,6 +28,7 @@ import com.rallit.domain.court.entity.Court;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.enums.MatchConfirmationType;
+import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
@@ -34,6 +38,7 @@ import com.rallit.support.IntegrationTestSupport;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -490,30 +495,81 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.code").value("MATCH_NOT_RECRUITING"));
 	}
 
-	@Test
-	void confirmedMatchDetailIsHiddenFromTheHostAndParticipantsOnceTheMatchStarts() throws Exception {
+	@ParameterizedTest
+	@CsvSource({"RECRUITING, PT0S", "CONFIRMED, PT0S", "RECRUITING, P30D", "CONFIRMED, P30D", "COMPLETED, P30D"})
+	void startedMatchDetailStaysOpenToTheHostAndConfirmedParticipants(MatchStatus status, Duration sinceStart)
+			throws Exception {
 		User participant = activeUser();
 		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).singlesId();
 		saveApplication(matchId, participant, MatchApplicationStatus.CONFIRMED);
-		confirmMatch(matchId, MatchConfirmationType.FILLED);
-		var startsAt = clock.instant();
-		jdbc.update("""
-				update court_slot set starts_at = ?, ends_at = ?
-				where id = (select court_slot_id from match where id = ?)
-				""", Timestamp.from(startsAt), Timestamp.from(startsAt.plus(2, ChronoUnit.HOURS)), matchId);
-		entityManager.clear();
+		changeStatus(matchId, status);
+		startMatch(matchId, sinceStart);
+
+		detail(matchId, participant)
+				.andExpect(jsonPath("$.result.matchStatus").value(status.name()))
+				.andExpect(jsonPath("$.result.currentParticipantCount").value(2))
+				.andExpect(jsonPath("$.result.recruitmentOpen").value(false))
+				.andExpect(jsonPath("$.result.canApply").value(false))
+				.andExpect(jsonPath("$.result.applicationBlockReason").value("MATCH_RECRUITMENT_CLOSED"))
+				.andExpect(jsonPath("$.result.myApplicationStatus").value("CONFIRMED"));
+		detail(matchId, hostOf(matchId))
+				.andExpect(jsonPath("$.result.matchStatus").value(status.name()))
+				.andExpect(jsonPath("$.result.recruitmentOpen").value(false))
+				.andExpect(jsonPath("$.result.canApply").value(false))
+				.andExpect(jsonPath("$.result.applicationBlockReason").value("MATCH_RECRUITMENT_CLOSED"))
+				.andExpect(jsonPath("$.result.myApplicationStatus").value(nullValue()));
+	}
+
+	@ParameterizedTest
+	@CsvSource({"RECRUITING, PT0S", "CONFIRMED, PT0S", "RECRUITING, P30D", "CONFIRMED, P30D", "COMPLETED, P30D"})
+	void startedMatchDetailIsHiddenFromEveryoneElse(MatchStatus status, Duration sinceStart) throws Exception {
+		var matches = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7));
+		long matchId = matches.singlesId();
+		saveApplication(matchId, activeUser(), MatchApplicationStatus.CONFIRMED);
+		User stranger = activeUser();
+		saveApplication(matches.doublesId(), stranger, MatchApplicationStatus.CONFIRMED);
+		var viewers = new ArrayList<>(List.of(stranger));
+		for (var applicationStatus : EnumSet.complementOf(EnumSet.of(MatchApplicationStatus.CONFIRMED))) {
+			User applicant = activeUser();
+			saveApplication(matchId, applicant, applicationStatus);
+			viewers.add(applicant);
+		}
+		changeStatus(matchId, status);
+		startMatch(matchId, sinceStart);
+
+		for (User viewer : viewers) {
+			detailNotFound(matchId, viewer);
+		}
+	}
+
+	@Test
+	void startedMatchDetailStaysOpenToTheHostWithoutParticipants() throws Exception {
+		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).singlesId();
+		startMatch(matchId, Duration.ZERO);
+
+		detail(matchId, hostOf(matchId))
+				.andExpect(jsonPath("$.result.matchStatus").value("RECRUITING"))
+				.andExpect(jsonPath("$.result.currentParticipantCount").value(1));
+	}
+
+	@Test
+	void canceledMatchDetailIsHiddenFromTheHostAndParticipantsBeforeTheMatchStarts() throws Exception {
+		User participant = activeUser();
+		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).singlesId();
+		saveApplication(matchId, participant, MatchApplicationStatus.CONFIRMED);
+		changeStatus(matchId, MatchStatus.CANCELED);
 
 		detailNotFound(matchId, participant);
 		detailNotFound(matchId, hostOf(matchId));
 	}
 
 	@Test
-	void canceledMatchDetailIsHiddenFromTheHostAndParticipants() throws Exception {
+	void canceledMatchDetailStaysHiddenFromTheHostAndParticipantsAfterTheStartTime() throws Exception {
 		User participant = activeUser();
 		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).singlesId();
 		saveApplication(matchId, participant, MatchApplicationStatus.CONFIRMED);
-		jdbc.update("update match set status = 'CANCELED' where id = ?", matchId);
-		entityManager.clear();
+		changeStatus(matchId, MatchStatus.CANCELED);
+		startMatch(matchId, Duration.ZERO);
 
 		detailNotFound(matchId, participant);
 		detailNotFound(matchId, hostOf(matchId));
@@ -538,6 +594,22 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 	private void confirmMatch(long matchId, MatchConfirmationType type) {
 		jdbc.update("update match set status = 'CONFIRMED', confirmation_type = ?, confirmed_at = now() where id = ?",
 				type.name(), matchId);
+		entityManager.clear();
+	}
+
+	private void changeStatus(long matchId, MatchStatus status) {
+		jdbc.update("update match set status = ? where id = ?", status.name(), matchId);
+		entityManager.clear();
+	}
+
+	private void startMatch(long matchId, Duration sinceStart) {
+		var startsAt = clock.instant().minus(sinceStart);
+		jdbc.update("""
+				update court_slot set starts_at = ?, ends_at = ?
+				where id = (select court_slot_id from match where id = ?)
+				""", Timestamp.from(startsAt), Timestamp.from(startsAt.plus(2, ChronoUnit.HOURS)), matchId);
+		jdbc.update("update match set recruitment_deadline = ? where id = ?",
+				Timestamp.from(startsAt.minus(1, ChronoUnit.HOURS)), matchId);
 		entityManager.clear();
 	}
 

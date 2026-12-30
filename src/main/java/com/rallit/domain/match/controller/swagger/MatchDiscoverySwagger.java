@@ -129,14 +129,16 @@ public interface MatchDiscoverySwagger {
 					**조회할 수 있는 회원**
 
 					- 모집 중(`RECRUITING`)인 매치는 경기 시작 전까지 모든 회원이 조회할 수 있습니다. 모집이 마감돼도 같습니다.
-					- 확정된(`CONFIRMED`) 매치는 경기 시작 전까지 호스트와 참가 확정자만 조회할 수 있습니다. 참가를 취소한 회원은 조회할 수 없습니다.
+					- 확정됐거나(`CONFIRMED`) 경기가 시작된 매치는 호스트와 참가 확정자만 조회할 수 있습니다. 참가를 취소한 회원은 조회할 수 없습니다.
+					- 경기가 끝난 뒤에도 호스트와 참가 확정자는 계속 조회할 수 있습니다.
+					- 취소된 매치는 호스트와 참가 확정자도 조회할 수 없습니다.
 					- 조회할 수 없는 매치는 모두 `404 MATCH_NOT_FOUND`로 응답합니다.
 
 					**신청 상태**
 
 					- 모집 중이고 모집 마감과 최종 마감(경기 시작 1시간 전)이 모두 지나지 않았으면 `recruitmentOpen` 값이 `true`입니다.
 					- 조회 시점에 현재 회원이 신청할 수 있으면 `canApply` 값이 `true`입니다. 신청할 수 없는 이유는 `applicationBlockReason` 필드에 표시됩니다.
-					- 확정된 매치는 마감 전이어도 `recruitmentOpen`과 `canApply`가 `false`이고 `applicationBlockReason`은 `MATCH_RECRUITMENT_CLOSED`입니다.
+					- 확정된 매치는 마감 전이어도 `recruitmentOpen`과 `canApply`가 `false`이고 `applicationBlockReason`은 `MATCH_RECRUITMENT_CLOSED`입니다. 경기가 시작된 매치도 같으며, 이때 `matchStatus`는 `RECRUITING`으로 남아 있을 수 있습니다.
 					- 내 신청이 진행 중이면 `myApplicationStatus`에 상태가 표시됩니다. `PENDING`(수락 대기), `PAYMENT_PENDING`(입금 대기), `PAYMENT_REPORTED`(확인 대기), `CONFIRMED`(참가 확정)이며, 신청하지 않았거나 거절, 취소, 만료됐으면 `null`입니다. 모집이 마감돼도 같은 기준입니다.
 
 					참가 신청은 같은 매치 ID로 `POST /api/v1/matches/{matchId}/applications`를 호출합니다.
@@ -148,7 +150,10 @@ public interface MatchDiscoverySwagger {
 							examples = {
 									@ExampleObject(name = "신청 가능", value = MatchDiscoveryExamples.DETAIL),
 									@ExampleObject(name = "확정된 매치", summary = "참가 확정자가 조회한 확정된 매치",
-											value = MatchDiscoveryExamples.CONFIRMED_DETAIL)
+											value = MatchDiscoveryExamples.CONFIRMED_DETAIL),
+									@ExampleObject(name = "경기가 시작된 매치",
+											summary = "호스트가 조회한, 모집 중으로 남은 채 경기가 시작된 매치",
+											value = MatchDiscoveryExamples.STARTED_DETAIL)
 							})),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
 					description = "매치 ID는 양의 정수여야 합니다.",
@@ -156,8 +161,8 @@ public interface MatchDiscoverySwagger {
 							schema = @Schema(implementation = ApiResponse.class),
 							examples = @ExampleObject(name = "잘못된 입력", value = MatchDiscoveryExamples.BAD_REQUEST))),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
-					description = "매치가 없거나 취소됐거나 이미 경기가 시작됐습니다. "
-							+ "확정된 매치를 호스트나 참가 확정자가 아닌 회원이 조회해도 같습니다.",
+					description = "매치가 없거나 취소됐습니다. "
+							+ "확정됐거나 경기가 시작된 매치를 호스트나 참가 확정자가 아닌 회원이 조회해도 같습니다.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ApiResponse.class),
 							examples = @ExampleObject(name = "조회 불가", value = MatchDiscoveryExamples.MATCH_NOT_FOUND)))

@@ -158,6 +158,10 @@ public class Match extends BaseEntity {
 				&& !now.isBefore(startsAt.minus(UNDER_CAPACITY_FOLLOW_UP_BEFORE_START)) && now.isBefore(startsAt);
 	}
 
+	public boolean isVisibleToEveryone(Instant now) {
+		return status == MatchStatus.RECRUITING && now.isBefore(courtSlot.getStartsAt());
+	}
+
 	public Instant resultConfirmAt() {
 		return courtSlot.getEndsAt().plus(RESULT_CONFIRM_PERIOD);
 	}
