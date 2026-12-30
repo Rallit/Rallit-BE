@@ -20,7 +20,6 @@ public enum MatchResultErrorStatus implements BaseErrorCode {
 	MATCH_NOT_ENDED(HttpStatus.CONFLICT, "경기가 끝난 뒤에 결과를 입력할 수 있습니다."),
 	RESULT_INPUT_CLOSED(HttpStatus.CONFLICT, "결과가 확정되어 더 이상 수정할 수 없습니다."),
 	GAME_ALREADY_MODIFIED(HttpStatus.CONFLICT, "다른 참가자가 먼저 수정했습니다. 최신 기록을 확인해 주세요."),
-	ATTENDANCE_RANKED_ONLY(HttpStatus.CONFLICT, "랭킹 매치에서만 참석을 표시할 수 있습니다."),
 	RESULT_NOT_CONFIRMED(HttpStatus.CONFLICT, "결과가 확정된 뒤에 신고할 수 있습니다."),
 	RESULT_VOID(HttpStatus.CONFLICT, "이미 무효 처리된 결과입니다."),
 	RESULT_ALREADY_REPORTED(HttpStatus.CONFLICT, "이미 신고한 결과입니다."),

@@ -641,6 +641,8 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 
 		assertThat(sent(late, "MATCH_RESULT_REMINDER")).hasSize(2).extracting(Row::title)
 				.containsOnly("12.26(토) 16시까지 경기 결과를 입력해 주세요");
+		assertThat(resultReminder.findDueMatchIdsByDedupeKey()).doesNotContainValue(confirmed.getId());
+		resultReminder.send(confirmed.getId());
 		assertThat(sent(confirmed, "MATCH_RESULT_REMINDER")).isEmpty();
 	}
 

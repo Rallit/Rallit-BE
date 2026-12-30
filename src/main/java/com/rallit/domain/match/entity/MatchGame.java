@@ -64,6 +64,10 @@ public class MatchGame extends BaseEntity {
 		edit(players, winnerScore, loserScore, recordedBy);
 	}
 
+	public boolean isModifiedSince(long version) {
+		return this.version != version;
+	}
+
 	public void edit(Map<Long, MatchGameOutcome> players, Integer winnerScore, Integer loserScore, User modifiedBy) {
 		this.players.keySet().retainAll(players.keySet());
 		this.players.putAll(players);

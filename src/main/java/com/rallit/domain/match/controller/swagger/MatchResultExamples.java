@@ -28,6 +28,30 @@ final class MatchResultExamples {
 			  }
 			}
 			""";
+	static final String ATTENDED = """
+			{
+			  "isSuccess": true,
+			  "code": "COMMON200",
+			  "message": "성공입니다.",
+			  "result": {
+			    "matchId": 12,
+			    "ranked": true,
+			    "status": "OPEN",
+			    "voidReason": null,
+			    "resultConfirmAt": "2027-01-03T08:00:00Z",
+			    "players": [
+			      { "userId": 1, "nickname": "예림", "profileImageUrl": "/api/v1/users/1/profile-image", "wins": 2, "losses": 0, "outcome": "WIN", "points": 4 },
+			      { "userId": 2, "nickname": "민수", "profileImageUrl": null, "wins": 0, "losses": 2, "outcome": "LOSS", "points": 1 },
+			      { "userId": 3, "nickname": "지호", "profileImageUrl": null, "wins": 0, "losses": 0, "outcome": "ATTENDED", "points": 1 }
+			    ],
+			    "games": [
+			      { "gameId": 31, "version": 0, "winnerUserIds": [1], "loserUserIds": [2], "forfeitUserIds": [], "winnerScore": 6, "loserScore": 4, "lastModifiedByUserId": 1 },
+			      { "gameId": 32, "version": 2, "winnerUserIds": [1], "loserUserIds": [2], "forfeitUserIds": [2], "winnerScore": null, "loserScore": null, "lastModifiedByUserId": 2 }
+			    ],
+			    "report": { "count": 0, "requiredCount": 3, "reportedByMe": false, "closesAt": "2027-01-10T08:00:00Z" }
+			  }
+			}
+			""";
 	static final String EMPTY = """
 			{
 			  "isSuccess": true,
@@ -143,8 +167,6 @@ final class MatchResultExamples {
 			{"isSuccess":false,"code":"GAME_ALREADY_MODIFIED",
 			"message":"다른 참가자가 먼저 수정했습니다. 최신 기록을 확인해 주세요."}
 			""";
-	static final String ATTENDANCE_RANKED_ONLY =
-			"{\"isSuccess\":false,\"code\":\"ATTENDANCE_RANKED_ONLY\",\"message\":\"랭킹 매치에서만 참석을 표시할 수 있습니다.\"}";
 	static final String RESULT_NOT_CONFIRMED =
 			"{\"isSuccess\":false,\"code\":\"RESULT_NOT_CONFIRMED\",\"message\":\"결과가 확정된 뒤에 신고할 수 있습니다.\"}";
 	static final String RESULT_VOID =

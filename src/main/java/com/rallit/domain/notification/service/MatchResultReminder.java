@@ -48,10 +48,10 @@ public class MatchResultReminder implements ScheduledNotification {
 	@Transactional(timeout = TIMEOUT_SECONDS)
 	public void send(Long matchId) {
 		Match match = matches.findByIdForUpdate(matchId).orElseThrow();
-		Instant confirmAt = match.resultConfirmAt();
-		if (!clock.instant().isBefore(confirmAt) || games.existsByMatchId(matchId)) {
+		if (!match.isResultInputOpen(clock.instant()) || games.existsByMatchId(matchId)) {
 			return;
 		}
+		Instant confirmAt = match.resultConfirmAt();
 		String title = MatchNotificationText.dateAndHour(confirmAt) + "까지 경기 결과를 입력해 주세요";
 		String body = MatchNotificationText.summary(match) + (match.isRanked() ? " · 입력하지 않으면 포인트가 없어요" : "");
 		participants.findAll(match).forEach(recipient -> writer.save(Notification.of(type(), recipient, match, null,

@@ -10,10 +10,6 @@ import jakarta.persistence.Enumerated;
 public record MatchPlayerResult(
 		@Column(nullable = false) Integer wins,
 		@Column(nullable = false) Integer losses,
-		@Enumerated(EnumType.STRING) @Column(length = 30) MatchOutcome outcome,
+		@Enumerated(EnumType.STRING) @Column(nullable = false, length = 30) MatchOutcome outcome,
 		Integer points) {
-
-	public static MatchPlayerResult notRecorded(boolean ranked) {
-		return new MatchPlayerResult(0, 0, null, ranked ? 0 : null);
-	}
 }

@@ -15,8 +15,7 @@ public record MatchGameRequest(
 		@ArraySchema(arraySchema = @Schema(description = "진 쪽 회원 ID. 기권한 사람은 넣어도 되고 빼도 됩니다."),
 				schema = @Schema(example = "2"))
 		Set<@NotNull Long> loserUserIds,
-		@ArraySchema(arraySchema = @Schema(description = "기권한 회원 ID. 없으면 비웁니다."),
-				schema = @Schema(example = "2"))
+		@ArraySchema(arraySchema = @Schema(description = "기권한 회원 ID. 없으면 비웁니다.", example = "[]"))
 		Set<@NotNull Long> forfeitUserIds,
 		@Schema(description = "이긴 쪽 스코어. 선택", types = {"integer", "null"}, example = "6")
 		@Min(0) @Max(99) Integer winnerScore,

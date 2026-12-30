@@ -97,7 +97,7 @@ public class MatchResultService {
 		if (played.isOpen()) {
 			throw new GeneralException(MatchResultErrorStatus.RESULT_NOT_CONFIRMED);
 		}
-		if (!played.now().isBefore(match.resultReportClosesAt())) {
+		if (!match.isResultReportOpen(played.now())) {
 			throw new GeneralException(MatchResultErrorStatus.REPORT_CLOSED);
 		}
 		MatchResult result = confirmation.confirm(match, played.players());
@@ -125,9 +125,6 @@ public class MatchResultService {
 
 	private PlayedMatch lockAttendance(Long userId, Long matchId, Long playerId) {
 		PlayedMatch played = lockOpen(userId, matchId);
-		if (!played.match().isRanked()) {
-			throw new GeneralException(MatchResultErrorStatus.ATTENDANCE_RANKED_ONLY);
-		}
 		if (userId.equals(playerId)) {
 			throw new GeneralException(MatchResultErrorStatus.ATTENDANCE_SELF_NOT_ALLOWED);
 		}
@@ -148,7 +145,7 @@ public class MatchResultService {
 		if (played.players().size() < 2 || !played.playerIds().contains(userId)) {
 			throw notFound();
 		}
-		if (played.now().isBefore(match.getCourtSlot().getEndsAt())) {
+		if (!match.hasEnded(played.now())) {
 			throw new GeneralException(MatchResultErrorStatus.MATCH_NOT_ENDED);
 		}
 		return played;
@@ -157,7 +154,7 @@ public class MatchResultService {
 	private MatchGame findGame(Long matchId, Long gameId, long version) {
 		MatchGame game = games.findByIdAndMatchId(gameId, matchId)
 				.orElseThrow(() -> new GeneralException(MatchResultErrorStatus.GAME_NOT_FOUND));
-		if (game.getVersion() != version) {
+		if (game.isModifiedSince(version)) {
 			throw new GeneralException(MatchResultErrorStatus.GAME_ALREADY_MODIFIED);
 		}
 		return game;
@@ -168,17 +165,19 @@ public class MatchResultService {
 		List<MatchGame> recorded = games.findAllByMatchId(match.getId());
 		MatchResult result = confirmation.resultOf(match, played.players(), recorded);
 		Set<Long> reporterIds = reports.findReporterIdsByMatchId(match.getId());
-		MatchPlayerResult notRecorded = MatchPlayerResult.notRecorded(match.isRanked());
 		return new MatchResultResponse(match.getId(), match.isRanked(), status(played, result),
 				played.isOpen() ? null : result.getVoidReason(), match.resultConfirmAt(),
-				played.players().stream()
-						.map(player -> MatchPlayerResultResponse.of(player,
-								result.getPlayers().getOrDefault(player.getId(), notRecorded)))
-						.toList(),
+				played.players().stream().map(player -> playerResult(player, result, match.isRanked())).toList(),
 				recorded.stream().map(MatchGameResponse::from).toList(),
 				new MatchResultReportSummary(reporterIds.size(),
 						MatchResultReport.requiredCount(played.players().size()),
 						reporterIds.contains(played.userId()), match.resultReportClosesAt()));
+	}
+
+	private static MatchPlayerResultResponse playerResult(User player, MatchResult result, boolean ranked) {
+		MatchPlayerResult judged = result.getPlayers().get(player.getId());
+		return judged == null ? MatchPlayerResultResponse.withoutResult(player, ranked)
+				: MatchPlayerResultResponse.of(player, judged);
 	}
 
 	private static MatchResultStatus status(PlayedMatch played, MatchResult result) {
@@ -195,7 +194,7 @@ public class MatchResultService {
 	private record PlayedMatch(Match match, List<User> players, Long userId, Instant now) {
 
 		boolean isOpen() {
-			return now.isBefore(match.resultConfirmAt());
+			return match.isResultInputOpen(now);
 		}
 
 		User me() {

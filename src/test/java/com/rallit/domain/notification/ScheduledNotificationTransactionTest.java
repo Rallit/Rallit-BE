@@ -79,6 +79,7 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 	private static final Instant OPENED_AT = Instant.parse("2026-12-20T03:00:00Z");
 	private static final Instant EVENING_BEFORE = Instant.parse("2026-12-22T09:00:00Z");
 	private static final Instant STARTS_AT = Instant.parse("2026-12-23T05:00:00Z");
+	private static final Instant RESULT_CONFIRM_AT = STARTS_AT.plus(Duration.ofHours(2 + 72));
 
 	@Autowired private ScheduledNotificationJob job;
 	@Autowired private MatchCancellationService cancellation;
@@ -294,14 +295,14 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 
 	@Test
 	void keepsTheResultReminderPushUntilTheResultIsConfirmed() throws Exception {
-		when(clock.instant()).thenReturn(STARTS_AT.plus(Duration.ofHours(2 + 48)));
+		when(clock.instant()).thenReturn(RESULT_CONFIRM_AT.minus(Duration.ofHours(1)));
 		try (var push = new FakePushService()) {
 			subscriptions.save(push.subscription(member, "/phone"));
 
 			job.run();
 
 			var request = push.take();
-			assertThat(request.header("Ttl")).isEqualTo("86400");
+			assertThat(request.header("Ttl")).isEqualTo("3600");
 			assertThat(JsonPath.<String>read(request.payload(), "$.type")).isEqualTo("MATCH_RESULT_REMINDER");
 			assertThat(JsonPath.<Number>read(request.payload(), "$.matchId").longValue()).isEqualTo(matchId);
 			assertThat(JsonPath.<Object>read(request.payload(), "$.applicationId")).isNull();
@@ -310,7 +311,7 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 
 	@Test
 	void checksTheGamesAgainAfterWaitingForOneToBeRecorded() throws Exception {
-		when(clock.instant()).thenReturn(STARTS_AT.plus(Duration.ofHours(2 + 48)));
+		when(clock.instant()).thenReturn(RESULT_CONFIRM_AT.minus(Duration.ofHours(24)));
 		try (var executor = Executors.newSingleThreadExecutor()) {
 			transaction.execute(status -> {
 				results.addGame(host.getId(), matchId, new MatchGameRequest(Set.of(host.getId()),
@@ -318,6 +319,22 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 				entityManager.flush();
 				var waiting = executor.submit(job::run);
 				assertThatThrownBy(() -> waiting.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+				return waiting;
+			}).get(10, TimeUnit.SECONDS);
+		}
+
+		assertThat(types(matchId)).isEmpty();
+	}
+
+	@Test
+	void neverRemindsWhenTheResultIsConfirmedWhileWaiting() throws Exception {
+		when(clock.instant()).thenReturn(RESULT_CONFIRM_AT.minusSeconds(1));
+		try (var executor = Executors.newSingleThreadExecutor()) {
+			transaction.execute(status -> {
+				matches.findByIdForUpdate(matchId);
+				var waiting = executor.submit(job::run);
+				assertThatThrownBy(() -> waiting.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+				when(clock.instant()).thenReturn(RESULT_CONFIRM_AT);
 				return waiting;
 			}).get(10, TimeUnit.SECONDS);
 		}

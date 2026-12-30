@@ -80,7 +80,7 @@ class MatchResultConfirmationIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void opensExactlyWhenTheMatchEnds() {
-		long matchId = finished(true, guest);
+		long matchId = finishedRanked(guest);
 
 		at(ENDS_AT.minus(MICROSECOND));
 		assertRejected(() -> results.find(host.getId(), matchId), "MATCH_NOT_ENDED");
@@ -91,7 +91,7 @@ class MatchResultConfirmationIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void closesTheInputExactlyAfterSeventyTwoHours() {
-		long matchId = finished(true, guest);
+		long matchId = finishedRanked(guest);
 
 		at(CONFIRM_AT.minus(MICROSECOND));
 		assertThat(win(matchId, host, guest).status()).isEqualTo(MatchResultStatus.OPEN);
@@ -104,7 +104,7 @@ class MatchResultConfirmationIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void savesTheResultOfEachPlayerOnlyOnce() {
-		long matchId = finished(true, guest, third);
+		long matchId = finishedRanked(guest, third);
 		win(matchId, host, guest);
 		win(matchId, host, third);
 		win(matchId, guest, host);
@@ -125,19 +125,19 @@ class MatchResultConfirmationIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void savesNoPointsForAnUnrankedMatch() {
-		long matchId = finished(false, guest, third);
+		long matchId = finishedUnranked(guest, third);
 		win(matchId, host, guest);
 
 		at(CONFIRM_AT);
 		job.run();
 
 		assertThat(savedPlayers(matchId)).containsExactly(player(host, 1, 0, "WIN", null),
-				player(guest, 0, 1, "LOSS", null), player(third, 0, 0, null, null));
+				player(guest, 0, 1, "LOSS", null));
 	}
 
 	@Test
 	void voidsAMatchWithoutGames() {
-		long matchId = finished(true, guest, third);
+		long matchId = finishedRanked(guest, third);
 		win(matchId, host, guest);
 		var game = results.find(host.getId(), matchId).games().getFirst();
 		results.markAttendance(host.getId(), matchId, third.getId());
@@ -161,7 +161,7 @@ class MatchResultConfirmationIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void showsTheSameResultBeforeAndAfterALateConfirmation() {
-		long matchId = finished(true, guest, third);
+		long matchId = finishedRanked(guest, third);
 		win(matchId, host, guest);
 		results.markAttendance(host.getId(), matchId, third.getId());
 
@@ -178,7 +178,7 @@ class MatchResultConfirmationIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void confirmsFirstWhenAReportComesBeforeTheJob() {
-		long matchId = finished(true, guest, third);
+		long matchId = finishedRanked(guest, third);
 		win(matchId, host, guest);
 
 		at(CONFIRM_AT);
@@ -192,7 +192,7 @@ class MatchResultConfirmationIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void neverRestoresAResultVoidedBeforeTheJob() {
-		long matchId = finished(true, guest);
+		long matchId = finishedRanked(guest);
 		win(matchId, host, guest);
 
 		at(CONFIRM_AT);
@@ -210,7 +210,7 @@ class MatchResultConfirmationIntegrationTest extends IntegrationTestSupport {
 	@CsvSource({"1, 2", "2, 3", "3, 3", "4, 4", "5, 5"})
 	void voidsTheResultAtThreeQuartersOfTheParticipants(int guests, int required) {
 		User[] joined = IntStream.range(0, guests).mapToObj(index -> member()).toArray(User[]::new);
-		long matchId = finished(true, joined);
+		long matchId = finishedRanked(joined);
 		win(matchId, host, joined[0]);
 		at(CONFIRM_AT);
 		job.run();
@@ -231,7 +231,7 @@ class MatchResultConfirmationIntegrationTest extends IntegrationTestSupport {
 	@ParameterizedTest
 	@ValueSource(booleans = {true, false})
 	void closesTheReportExactlySevenDaysAfterTheConfirmation(boolean confirmed) {
-		long matchId = finished(true, guest, third);
+		long matchId = finishedRanked(guest, third);
 		win(matchId, host, guest);
 		if (confirmed) {
 			at(CONFIRM_AT);
@@ -248,10 +248,12 @@ class MatchResultConfirmationIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void skipsCanceledMatchesAndMatchesNobodyJoined() {
-		long canceled = finished(true, guest);
+		long canceled = finishedRanked(guest);
 		jdbc.update("update match set status = 'CANCELED', cancel_reason = 'WEATHER', canceled_at = ? where id = ?",
 				Timestamp.from(ENDS_AT), canceled);
-		long alone = finished(true);
+		long alone = finishedRanked();
+		entityManager.persist(MatchApplication.create(entityManager.find(Match.class, alone), guest,
+				ENDS_AT.minus(Duration.ofDays(1)), ENDS_AT.minus(Duration.ofHours(3))));
 
 		at(CONFIRM_AT);
 
@@ -305,6 +307,14 @@ class MatchResultConfirmationIntegrationTest extends IntegrationTestSupport {
 		when(clock.instant()).thenReturn(now);
 		entityManager.flush();
 		entityManager.clear();
+	}
+
+	private long finishedRanked(User... participants) {
+		return finished(true, participants);
+	}
+
+	private long finishedUnranked(User... participants) {
+		return finished(false, participants);
 	}
 
 	private long finished(boolean ranked, User... participants) {

@@ -55,7 +55,7 @@ CREATE TABLE match_result_player (
     user_id BIGINT NOT NULL,
     wins INTEGER NOT NULL,
     losses INTEGER NOT NULL,
-    outcome VARCHAR(30),
+    outcome VARCHAR(30) NOT NULL,
     points INTEGER,
     CONSTRAINT pk_match_result_player PRIMARY KEY (match_result_id, user_id),
     CONSTRAINT fk_match_result_player_match_result FOREIGN KEY (match_result_id) REFERENCES match_result (id),

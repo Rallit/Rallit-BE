@@ -28,6 +28,7 @@ import com.rallit.domain.auth.service.TokenSessionService;
 import com.rallit.domain.court.entity.Court;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchApplication;
+import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
@@ -39,6 +40,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -85,7 +87,7 @@ class MatchResultIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void showsAnEmptyResultBeforeAnyGameIsRecorded() throws Exception {
-		long matchId = finished(true, guest, third);
+		long matchId = finishedRanked(guest, third);
 
 		result(guest, matchId).andExpect(status().isOk())
 				.andExpect(jsonPath("$.code").value("COMMON200"))
@@ -108,7 +110,7 @@ class MatchResultIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void letsAnyParticipantAddEditAndDeleteAGame() throws Exception {
-		long matchId = finished(true, guest, third);
+		long matchId = finishedRanked(guest, third);
 
 		String added = addGame(guest, matchId, game(List.of(host), List.of(guest), List.of(), 6, 4))
 				.andExpect(status().isCreated())
@@ -146,7 +148,7 @@ class MatchResultIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void raisesTheVersionWhenOnlyThePlayersChange() throws Exception {
-		long matchId = finished(true, guest);
+		long matchId = finishedRanked(guest);
 		long gameId = recorded(host, matchId, game(List.of(host), List.of(guest), List.of(), null, null));
 
 		editGame(host, matchId, gameId, 0, game(List.of(guest), List.of(host), List.of(), null, null))
@@ -165,7 +167,7 @@ class MatchResultIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void numbersTheGamesInTheOrderTheyWereAdded() throws Exception {
-		long matchId = finished(true, guest);
+		long matchId = finishedRanked(guest);
 		long first = recorded(host, matchId, game(List.of(host), List.of(guest), List.of(), 6, 4));
 		long second = recorded(guest, matchId, game(List.of(guest), List.of(host), List.of(), 6, 2));
 
@@ -179,7 +181,7 @@ class MatchResultIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void letsTheOpponentWinWhenOnlyAForfeitIsSentInAMatchOfTwo() throws Exception {
-		long matchId = finished(true, guest);
+		long matchId = finishedRanked(guest);
 
 		addGame(host, matchId, Map.of("forfeitUserIds", List.of(guest.getId())))
 				.andExpect(status().isCreated())
@@ -187,33 +189,60 @@ class MatchResultIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.players[*].outcome").value(contains("WIN", "FORFEIT")));
 	}
 
-	@Test
-	void rejectsInvalidGames() throws Exception {
-		long matchId = finished(true, guest, third);
+	@ParameterizedTest
+	@CsvSource(nullValues = "nobody", value = {"nobody, guest, GAME_WINNER_REQUIRED", "host, nobody, GAME_LOSER_REQUIRED",
+			"host, host, GAME_SIDE_CONFLICT", "host, outsider, PLAYER_NOT_IN_MATCH", "outsider, guest, PLAYER_NOT_IN_MATCH"})
+	void rejectsAnInvalidGame(String winner, String loser, String code) throws Exception {
+		long matchId = finishedRanked(guest, third);
 		long gameId = recorded(host, matchId, game(List.of(host), List.of(guest), List.of(), null, null));
+		var users = Map.of("host", host, "guest", guest, "outsider", member());
+		var invalid = game(winner == null ? List.of() : List.of(users.get(winner)),
+				loser == null ? List.of() : List.of(users.get(loser)), List.of(), null, null);
 
-		for (var invalid : Map.of(
-				"GAME_WINNER_REQUIRED", game(List.of(), List.of(guest), List.of(), null, null),
-				"GAME_LOSER_REQUIRED", game(List.of(host), List.of(), List.of(), null, null),
-				"GAME_SIDE_CONFLICT", game(List.of(host), List.of(host), List.of(), null, null),
-				"PLAYER_NOT_IN_MATCH", game(List.of(host), List.of(member()), List.of(), null, null),
-				"COMMON400", game(List.of(host), List.of(guest), List.of(), 100, 0)).entrySet()) {
-			addGame(host, matchId, invalid.getValue()).andExpect(status().isBadRequest())
-					.andExpect(jsonPath("$.code").value(invalid.getKey()));
-			editGame(host, matchId, gameId, 0, invalid.getValue()).andExpect(status().isBadRequest())
-					.andExpect(jsonPath("$.code").value(invalid.getKey()));
-		}
-		addGame(host, matchId, game(List.of(host), List.of(guest), List.of(), 6, -1)).andExpect(status().isBadRequest());
-		send(HttpMethod.POST, host, matchId, "/games", "{\"winnerUserIds\":[null],\"loserUserIds\":[%d]}"
-				.formatted(guest.getId())).andExpect(status().isBadRequest());
+		addGame(host, matchId, invalid).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(code));
+		editGame(host, matchId, gameId, 0, invalid).andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value(code));
 
 		result(host, matchId).andExpect(jsonPath("$.result.games.length()").value(1))
 				.andExpect(jsonPath("$.result.games[0].version").value(0));
 	}
 
 	@Test
+	void rejectsANullPlayer() throws Exception {
+		long matchId = finishedRanked(guest);
+
+		send(HttpMethod.POST, host, matchId, "/games", "{\"winnerUserIds\":[null],\"loserUserIds\":[%d]}"
+				.formatted(guest.getId())).andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("COMMON400"));
+	}
+
+	@ParameterizedTest
+	@CsvSource({"-1, 0", "0, -1", "100, 99", "99, 100"})
+	void rejectsAScoreOutOfRange(int winnerScore, int loserScore) throws Exception {
+		long matchId = finishedRanked(guest);
+		long gameId = recorded(host, matchId, game(List.of(host), List.of(guest), List.of(), null, null));
+		var invalid = game(List.of(host), List.of(guest), List.of(), winnerScore, loserScore);
+
+		addGame(host, matchId, invalid).andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("COMMON400"));
+		editGame(host, matchId, gameId, 0, invalid).andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.code").value("COMMON400"));
+	}
+
+	@ParameterizedTest
+	@CsvSource(nullValues = "null", value = {"0, 99", "99, 0", "6, null", "null, 4"})
+	void keepsEachScoreAsSent(Integer winnerScore, Integer loserScore) throws Exception {
+		long matchId = finishedRanked(guest);
+
+		addGame(host, matchId, game(List.of(host), List.of(guest), List.of(), winnerScore, loserScore))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.result.games[0].winnerScore").value(winnerScore))
+				.andExpect(jsonPath("$.result.games[0].loserScore").value(loserScore));
+	}
+
+	@Test
 	void requiresTheVersionToEditOrDelete() throws Exception {
-		long matchId = finished(true, guest);
+		long matchId = finishedRanked(guest);
 		long gameId = recorded(host, matchId, game(List.of(host), List.of(guest), List.of(), null, null));
 
 		send(HttpMethod.PUT, host, matchId, "/games/" + gameId,
@@ -226,8 +255,8 @@ class MatchResultIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void neverTouchesAGameOfAnotherMatch() throws Exception {
-		long mine = finished(true, guest);
-		long theirs = finished(true, guest);
+		long mine = finishedRanked(guest);
+		long theirs = finishedRanked(guest);
 		long gameId = recorded(host, theirs, game(List.of(host), List.of(guest), List.of(), 6, 4));
 
 		editGame(host, mine, gameId, 0, game(List.of(guest), List.of(host), List.of(), null, null))
@@ -241,7 +270,7 @@ class MatchResultIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void letsAnotherParticipantMarkAndUnmarkAttendance() throws Exception {
-		long matchId = finished(true, guest, third);
+		long matchId = finishedRanked(guest, third);
 		recorded(host, matchId, game(List.of(host), List.of(guest), List.of(), null, null));
 
 		for (int i = 0; i < 2; i++) {
@@ -258,7 +287,7 @@ class MatchResultIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void judgesByTheGamesWhileAnAttendedPlayerIsInThem() throws Exception {
-		long matchId = finished(true, guest, third);
+		long matchId = finishedRanked(guest, third);
 		recorded(host, matchId, game(List.of(host), List.of(guest), List.of(), null, null));
 		attendance(HttpMethod.PUT, host, matchId, third);
 
@@ -269,23 +298,20 @@ class MatchResultIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void rejectsAttendanceOfOneselfOrOutsidersOrInAnUnrankedMatch() throws Exception {
-		long ranked = finished(true, guest);
-		long unranked = finished(false, guest);
+	void rejectsAttendanceOfOneselfOrOutsiders() throws Exception {
+		long matchId = finishedRanked(guest);
 
 		for (var method : List.of(HttpMethod.PUT, HttpMethod.DELETE)) {
-			attendance(method, guest, ranked, guest).andExpect(status().isForbidden())
+			attendance(method, guest, matchId, guest).andExpect(status().isForbidden())
 					.andExpect(jsonPath("$.code").value("ATTENDANCE_SELF_NOT_ALLOWED"));
-			attendance(method, guest, ranked, third).andExpect(status().isBadRequest())
+			attendance(method, guest, matchId, third).andExpect(status().isBadRequest())
 					.andExpect(jsonPath("$.code").value("PLAYER_NOT_IN_MATCH"));
-			attendance(method, guest, unranked, host).andExpect(status().isConflict())
-					.andExpect(jsonPath("$.code").value("ATTENDANCE_RANKED_ONLY"));
 		}
 	}
 
 	@Test
 	void showsOnlyWinsAndLossesInAnUnrankedMatch() throws Exception {
-		long matchId = finished(false, guest, third);
+		long matchId = finishedUnranked(guest, third);
 
 		result(host, matchId).andExpect(jsonPath("$.result.ranked").value(false))
 				.andExpect(jsonPath("$.result.players[0].points").value(nullValue()));
@@ -296,30 +322,35 @@ class MatchResultIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void opensTheResultOnlyToTheHostAndConfirmedParticipants() throws Exception {
-		long matchId = finished(true, guest);
+		long matchId = finishedRanked(guest);
 		long gameId = recorded(host, matchId, game(List.of(host), List.of(guest), List.of(), null, null));
-		var accepted = member();
-		jdbc.update("update match_application set status = 'ACCEPTED' where id = ?", apply(matchId, accepted));
-		var rejected = member();
-		jdbc.update("update match_application set status = 'REJECTED', closed_at = ? where id = ?",
-				Timestamp.from(endsAt), apply(matchId, rejected));
-		var pending = member();
-		apply(matchId, pending);
 
 		result(host, matchId).andExpect(status().isOk());
 		result(guest, matchId).andExpect(status().isOk());
-		for (var outsider : List.of(third, accepted, rejected, pending)) {
-			assertNotFound(outsider, matchId, gameId);
-		}
+		assertNotFound(third, matchId, gameId);
 		assertNotFound(host, Long.MAX_VALUE, gameId);
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = MatchApplicationStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "CONFIRMED")
+	void treatsAnApplicantWhoIsNotConfirmedAsAnOutsider(MatchApplicationStatus applicationStatus) throws Exception {
+		long matchId = finishedRanked(guest);
+		long gameId = recorded(host, matchId, game(List.of(host), List.of(guest), List.of(), null, null));
+		jdbc.update("update match_application set status = ?, closed_at = ? where id = ?", applicationStatus.name(),
+				MatchApplicationStatus.CLOSED.contains(applicationStatus) ? Timestamp.from(endsAt) : null,
+				apply(matchId, third));
+
+		assertNotFound(third, matchId, gameId);
+		result(host, matchId).andExpect(jsonPath("$.result.players[*].userId").value(contains(id(host), id(guest))))
+				.andExpect(jsonPath("$.result.report.requiredCount").value(2));
 	}
 
 	@Test
 	void hidesCanceledMatchesAndMatchesNobodyJoined() throws Exception {
-		long canceled = finished(true, guest);
+		long canceled = finishedRanked(guest);
 		jdbc.update("update match set status = 'CANCELED', cancel_reason = 'WEATHER', canceled_at = ? where id = ?",
 				Timestamp.from(endsAt), canceled);
-		long alone = finished(true);
+		long alone = finishedRanked();
 
 		result(host, canceled).andExpect(status().isNotFound());
 		result(guest, canceled).andExpect(status().isNotFound());
@@ -329,7 +360,7 @@ class MatchResultIntegrationTest extends IntegrationTestSupport {
 	@ParameterizedTest
 	@ValueSource(strings = {"RECRUITING", "CONFIRMED"})
 	void rejectsEverythingBeforeTheMatchEnds(String matchStatus) throws Exception {
-		long matchId = finished(true, guest);
+		long matchId = finishedRanked(guest);
 		jdbc.update("update match set status = ? where id = ?", matchStatus, matchId);
 		endAt(matchId, clock.instant().plus(Duration.ofMinutes(1)));
 
@@ -342,7 +373,7 @@ class MatchResultIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void closesTheInputAndOpensTheReportAfterSeventyTwoHours() throws Exception {
-		long matchId = finished(true, guest, third);
+		long matchId = finishedRanked(guest, third);
 		long gameId = recorded(host, matchId, game(List.of(host), List.of(guest), List.of(), 6, 4));
 		report(guest, matchId, "RESULT_MISMATCH", null).andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("RESULT_NOT_CONFIRMED"));
@@ -371,7 +402,7 @@ class MatchResultIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void voidsTheResultWhenEnoughParticipantsReport() throws Exception {
-		long matchId = finished(true, guest);
+		long matchId = finishedRanked(guest);
 		recorded(host, matchId, game(List.of(host), List.of(guest), List.of(), 6, 4));
 		endAt(matchId, endsAt.minus(Duration.ofHours(72)));
 		report(host, matchId, "OTHER", "실제로는 두 게임만 했습니다.").andExpect(status().isCreated());
@@ -396,7 +427,7 @@ class MatchResultIntegrationTest extends IntegrationTestSupport {
 	@CsvSource(nullValues = "null", value = {"null, null, COMMON400", "UNKNOWN, null, COMMON400",
 			"OTHER, null, REPORT_DETAIL_REQUIRED", "OTHER, '         아홉글자까지만쓴  ', REPORT_DETAIL_REQUIRED"})
 	void rejectsAnInvalidReport(String reason, String detail, String code) throws Exception {
-		long matchId = finished(true, guest);
+		long matchId = finishedRanked(guest);
 		recorded(host, matchId, game(List.of(host), List.of(guest), List.of(), null, null));
 		endAt(matchId, endsAt.minus(Duration.ofHours(72)));
 
@@ -408,7 +439,7 @@ class MatchResultIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void keepsTheMatchInTheFinishedListAfterRecordingAGame() throws Exception {
-		long matchId = finished(true, guest);
+		long matchId = finishedRanked(guest);
 		recorded(host, matchId, game(List.of(host), List.of(guest), List.of(), null, null));
 
 		mvc.perform(get("/api/v1/users/me/matches/finished").header("Authorization", bearer(guest)))
@@ -427,7 +458,7 @@ class MatchResultIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void runsTheSameNumberOfQueriesRegardlessOfTheNumberOfGames() throws Exception {
-		long matchId = finished(true, guest, third);
+		long matchId = finishedRanked(guest, third);
 		recorded(host, matchId, game(List.of(host), List.of(guest), List.of(), null, null));
 		String auth = bearer(host);
 		long single = countQueries(auth, matchId, 1);
@@ -521,6 +552,14 @@ class MatchResultIntegrationTest extends IntegrationTestSupport {
 
 	private static String path(long matchId, String subPath) {
 		return "/api/v1/matches/" + matchId + "/result" + subPath;
+	}
+
+	private long finishedRanked(User... participants) {
+		return finished(true, participants);
+	}
+
+	private long finishedUnranked(User... participants) {
+		return finished(false, participants);
 	}
 
 	private long finished(boolean ranked, User... participants) {

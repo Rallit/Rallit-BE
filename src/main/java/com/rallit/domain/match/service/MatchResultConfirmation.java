@@ -39,13 +39,16 @@ public class MatchResultConfirmation {
 	}
 
 	MatchResult confirm(Match lockedMatch, List<User> players) {
-		return results.save(resultOf(lockedMatch, players, games.findAllByMatchId(lockedMatch.getId())));
+		return results.findByMatchId(lockedMatch.getId()).orElseGet(() -> results.save(
+				judge(lockedMatch, players, games.findAllByMatchId(lockedMatch.getId()))));
 	}
 
 	MatchResult resultOf(Match match, List<User> players, List<MatchGame> recorded) {
-		return results.findByMatchId(match.getId())
-				.orElseGet(() -> new MatchResult(match, MatchResultJudge.judge(
-						players.stream().map(User::getId).toList(), recorded,
-						attendances.findUserIdsByMatchId(match.getId()), match.isRanked())));
+		return results.findByMatchId(match.getId()).orElseGet(() -> judge(match, players, recorded));
+	}
+
+	private MatchResult judge(Match match, List<User> players, List<MatchGame> recorded) {
+		return new MatchResult(match, MatchResultJudge.judge(players.stream().map(User::getId).toList(), recorded,
+				attendances.findUserIdsByMatchId(match.getId()), match.isRanked()));
 	}
 }

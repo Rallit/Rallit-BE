@@ -164,8 +164,7 @@ class MatchResultConcurrencyTest extends IntegrationTestSupport {
 	void rejectsAnInputThatWaitedPastTheDeadline() throws Exception {
 		when(clock.instant()).thenReturn(CONFIRM_AT.minusSeconds(1));
 
-		String waited = whileLocked(() -> when(clock.instant()).thenReturn(CONFIRM_AT),
-				() -> attempt(() -> add(host, guest)));
+		String waited = lockUntilTheDeadline(() -> { }, () -> attempt(() -> add(host, guest)));
 
 		assertThat(waited).isEqualTo("RESULT_INPUT_CLOSED");
 		assertThat(count("match_game")).isZero();
@@ -175,16 +174,14 @@ class MatchResultConcurrencyTest extends IntegrationTestSupport {
 	void waitsForTheLastInputBeforeShowingTheConfirmedResult() throws Exception {
 		when(clock.instant()).thenReturn(CONFIRM_AT.minusSeconds(1));
 
-		MatchResultResponse shown = whileLocked(() -> {
-			add(host, guest);
-			when(clock.instant()).thenReturn(CONFIRM_AT);
-		}, () -> results.find(guest.getId(), matchId));
+		MatchResultResponse shown = lockUntilTheDeadline(() -> add(host, guest),
+				() -> results.find(guest.getId(), matchId));
 
 		assertThat(shown.status()).isEqualTo(MatchResultStatus.CONFIRMED);
 		assertThat(shown.games()).hasSize(1);
 	}
 
-	private <T> T whileLocked(Runnable first, Callable<T> second) throws Exception {
+	private <T> T lockUntilTheDeadline(Runnable first, Callable<T> second) throws Exception {
 		try (var executor = Executors.newSingleThreadExecutor()) {
 			return transaction.execute(status -> {
 				matches.findByIdForUpdate(matchId);
@@ -192,6 +189,7 @@ class MatchResultConcurrencyTest extends IntegrationTestSupport {
 				entityManager.flush();
 				var waiting = executor.submit(second);
 				assertThatThrownBy(() -> waiting.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+				when(clock.instant()).thenReturn(CONFIRM_AT);
 				return waiting;
 			}).get(10, TimeUnit.SECONDS);
 		}

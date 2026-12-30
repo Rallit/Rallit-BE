@@ -172,6 +172,18 @@ public class Match extends BaseEntity {
 		return resultConfirmAt().plus(RESULT_REPORT_PERIOD);
 	}
 
+	public boolean hasEnded(Instant now) {
+		return !now.isBefore(courtSlot.getEndsAt());
+	}
+
+	public boolean isResultInputOpen(Instant now) {
+		return hasEnded(now) && now.isBefore(resultConfirmAt());
+	}
+
+	public boolean isResultReportOpen(Instant now) {
+		return !now.isBefore(resultConfirmAt()) && now.isBefore(resultReportClosesAt());
+	}
+
 	public boolean hasOpenSeat(int maleOccupiedCount, int femaleOccupiedCount) {
 		return maleOccupiedCount < maleRecruitCount || femaleOccupiedCount < femaleRecruitCount;
 	}

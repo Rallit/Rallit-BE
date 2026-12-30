@@ -1,11 +1,11 @@
 package com.rallit.domain.match.service;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import com.rallit.domain.match.entity.MatchGame;
 import com.rallit.domain.match.entity.MatchPlayerResult;
@@ -22,13 +22,19 @@ final class MatchResultJudge {
 		if (games.isEmpty()) {
 			return Map.of();
 		}
-		return participantIds.stream().collect(Collectors.toMap(userId -> userId, userId -> {
+		Map<Long, MatchPlayerResult> results = new HashMap<>();
+		for (Long userId : participantIds) {
 			List<MatchGameOutcome> played = games.stream()
 					.map(game -> game.getPlayers().get(userId))
 					.filter(Objects::nonNull)
 					.toList();
-			return ranked ? rankedResult(played, attendedUserIds.contains(userId)) : unrankedResult(played);
-		}));
+			if (ranked) {
+				results.put(userId, rankedResult(played, attendedUserIds.contains(userId)));
+			} else if (!played.isEmpty()) {
+				results.put(userId, new MatchPlayerResult(wins(played), losses(played), compare(played), null));
+			}
+		}
+		return results;
 	}
 
 	private static MatchPlayerResult rankedResult(List<MatchGameOutcome> played, boolean attended) {
@@ -41,11 +47,6 @@ final class MatchResultJudge {
 			outcome = compare(played);
 		}
 		return new MatchPlayerResult(wins(played), losses(played), outcome, outcome.getPoints());
-	}
-
-	private static MatchPlayerResult unrankedResult(List<MatchGameOutcome> played) {
-		return played.isEmpty() ? MatchPlayerResult.notRecorded(false)
-				: new MatchPlayerResult(wins(played), losses(played), compare(played), null);
 	}
 
 	private static MatchOutcome compare(List<MatchGameOutcome> played) {

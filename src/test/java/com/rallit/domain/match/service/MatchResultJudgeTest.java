@@ -85,10 +85,9 @@ class MatchResultJudgeTest {
 	void givesNoPointsNorPenaltiesInAnUnrankedMatch() {
 		var games = List.of(game(Map.of(ME, MatchGameOutcome.WIN, OTHER, MatchGameOutcome.FORFEIT)));
 
-		assertThat(judge(games, Set.of(), false)).isEqualTo(Map.of(
+		assertThat(judge(games, Set.of(ABSENT), false)).isEqualTo(Map.of(
 				ME, new MatchPlayerResult(1, 0, MatchOutcome.WIN, null),
-				OTHER, new MatchPlayerResult(0, 1, MatchOutcome.LOSS, null),
-				ABSENT, new MatchPlayerResult(0, 0, null, null)));
+				OTHER, new MatchPlayerResult(0, 1, MatchOutcome.LOSS, null)));
 	}
 
 	private static Map<Long, MatchPlayerResult> judge(List<MatchGame> games, Set<Long> attended, boolean ranked) {

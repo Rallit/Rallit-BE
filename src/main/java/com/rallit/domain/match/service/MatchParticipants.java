@@ -20,6 +20,6 @@ public class MatchParticipants {
 	public List<User> findAll(Match match) {
 		return Stream.concat(Stream.of(match.getHost()),
 				applications.findAllWithApplicantByMatchIdAndStatusIn(match.getId(),
-						MatchApplicationStatus.SEAT_OCCUPYING).stream().map(MatchApplication::getApplicant)).toList();
+						List.of(MatchApplicationStatus.CONFIRMED)).stream().map(MatchApplication::getApplicant)).toList();
 	}
 }

@@ -32,11 +32,12 @@ public interface MatchResultSwagger {
 
 					- 입력하고 고치는 API도 모두 이 응답을 돌려줍니다. 저장한 뒤 다시 조회하지 않아도 됩니다.
 					- `status`가 `OPEN`이면 참가자 모두 고칠 수 있고, `resultConfirmAt`부터 `CONFIRMED`나 `VOID`가 되어 고칠 수 없습니다.
-					- 게임을 한 번이라도 이기거나 진 사람은 이긴 수와 진 수를 견주어 승, 무, 패가 됩니다. 기권한 게임은 진 게임으로 세고,
-					  기록된 게임이 모두 기권이면 기권패입니다.
+					- 게임에 이름이 있는 사람은 이긴 수와 진 수를 견주어 승, 무, 패가 됩니다. 기권한 게임은 진 게임으로 셉니다.
+					  랭킹 매치에서 기록된 게임이 모두 기권이면 기권패입니다.
 					- 랭킹 매치의 포인트는 승 4, 무 2, 패 1, 참석 1, 기권패 -3, 노쇼 -3입니다. 게임이 하나라도 있는데 이름이 없는 사람은
 					  노쇼이고, 다른 참가자가 참석으로 바꾸면 참석입니다.
-					- 게임이 하나도 없거나 무효면 모두 `outcome`은 null, `points`는 0입니다.
+					- 게임이 하나도 없거나 무효면 모두 `outcome`은 null이고 `points`는 0입니다.
+					- 랭킹 매치가 아니면 `points`는 언제나 null이고, `outcome`은 승, 무, 패만 있으며 이름이 없는 사람은 null입니다.
 					""")
 	@ApiResponses({
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공",
@@ -192,15 +193,16 @@ public interface MatchResultSwagger {
 
 	@Operation(summary = "참석으로 바꾸기",
 			description = """
-					플레이어별 보기(MCH-05-04)에서 다른 참가자의 노쇼 배지를 눌러 참석으로 바꿀 때 씁니다. 랭킹 매치에서만 쓰고 본인은 바꿀 수 없습니다.
+					플레이어별 보기(MCH-05-04)에서 다른 참가자의 노쇼 배지를 눌러 참석으로 바꿀 때 씁니다. 본인은 바꿀 수 없습니다.
 
 					- 게임에 이름이 없는 사람은 노쇼(-3) 대신 참석(1)이 됩니다. 게임에 이름이 있으면 게임 기록으로 판정합니다.
 					- 이미 참석인 사람에게 다시 보내도 성공합니다.
+					- 랭킹 매치가 아니면 노쇼가 없어 응답이 달라지지 않습니다.
 					""")
 	@ApiResponses({
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "변경 성공",
 					useReturnTypeSchema = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-							examples = @ExampleObject(name = "변경", value = MatchResultExamples.OPEN))),
+							examples = @ExampleObject(name = "변경", value = MatchResultExamples.ATTENDED))),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
 					description = "참가자가 아닌 회원입니다.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -217,11 +219,10 @@ public interface MatchResultSwagger {
 							schema = @Schema(implementation = ApiResponse.class),
 							examples = @ExampleObject(name = "볼 수 없는 매치", value = MatchDiscoveryExamples.MATCH_NOT_FOUND))),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
-					description = "랭킹 매치가 아니거나, 경기가 아직 끝나지 않았거나, 입력이 마감됐습니다.",
+					description = "경기가 아직 끝나지 않았거나 입력이 마감됐습니다.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ApiResponse.class),
 							examples = {
-								@ExampleObject(name = "랭킹 매치 아님", value = MatchResultExamples.ATTENDANCE_RANKED_ONLY),
 								@ExampleObject(name = "경기 종료 전", value = MatchResultExamples.MATCH_NOT_ENDED),
 								@ExampleObject(name = "입력 마감", value = MatchResultExamples.RESULT_INPUT_CLOSED)
 							}))
@@ -233,7 +234,7 @@ public interface MatchResultSwagger {
 
 	@Operation(summary = "참석 취소",
 			description = """
-					플레이어별 보기(MCH-05-04)에서 참석으로 바꾼 것을 되돌릴 때 씁니다. 랭킹 매치에서만 쓰고 본인은 바꿀 수 없습니다.
+					플레이어별 보기(MCH-05-04)에서 참석으로 바꾼 것을 되돌릴 때 씁니다. 본인은 바꿀 수 없습니다.
 
 					- 참석으로 바꾸지 않은 사람에게 보내도 성공합니다.
 					""")
@@ -257,11 +258,10 @@ public interface MatchResultSwagger {
 							schema = @Schema(implementation = ApiResponse.class),
 							examples = @ExampleObject(name = "볼 수 없는 매치", value = MatchDiscoveryExamples.MATCH_NOT_FOUND))),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
-					description = "랭킹 매치가 아니거나, 경기가 아직 끝나지 않았거나, 입력이 마감됐습니다.",
+					description = "경기가 아직 끝나지 않았거나 입력이 마감됐습니다.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ApiResponse.class),
 							examples = {
-								@ExampleObject(name = "랭킹 매치 아님", value = MatchResultExamples.ATTENDANCE_RANKED_ONLY),
 								@ExampleObject(name = "경기 종료 전", value = MatchResultExamples.MATCH_NOT_ENDED),
 								@ExampleObject(name = "입력 마감", value = MatchResultExamples.RESULT_INPUT_CLOSED)
 							}))
