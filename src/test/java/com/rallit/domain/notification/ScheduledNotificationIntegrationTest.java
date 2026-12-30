@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -20,14 +21,17 @@ import com.rallit.domain.court.entity.Court;
 import com.rallit.domain.match.dto.response.MyMatchApplicationListItemResponse;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchApplication;
+import com.rallit.domain.match.entity.MatchGame;
 import com.rallit.domain.match.entity.MatchProposal;
 import com.rallit.domain.match.enums.MatchApplicationCancelReason;
 import com.rallit.domain.match.enums.MatchCancelReason;
+import com.rallit.domain.match.enums.MatchGameOutcome;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.match.service.MatchApplicationExpiryJob;
 import com.rallit.domain.match.service.MatchApplicationService;
 import com.rallit.domain.notification.repository.NotificationRepository;
 import com.rallit.domain.notification.service.MatchReminder;
+import com.rallit.domain.notification.service.MatchResultReminder;
 import com.rallit.domain.notification.service.PaymentDueReminder;
 import com.rallit.domain.notification.service.ProposalExpiry;
 import com.rallit.domain.notification.service.ScheduledNotificationJob;
@@ -65,6 +69,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 	@Autowired private ProposalExpiry proposalExpiry;
 	@Autowired private UnderCapacityAlert underCapacity;
 	@Autowired private PaymentDueReminder paymentDueReminder;
+	@Autowired private MatchResultReminder resultReminder;
 	@Autowired private NotificationRepository notifications;
 	@Autowired private JdbcTemplate jdbc;
 	@Autowired private EntityManager entityManager;
@@ -593,6 +598,69 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 
 		assertThat(sent(match, "PAYMENT_DUE_SOON")).isEmpty();
 		assertThat(paymentDueReminder.findDueMatchIdsByDedupeKey()).isEmpty();
+	}
+
+	@Test
+	void remindsEveryoneTwentyFourHoursBeforeTheResultIsConfirmedOnlyOnce() {
+		var match = open(STARTS_AT);
+		accept(match, member, OPENED_AT);
+		apply(match, member(Gender.MALE));
+
+		runAt("2026-12-25T15:59:59.999999");
+		assertThat(sent(match, "MATCH_RESULT_REMINDER")).isEmpty();
+
+		runAt("2026-12-25T16:00");
+		runAt("2026-12-26T15:59");
+
+		assertThat(sent(match, "MATCH_RESULT_REMINDER")).containsExactlyInAnyOrder(
+				new Row(host, "MATCH_RESULT_REMINDER", "12.26(토) 16시까지 경기 결과를 입력해 주세요", TIME_AND_PLACE, null, null),
+				new Row(member, "MATCH_RESULT_REMINDER", "12.26(토) 16시까지 경기 결과를 입력해 주세요", TIME_AND_PLACE, null, null));
+	}
+
+	@Test
+	void warnsAboutThePointsOfARankedMatch() {
+		var match = open(STARTS_AT);
+		accept(match, member, OPENED_AT);
+		entityManager.flush();
+		jdbc.update("update match set ranked = true where id = ?", match.getId());
+
+		runAt("2026-12-25T16:00");
+
+		assertThat(sent(match, "MATCH_RESULT_REMINDER")).hasSize(2).extracting(Row::body)
+				.containsOnly(TIME_AND_PLACE + " · 입력하지 않으면 포인트가 없어요");
+	}
+
+	@Test
+	void remindsLateButNeverOnceTheResultIsConfirmed() {
+		var late = open(STARTS_AT);
+		accept(late, member, OPENED_AT);
+		var confirmed = open(STARTS_AT.minus(Duration.ofHours(1)));
+		accept(confirmed, member, OPENED_AT);
+
+		runAt("2026-12-26T15:00");
+
+		assertThat(sent(late, "MATCH_RESULT_REMINDER")).hasSize(2).extracting(Row::title)
+				.containsOnly("12.26(토) 16시까지 경기 결과를 입력해 주세요");
+		assertThat(sent(confirmed, "MATCH_RESULT_REMINDER")).isEmpty();
+	}
+
+	@Test
+	void sendsNoResultReminderWhenThereIsAGameOrNoResultToRecord() {
+		var recorded = open(STARTS_AT);
+		accept(recorded, member, OPENED_AT);
+		entityManager.persist(new MatchGame(recorded, Map.of(host.getId(), MatchGameOutcome.WIN,
+				member.getId(), MatchGameOutcome.LOSS), null, null, host));
+		var canceled = open(STARTS_AT);
+		accept(canceled, member, OPENED_AT);
+		canceled.cancel(MatchCancelReason.WEATHER, null, OPENED_AT);
+		var alone = open(STARTS_AT);
+		apply(alone, member);
+
+		at("2026-12-25T16:00");
+		assertThat(resultReminder.findDueMatchIdsByDedupeKey()).isEmpty();
+		resultReminder.send(recorded.getId());
+
+		assertThat(sent(recorded, "MATCH_RESULT_REMINDER")).isEmpty();
 	}
 
 	@Test

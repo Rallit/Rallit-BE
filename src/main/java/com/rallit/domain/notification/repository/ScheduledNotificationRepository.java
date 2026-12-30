@@ -64,6 +64,21 @@ public interface ScheduledNotificationRepository extends Repository<Notification
 			""")
 	List<UnfilledMatch> findUnfilledMatches(Collection<MatchApplicationStatus> occupying, Instant now, Instant until);
 
+	@Query("""
+			select m.id as matchId, m.host.id as hostId, s.startsAt as startsAt
+			from Match m
+			join m.courtSlot s
+			where m.status <> com.rallit.domain.match.enums.MatchStatus.CANCELED
+			and s.endsAt > :endedAfter and s.endsAt <= :endedBy
+			and exists (
+				select a.id from MatchApplication a
+				where a.match.id = m.id
+				and a.status = com.rallit.domain.match.enums.MatchApplicationStatus.CONFIRMED)
+			and not exists (select g.id from MatchGame g where g.match.id = m.id)
+			order by s.endsAt, m.id
+			""")
+	List<UnrecordedMatch> findUnrecordedMatches(Instant endedAfter, Instant endedBy);
+
 	interface UpcomingParticipant {
 
 		Long getMatchId();
@@ -93,6 +108,15 @@ public interface ScheduledNotificationRepository extends Repository<Notification
 		Instant getAcceptedAt();
 
 		Instant getPaymentDueAt();
+	}
+
+	interface UnrecordedMatch {
+
+		Long getMatchId();
+
+		Long getHostId();
+
+		Instant getStartsAt();
 	}
 
 	interface UnfilledMatch {
