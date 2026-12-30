@@ -13,6 +13,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -40,6 +41,9 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
@@ -50,6 +54,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(properties = "RALLIT_ENV_FILE=.env.test-disabled", webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
@@ -59,7 +64,9 @@ class AdminAccessLogIntegrationTest extends IntegrationTestSupport {
 
 	private static final String ADMIN_IP = "203.0.113.7";
 
-	private static final String UNSTORABLE_IP = "0".repeat(46);
+	private static final String LONGEST_IP = "2001:0db8:0000:0000:0000:ffff:192.168.100.200";
+
+	private static final String TOO_LONG_IP = LONGEST_IP + "0";
 
 	@Autowired
 	private MockMvc mvc;
@@ -87,6 +94,9 @@ class AdminAccessLogIntegrationTest extends IntegrationTestSupport {
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	private TransactionTemplate transaction;
 
 	@Autowired
 	private EntityManager entityManager;
@@ -154,9 +164,15 @@ class AdminAccessLogIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void listingPaymentsDoesNotRecordMembersOutsideThePage() throws Exception {
-		admin(get("/api/v1/admin/payments"), ADMIN_IP).andExpect(status().isOk());
+	void anEmptyListLeavesNoRecord() throws Exception {
+		admin(get("/api/v1/admin/payments"), ADMIN_IP).andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.items").isEmpty());
+
 		assertThat(accessLogs()).isEmpty();
+	}
+
+	@Test
+	void listingPaymentsDoesNotRecordMembersOutsideThePage() throws Exception {
 		reportedApplication(activeUser(Gender.FEMALE));
 		long secondId = reportedApplication(activeUser(Gender.FEMALE));
 
@@ -169,83 +185,134 @@ class AdminAccessLogIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void confirmingAndRejectingPaymentsRecordTheAdmin() throws Exception {
-		User confirmed = activeUser(Gender.MALE);
-		long confirmedId = reportedApplication(confirmed);
-		User rejected = activeUser(Gender.FEMALE);
-		long rejectedId = reportedApplication(rejected);
-		User expired = activeUser(Gender.FEMALE);
-		long expiredId = reportedApplication(expired);
-		jdbcTemplate.update("UPDATE match_application SET payment_due_at = ? WHERE id = ?",
-				Timestamp.from(clock.instant().minus(1, ChronoUnit.MINUTES)), expiredId);
+	void confirmingAPaymentIsRecordedOnce() throws Exception {
+		User applicant = activeUser(Gender.MALE);
+		long applicationId = reportedApplication(applicant);
 
-		process("confirm", confirmedId, ADMIN_IP).andExpect(status().isOk());
-		process("confirm", confirmedId, ADMIN_IP).andExpect(status().isConflict());
-		process("reject", rejectedId, ADMIN_IP).andExpect(jsonPath("$.result.status").value("PAYMENT_PENDING"));
-		process("reject", expiredId, ADMIN_IP).andExpect(jsonPath("$.result.status").value("EXPIRED"));
+		process("confirm", applicationId, LONGEST_IP).andExpect(status().isOk());
+		process("confirm", applicationId, LONGEST_IP).andExpect(status().isConflict());
 
-		List<Map<String, Object>> logs = accessLogs();
-		assertThat(logs).extracting(log -> log.get("action"))
-				.containsExactly("PAYMENT_CONFIRM", "PAYMENT_REJECT", "PAYMENT_REJECT");
-		assertThat(logs).extracting(log -> log.get("target_user_id"))
-				.containsExactly(confirmed.getId(), rejected.getId(), expired.getId());
-		assertThat(logs).extracting(log -> log.get("match_application_id"))
-				.containsExactly(confirmedId, rejectedId, expiredId);
-		assertThat(logs).allSatisfy(log -> assertThat(log).containsEntry("ip_address", ADMIN_IP));
+		assertOnlyRecord("PAYMENT_CONFIRM", LONGEST_IP, applicant, applicationId);
 	}
 
-	@Test
-	void failedAndUnauthorizedRequestsLeaveNoRecord() throws Exception {
+	@ParameterizedTest
+	@CsvSource({ "PT1M, PAYMENT_PENDING", "PT-1M, EXPIRED" })
+	void rejectingAPaymentIsRecorded(Duration untilDue, String nextStatus) throws Exception {
 		User applicant = activeUser(Gender.FEMALE);
-		long acceptedId = acceptedApplication(applicant);
-		long reportedId = reportedApplication(activeUser(Gender.FEMALE));
-		String service = bearer(host, LoginTarget.SERVICE);
+		long applicationId = reportedApplication(applicant);
+		jdbcTemplate.update("UPDATE match_application SET payment_due_at = ? WHERE id = ?",
+				Timestamp.from(clock.instant().plus(untilDue)), applicationId);
 
-		process("reject", acceptedId, ADMIN_IP).andExpect(status().isConflict());
-		process("confirm", Long.MAX_VALUE, ADMIN_IP).andExpect(status().isNotFound());
-		process("reject", Long.MAX_VALUE, ADMIN_IP).andExpect(status().isNotFound());
-		admin(get("/api/v1/admin/payments").param("size", "51"), ADMIN_IP).andExpect(status().isBadRequest());
-		admin(post("/api/v1/admin/payments/{id}/confirm", reportedId), ADMIN_IP).andExpect(status().isForbidden());
-		mvc.perform(get("/api/v1/admin/payments")).andExpect(status().isUnauthorized());
-		mvc.perform(get("/api/v1/admin/payments").header("Authorization", service))
-				.andExpect(status().isUnauthorized());
-		for (String action : List.of("confirm", "reject")) {
-			mvc.perform(post("/api/v1/admin/payments/{id}/" + action, reportedId).header("Origin", ADMIN_ORIGIN)
-					.header("Authorization", service)).andExpect(status().isUnauthorized());
-		}
+		process("reject", applicationId, ADMIN_IP).andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.status").value(nextStatus));
 
-		assertThat(jdbcTemplate.queryForObject(
-				"SELECT count(*) FROM admin_access_log WHERE match_application_id IN (?, ?) OR admin_user_id IN (?, ?)",
-				Long.class, acceptedId, reportedId, admin.getId(), host.getId())).isZero();
+		assertOnlyRecord("PAYMENT_REJECT", ADMIN_IP, applicant, applicationId);
 	}
 
 	@Test
-	void nothingIsShownOrProcessedWhenTheRecordCannotBeSaved() throws Exception {
+	void theRecordIsCancelledTogetherWithTheProcessing() {
 		long applicationId = reportedApplication(activeUser(Gender.FEMALE));
 
-		admin(get("/api/v1/admin/payments"), UNSTORABLE_IP).andExpect(status().isInternalServerError())
+		transaction.executeWithoutResult(status -> {
+			matchPaymentService.confirm(admin.getId(), ADMIN_IP, applicationId);
+			status.setRollbackOnly();
+		});
+
+		assertNoRecord(applicationId);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "confirm", "reject" })
+	void missingApplicationsLeaveNoRecord(String action) throws Exception {
+		process(action, Long.MAX_VALUE, ADMIN_IP).andExpect(status().isNotFound());
+
+		assertNoRecord(Long.MAX_VALUE);
+	}
+
+	@Test
+	void rejectingAnUnreportedPaymentLeavesNoRecord() throws Exception {
+		long applicationId = acceptedApplication(activeUser(Gender.FEMALE));
+
+		process("reject", applicationId, ADMIN_IP).andExpect(status().isConflict());
+
+		assertNoRecord(applicationId);
+	}
+
+	@Test
+	void listingWithAnInvalidPageSizeLeavesNoRecord() throws Exception {
+		long applicationId = reportedApplication(activeUser(Gender.FEMALE));
+
+		admin(get("/api/v1/admin/payments").param("size", "51"), ADMIN_IP).andExpect(status().isBadRequest());
+
+		assertNoRecord(applicationId);
+	}
+
+	@Test
+	void listingAsAMemberLeavesNoRecord() throws Exception {
+		long applicationId = reportedApplication(activeUser(Gender.FEMALE));
+
+		mvc.perform(get("/api/v1/admin/payments").header("Authorization", bearer(host, LoginTarget.SERVICE)))
+				.andExpect(status().isUnauthorized());
+
+		assertNoRecord(applicationId);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "confirm", "reject" })
+	void processingAsAMemberLeavesNoRecord(String action) throws Exception {
+		long applicationId = reportedApplication(activeUser(Gender.FEMALE));
+
+		mvc.perform(post("/api/v1/admin/payments/{id}/" + action, applicationId).header("Origin", ADMIN_ORIGIN)
+				.header("Authorization", bearer(host, LoginTarget.SERVICE))).andExpect(status().isUnauthorized());
+
+		assertNoRecord(applicationId);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "confirm", "reject" })
+	void processingWithoutTheAdminOriginLeavesNoRecord(String action) throws Exception {
+		long applicationId = reportedApplication(activeUser(Gender.FEMALE));
+
+		admin(post("/api/v1/admin/payments/{id}/" + action, applicationId), ADMIN_IP)
+				.andExpect(status().isForbidden());
+
+		assertNoRecord(applicationId);
+	}
+
+	@Test
+	void nothingIsShownWhenTheRecordCannotBeSaved() throws Exception {
+		long applicationId = reportedApplication(activeUser(Gender.FEMALE));
+
+		admin(get("/api/v1/admin/payments"), TOO_LONG_IP).andExpect(status().isInternalServerError())
 				.andExpect(jsonPath("$.result").doesNotExist());
-		for (String action : List.of("confirm", "reject")) {
-			process(action, applicationId, UNSTORABLE_IP).andExpect(status().isInternalServerError());
-		}
+
+		assertNoRecord(applicationId);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "confirm", "reject" })
+	void nothingIsProcessedWhenTheRecordCannotBeSaved(String action) throws Exception {
+		long applicationId = reportedApplication(activeUser(Gender.FEMALE));
+
+		process(action, applicationId, TOO_LONG_IP).andExpect(status().isInternalServerError());
 
 		assertThat(jdbcTemplate.queryForObject("SELECT status FROM match_application WHERE id = ?", String.class,
 				applicationId)).isEqualTo("PAYMENT_REPORTED");
-		assertThat(accessLogs()).isEmpty();
+		assertNoRecord(applicationId);
 	}
 
-	@Test
-	void recordsCannotBeChangedOrDeleted() throws Exception {
-		process("confirm", reportedApplication(activeUser(Gender.FEMALE)), ADMIN_IP).andExpect(status().isOk());
-		List<Map<String, Object>> logs = accessLogs();
+	@ParameterizedTest
+	@ValueSource(strings = { "UPDATE admin_access_log SET ip_address = '127.0.0.1'", "DELETE FROM admin_access_log",
+			"TRUNCATE admin_access_log" })
+	void recordsCannotBeChangedOrDeleted(String sql) throws Exception {
+		User applicant = activeUser(Gender.FEMALE);
+		long applicationId = reportedApplication(applicant);
+		process("confirm", applicationId, ADMIN_IP).andExpect(status().isOk());
 
-		for (String sql : List.of("UPDATE admin_access_log SET ip_address = '127.0.0.1'",
-				"DELETE FROM admin_access_log", "TRUNCATE admin_access_log")) {
-			assertThatThrownBy(() -> jdbcTemplate.update(sql)).isInstanceOf(DataAccessException.class)
-					.hasMessageContaining("append-only");
-		}
+		assertThatThrownBy(() -> jdbcTemplate.update(sql)).isInstanceOf(DataAccessException.class)
+				.hasMessageContaining("append-only");
 
-		assertThat(accessLogs()).hasSize(1).isEqualTo(logs);
+		assertOnlyRecord("PAYMENT_CONFIRM", ADMIN_IP, applicant, applicationId);
 	}
 
 	@Test
@@ -299,6 +366,20 @@ class AdminAccessLogIntegrationTest extends IntegrationTestSupport {
 				"u" + UUID.randomUUID().toString().replace("-", "").substring(0, 11), gender));
 		userIds.add(saved.getId());
 		return saved;
+	}
+
+	private void assertOnlyRecord(String action, String ipAddress, User applicant, long applicationId) {
+		assertThat(accessLogs()).singleElement().satisfies(log -> assertThat(log)
+				.containsEntry("action", action)
+				.containsEntry("ip_address", ipAddress)
+				.containsEntry("target_user_id", applicant.getId())
+				.containsEntry("match_application_id", applicationId));
+	}
+
+	private void assertNoRecord(long applicationId) {
+		assertThat(jdbcTemplate.queryForObject(
+				"SELECT count(*) FROM admin_access_log WHERE match_application_id = ? OR admin_user_id IN (?, ?)",
+				Long.class, applicationId, admin.getId(), host.getId())).isZero();
 	}
 
 	private List<Map<String, Object>> accessLogs() {
