@@ -162,20 +162,22 @@ curl -s -o /dev/null -w "%{http_code}\n" https://api.rallit.co.kr/actuator/healt
 코트 검색은 회원의 현재 위치(위도, 경도)를 주소의 `?` 뒤에 넣어 보냅니다. Nginx 기본 로그는 이 값을 IP, 시각과 함께 남기므로 `deploy/nginx/api.rallit.co.kr.conf`의 설정 세 가지를 서버에 적용합니다. 배포할 때 저절로 바뀌지 않습니다.
 
 1. `log_format rallit_api`를 `server` 블록 밖에 한 번 넣습니다. 요청 주소에서 `?` 뒤를 빼고, 이전 페이지 주소(Referer)도 남기지 않습니다.
-2. `access_log /var/log/nginx/access.log rallit_api;`를 `server_name api.rallit.co.kr`이 있는 **모든** `server` 블록에 넣습니다. Certbot이 만든 80번 리다이렉트 블록에도 넣어야 합니다. 블록에 다른 `access_log`가 있으면 바꿉니다.
+2. `access_log /var/log/nginx/access.log rallit_api;`를 Nginx의 **모든** `server` 블록에 넣습니다. Certbot이 만든 80번 리다이렉트 블록과 기본 서버(`default_server`)에도 넣어야 합니다. 블록에 다른 `access_log`가 있으면 바꿉니다.
 3. `location /api/v1/courts/search`를 추가합니다. 앱이 응답하지 않으면 Nginx는 요청 주소 전체를 오류 로그에 남기고 이 형식은 바꿀 수 없어서, 코트 검색만 오류 로그를 남기지 않습니다. 코트 검색의 실패는 접속 로그의 502, 504로 확인합니다.
 
-`proxy_set_header`는 `location` 안에 하나라도 있으면 `server`에 둔 것이 적용되지 않습니다. 기존 `location /` 안의 `proxy_set_header`를 모두 `server`로 옮겨 두 `location`이 함께 쓰게 합니다.
+`proxy_set_header`는 `location` 안에 하나라도 있으면 `server`에 둔 것이 적용되지 않습니다. 기존 `location /` 안의 `proxy_set_header`를 모두 `server`로 옮겨 두 `location`이 함께 쓰게 합니다. 한 줄이라도 남기면 앱이 접속 주소를 잘못 받아 [운영자 접속기록](#6-운영자-접속기록)에 틀린 주소가 남습니다. `include proxy_params`가 있으면 그 안에도 `proxy_set_header`가 있으므로 함께 옮깁니다. `proxy_read_timeout` 같은 다른 설정은 새 `location`에도 넣습니다.
 
-적용한 뒤 80번과 443번에 가짜 위치를 보내 확인합니다. 상태 코드는 `301`과 `401`, 마지막 명령의 결과는 두 파일 모두 `0`이어야 합니다.
+적용한 뒤 매번 다른 가짜 위치를 보내 확인합니다. 상태 코드는 차례로 `301`, `401`, `413`이고, 마지막 명령의 결과는 두 파일 모두 `0`이어야 합니다. 접속 로그의 마지막 줄들에는 방금 보낸 `/api/v1/courts/search`가 같은 상태 코드로 있고 `?` 뒤가 없어야 합니다. 세 번째 요청은 본문이 너무 크다고 알려 Nginx가 오류 로그를 쓰게 만듭니다.
 
 ```bash
 sudo nginx -t && sudo systemctl reload nginx
-for scheme in http https; do
-  curl -s -o /dev/null -w "%{http_code}\n" "$scheme://api.rallit.co.kr/api/v1/courts/search?latitude=1.234567&longitude=2.345678"
-done
+mark="1.$(date +%s)"
+url="api.rallit.co.kr/api/v1/courts/search?latitude=$mark&longitude=$mark"
+curl -s -o /dev/null -w "%{http_code}\n" "http://$url"
+curl -s -o /dev/null -w "%{http_code}\n" "https://$url"
+curl --http1.1 -s -o /dev/null -w "%{http_code}\n" -X POST -H "Content-Length: 20971520" "https://$url"
 sudo tail -n 5 /var/log/nginx/access.log
-sudo grep -cF 1.234567 /var/log/nginx/access.log /var/log/nginx/error.log
+sudo grep -cF "$mark" /var/log/nginx/access.log /var/log/nginx/error.log
 ```
 
 ## 3. 배포 실행
@@ -336,7 +338,9 @@ DB에는 URL이 아닌 객체 키를 저장하므로 DB는 변경하지 않습�
 
 운영자가 입금 확인 목록을 보거나 입금을 확인하고 반려하면 `admin_access_log`에 신청마다 한 줄이 남습니다. 운영자 ID, 접속 주소, 한 일, 대상 회원 ID, 신청 ID, 시각이 있고 이름과 휴대폰 번호는 없습니다. 실패한 요청과 권한이 없는 요청은 남지 않습니다.
 
-1년 이상 보관해야 하므로 DB가 `UPDATE`, `DELETE`, `TRUNCATE`를 거절합니다. DB를 옮기거나 스냅샷으로 되돌릴 때 이 표가 빠지지 않았는지 확인합니다.
+1년 이상 보관해야 하므로 DB가 `UPDATE`, `DELETE`, `TRUNCATE`를 거절합니다. DB를 스냅샷으로 되돌리면 그 뒤에 남은 기록이 없어지므로, 되돌리기 전에 이 표를 내보내고 되돌린 뒤 빠진 줄을 다시 넣습니다.
+
+Nginx 설정을 바꾼 뒤에는 운영자가 입금 확인 목록을 한 번 열고, 새로 남은 줄의 `ip_address`가 그 운영자의 공인 IP인지 확인합니다. 잘못 남은 주소는 고칠 수 없습니다.
 
 ```sql
 select accessed_at, admin_user_id, ip_address, action, match_application_id
