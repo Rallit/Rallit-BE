@@ -26,7 +26,10 @@ import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.enums.MatchCancelReason;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.match.repository.MatchRepository;
+import com.rallit.domain.match.service.MatchApplicationService;
 import com.rallit.domain.match.service.MatchCancellationService;
+import com.rallit.domain.match.service.MatchPaymentService;
+import com.rallit.domain.match.service.MatchProposalAcceptanceService;
 import com.rallit.domain.match.service.MatchProposalService;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
@@ -49,6 +52,9 @@ class MatchProposalConcurrencyTest extends IntegrationTestSupport {
 	private static final int ROUNDS = 5;
 
 	@Autowired private MatchProposalService proposals;
+	@Autowired private MatchProposalAcceptanceService acceptance;
+	@Autowired private MatchApplicationService applications;
+	@Autowired private MatchPaymentService payments;
 	@Autowired private MatchCancellationService cancellation;
 	@Autowired private UserRepository users;
 	@Autowired private CourtRepository courts;
@@ -61,6 +67,7 @@ class MatchProposalConcurrencyTest extends IntegrationTestSupport {
 	private Court court;
 	private User host;
 	private User recipient;
+	private User other;
 
 	@BeforeEach
 	void setUp() {
@@ -68,6 +75,7 @@ class MatchProposalConcurrencyTest extends IntegrationTestSupport {
 		court = courts.save(EntityFixtures.court());
 		host = users.save(EntityFixtures.user(entityManager, nickname(), Gender.MALE));
 		recipient = users.save(EntityFixtures.user(entityManager, nickname(), Gender.FEMALE));
+		other = users.save(EntityFixtures.user(entityManager, nickname(), Gender.FEMALE));
 	}
 
 	@AfterEach
@@ -75,10 +83,11 @@ class MatchProposalConcurrencyTest extends IntegrationTestSupport {
 		String courtMatches = "(select m.id from match m join court_slot s on s.id = m.court_slot_id where s.court_id = ?)";
 		jdbc.update("delete from notification where match_id in " + courtMatches, court.getId());
 		jdbc.update("delete from match_proposal where match_id in " + courtMatches, court.getId());
+		jdbc.update("delete from match_application where match_id in " + courtMatches, court.getId());
 		jdbc.update("delete from match where court_slot_id in (select id from court_slot where court_id = ?)", court.getId());
 		jdbc.update("delete from court_slot where court_id = ?", court.getId());
 		jdbc.update("delete from court where id = ?", court.getId());
-		for (User user : List.of(host, recipient)) {
+		for (User user : List.of(host, recipient, other)) {
 			jdbc.update("delete from users where id = ?", user.getId());
 		}
 	}
@@ -159,6 +168,166 @@ class MatchProposalConcurrencyTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void acceptsTheSameProposalOnlyOnce() throws Exception {
+		for (int round = 0; round < ROUNDS; round++) {
+			long matchId = open(host);
+			long proposalId = proposalId(matchId);
+
+			assertThat(race(() -> accept(recipient, proposalId), () -> accept(recipient, proposalId)))
+					.containsExactlyInAnyOrder("DONE", "PROPOSAL_NOT_PENDING");
+			assertThat(applicationStatuses(matchId)).containsExactly("PAYMENT_PENDING");
+			assertThat(notificationCount(matchId, "PROPOSAL_ACCEPTED")).isEqualTo(1);
+		}
+	}
+
+	@Test
+	void eitherAcceptsOrRejectsAProposal() throws Exception {
+		for (int round = 0; round < ROUNDS; round++) {
+			long matchId = open(host);
+			long proposalId = proposalId(matchId);
+
+			var results = race(() -> accept(recipient, proposalId),
+					() -> attempt(() -> proposals.reject(recipient.getId(), proposalId)));
+
+			assertThat(results).containsExactlyInAnyOrder("DONE", "PROPOSAL_NOT_PENDING");
+			boolean accepted = results.getFirst().equals("DONE");
+			assertThat(proposalStatuses(matchId)).containsExactly(accepted ? "ACCEPTED" : "REJECTED");
+			assertThat(applicationStatuses(matchId)).hasSize(accepted ? 1 : 0);
+		}
+	}
+
+	@Test
+	void confirmsNoMoreThanTheSeatsWhenSeveralMembersAcceptTogether() throws Exception {
+		for (int round = 0; round < ROUNDS; round++) {
+			long matchId = open(host);
+			long mine = proposalId(matchId);
+			long theirs = proposalId(matchId, other);
+
+			assertThat(race(() -> accept(recipient, mine), () -> accept(other, theirs))).containsExactly("DONE", "DONE");
+			long myApplication = applicationId(matchId, recipient);
+			long theirApplication = applicationId(matchId, other);
+
+			assertThat(race(() -> confirm(myApplication), () -> confirm(theirApplication)))
+					.containsExactlyInAnyOrder("DONE", "PAYMENT_NOT_AWAITING");
+			assertThat(applicationStatuses(matchId)).containsExactlyInAnyOrder("CONFIRMED", "EXPIRED");
+		}
+	}
+
+	@Test
+	void leavesTheProposalWaitingWhenItCannotBeAccepted() {
+		long matchId = open(host);
+		long mine = proposalId(matchId);
+		long theirs = proposalId(matchId, other);
+		accept(other, theirs);
+		confirm(applicationId(matchId, other));
+
+		assertThat(accept(recipient, mine)).isEqualTo("RECRUITMENT_FULL");
+
+		assertThat(proposalStatuses(matchId)).containsExactly("PENDING", "ACCEPTED");
+	}
+
+	@Test
+	void neverLeavesAnOngoingApplicationOnACanceledMatch() throws Exception {
+		for (int round = 0; round < ROUNDS; round++) {
+			long matchId = open(host);
+			long proposalId = proposalId(matchId);
+
+			var results = race(() -> accept(recipient, proposalId), () -> attempt(() -> cancellation.cancelByHost(
+					host.getId(), matchId, new MatchCancelRequest(MatchCancelReason.WEATHER, null))));
+
+			assertThat(results.get(0)).isIn("DONE", "MATCH_CANCELED");
+			assertThat(results.get(1)).isEqualTo("DONE");
+			assertThat(applicationStatuses(matchId)).allMatch("CANCELED"::equals);
+			assertThat(proposalStatuses(matchId))
+					.containsExactly(results.getFirst().equals("DONE") ? "ACCEPTED" : "EXPIRED");
+		}
+	}
+
+	@Test
+	void acceptsTwoOverlappingProposalsWithoutADeadlock() throws Exception {
+		for (int round = 0; round < ROUNDS; round++) {
+			long first = open(host);
+			long second = open(host);
+			long firstProposal = proposalId(first);
+			long secondProposal = proposalId(second);
+			long firstApplication = apply(first);
+			long secondApplication = apply(second);
+
+			assertThat(race(() -> accept(recipient, firstProposal), () -> accept(recipient, secondProposal)))
+					.containsExactly("DONE", "DONE");
+
+			boolean firstWon = applicationStatus(firstApplication).equals("PAYMENT_PENDING");
+			assertThat(applicationStatus(firstWon ? secondApplication : firstApplication)).isEqualTo("CANCELED");
+			assertThat(applicationStatuses(firstWon ? first : second)).containsExactly("PAYMENT_PENDING");
+			assertThat(applicationStatuses(firstWon ? second : first)).containsExactly("CANCELED", "PAYMENT_PENDING");
+		}
+	}
+
+	@Test
+	void keepsOneApplicationWhenTheHostAcceptsItAtTheSameTime() throws Exception {
+		for (int round = 0; round < ROUNDS; round++) {
+			long matchId = open(host);
+			long proposalId = proposalId(matchId);
+			long applicationId = apply(matchId);
+
+			assertThat(race(() -> accept(recipient, proposalId),
+					() -> attempt(() -> applications.accept(host.getId(), matchId, applicationId))))
+					.isIn(List.of("DONE", "APPLICATION_NOT_PENDING"), List.of("PROPOSAL_NOT_PENDING", "DONE"));
+			assertThat(applicationStatuses(matchId)).containsExactly("PAYMENT_PENDING");
+			assertThat(proposalStatuses(matchId)).containsExactly("ACCEPTED");
+		}
+	}
+
+	@Test
+	void followsWhicheverCameFirstWhenTheHostRejectsAtTheSameTime() throws Exception {
+		for (int round = 0; round < ROUNDS; round++) {
+			long matchId = open(host);
+			long proposalId = proposalId(matchId);
+			long applicationId = apply(matchId);
+
+			var results = race(() -> accept(recipient, proposalId),
+					() -> attempt(() -> applications.reject(host.getId(), matchId, applicationId)));
+
+			assertThat(results).isIn(List.of("DONE", "APPLICATION_NOT_PENDING"), List.of("PROPOSAL_EXPIRED", "DONE"));
+			boolean accepted = results.getFirst().equals("DONE");
+			assertThat(applicationStatuses(matchId)).containsExactly(accepted ? "PAYMENT_PENDING" : "REJECTED");
+			assertThat(proposalStatuses(matchId)).containsExactly(accepted ? "ACCEPTED" : "EXPIRED");
+		}
+	}
+
+	@Test
+	void keepsAnOverlappingApplicationTheOtherHostAcceptedFirst() throws Exception {
+		for (int round = 0; round < ROUNDS; round++) {
+			long proposalId = proposalId(open(host));
+			long overlapping = open(other);
+			long applicationId = apply(overlapping);
+
+			var results = race(() -> accept(recipient, proposalId),
+					() -> attempt(() -> applications.accept(other.getId(), overlapping, applicationId)));
+
+			assertThat(results).isIn(List.of("DONE", "DONE"), List.of("DONE", "APPLICATION_NOT_PENDING"));
+			assertThat(applicationStatus(applicationId))
+					.isEqualTo(results.get(1).equals("DONE") ? "PAYMENT_PENDING" : "CANCELED");
+		}
+	}
+
+	@Test
+	void keepsOneOngoingApplicationWhenTheHostUndoesAnOldRejection() throws Exception {
+		for (int round = 0; round < ROUNDS; round++) {
+			long matchId = open(host);
+			long rejected = apply(matchId);
+			applications.reject(host.getId(), matchId, rejected);
+			long proposalId = proposalId(matchId);
+
+			assertThat(race(() -> accept(recipient, proposalId),
+					() -> attempt(() -> applications.cancelRejection(host.getId(), matchId, rejected))))
+					.isIn(List.of("DONE", "DONE"), List.of("DONE", "APPLICATION_DUPLICATED"));
+			assertThat(applicationStatuses(matchId))
+					.isIn(List.of("PAYMENT_PENDING"), List.of("REJECTED", "PAYMENT_PENDING"));
+		}
+	}
+
+	@Test
 	void leavesNoMatchWhenTheProposalForNewInputFails() {
 		var newMatch = newMatch(1, 0);
 
@@ -204,8 +373,43 @@ class MatchProposalConcurrencyTest extends IntegrationTestSupport {
 	}
 
 	private long proposalId(long matchId) {
+		return proposalId(matchId, recipient);
+	}
+
+	private long proposalId(long matchId, User to) {
 		return proposals.propose(host.getId(),
-				new MatchProposalCreateRequest(recipient.getId(), matchId, null, null)).proposalId();
+				new MatchProposalCreateRequest(to.getId(), matchId, null, null)).proposalId();
+	}
+
+	private String accept(User user, long proposalId) {
+		return attempt(() -> acceptance.accept(user.getId(), proposalId));
+	}
+
+	private String confirm(long applicationId) {
+		return attempt(() -> payments.confirm(host.getId(), applicationId));
+	}
+
+	private long apply(long matchId) {
+		return applications.apply(recipient.getId(), matchId).applicationId();
+	}
+
+	private long applicationId(long matchId, User applicant) {
+		return jdbc.queryForObject("select id from match_application where match_id = ? and applicant_user_id = ?",
+				Long.class, matchId, applicant.getId());
+	}
+
+	private String applicationStatus(long applicationId) {
+		return jdbc.queryForObject("select status from match_application where id = ?", String.class, applicationId);
+	}
+
+	private List<String> applicationStatuses(long matchId) {
+		return jdbc.queryForList("select status from match_application where match_id = ? order by id", String.class,
+				matchId);
+	}
+
+	private long notificationCount(long matchId, String type) {
+		return jdbc.queryForObject("select count(*) from notification where match_id = ? and type = ?", Long.class,
+				matchId, type);
 	}
 
 	private static String attempt(Runnable action) {
