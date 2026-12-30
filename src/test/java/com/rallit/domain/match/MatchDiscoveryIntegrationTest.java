@@ -13,8 +13,6 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -522,30 +520,52 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 
 	@ParameterizedTest
 	@CsvSource({"RECRUITING, PT0S", "CONFIRMED, PT0S", "RECRUITING, P30D", "CONFIRMED, P30D", "COMPLETED, P30D"})
-	void startedMatchDetailIsHiddenFromEveryoneElse(MatchStatus status, Duration sinceStart) throws Exception {
+	void startedMatchDetailIsHiddenFromConfirmedParticipantsOfOtherMatches(MatchStatus status, Duration sinceStart)
+			throws Exception {
+		User stranger = activeUser();
 		var matches = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7));
 		long matchId = matches.singlesId();
 		saveApplication(matchId, activeUser(), MatchApplicationStatus.CONFIRMED);
-		User stranger = activeUser();
 		saveApplication(matches.doublesId(), stranger, MatchApplicationStatus.CONFIRMED);
-		var viewers = new ArrayList<>(List.of(stranger));
-		for (var applicationStatus : EnumSet.complementOf(EnumSet.of(MatchApplicationStatus.CONFIRMED))) {
-			User applicant = activeUser();
-			saveApplication(matchId, applicant, applicationStatus);
-			viewers.add(applicant);
-		}
 		changeStatus(matchId, status);
 		startMatch(matchId, sinceStart);
 
-		for (User viewer : viewers) {
-			detailNotFound(matchId, viewer);
-		}
+		detailNotFound(matchId, stranger);
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = MatchApplicationStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "CONFIRMED")
+	void startedMatchDetailIsHiddenFromUnconfirmedApplicants(MatchApplicationStatus status) throws Exception {
+		User applicant = activeUser();
+		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).singlesId();
+		saveApplication(matchId, applicant, status);
+		startMatch(matchId);
+
+		detailNotFound(matchId, applicant);
+	}
+
+	@Test
+	void startedMatchDetailStaysOpenToConfirmedParticipantsWithSeatsLeft() throws Exception {
+		User participant = activeUser();
+		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).doublesId();
+		saveApplication(matchId, participant, MatchApplicationStatus.CONFIRMED);
+		saveApplication(matchId, activeUser(), MatchApplicationStatus.CONFIRMED);
+		startMatch(matchId);
+
+		detail(matchId, participant)
+				.andExpect(jsonPath("$.result.matchStatus").value("RECRUITING"))
+				.andExpect(jsonPath("$.result.currentParticipantCount").value(3))
+				.andExpect(jsonPath("$.result.capacity").value(4))
+				.andExpect(jsonPath("$.result.recruitmentOpen").value(false))
+				.andExpect(jsonPath("$.result.canApply").value(false))
+				.andExpect(jsonPath("$.result.applicationBlockReason").value("MATCH_RECRUITMENT_CLOSED"))
+				.andExpect(jsonPath("$.result.myApplicationStatus").value("CONFIRMED"));
 	}
 
 	@Test
 	void startedMatchDetailStaysOpenToTheHostWithoutParticipants() throws Exception {
 		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).singlesId();
-		startMatch(matchId, Duration.ZERO);
+		startMatch(matchId);
 
 		detail(matchId, hostOf(matchId))
 				.andExpect(jsonPath("$.result.matchStatus").value("RECRUITING"))
@@ -569,7 +589,7 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).singlesId();
 		saveApplication(matchId, participant, MatchApplicationStatus.CONFIRMED);
 		changeStatus(matchId, MatchStatus.CANCELED);
-		startMatch(matchId, Duration.ZERO);
+		startMatch(matchId);
 
 		detailNotFound(matchId, participant);
 		detailNotFound(matchId, hostOf(matchId));
@@ -600,6 +620,10 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 	private void changeStatus(long matchId, MatchStatus status) {
 		jdbc.update("update match set status = ? where id = ?", status.name(), matchId);
 		entityManager.clear();
+	}
+
+	private void startMatch(long matchId) {
+		startMatch(matchId, Duration.ZERO);
 	}
 
 	private void startMatch(long matchId, Duration sinceStart) {
