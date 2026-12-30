@@ -31,7 +31,15 @@ public final class RankingFixtures {
 		return user;
 	}
 
-	public static Match match(EntityManager entityManager, Court court, User host, Instant confirmedAt,
+	public static Match rankedMatch(EntityManager entityManager, Court court, User host, Instant confirmedAt) {
+		return match(entityManager, court, host, confirmedAt, true);
+	}
+
+	public static Match unrankedMatch(EntityManager entityManager, Court court, User host, Instant confirmedAt) {
+		return match(entityManager, court, host, confirmedAt, false);
+	}
+
+	private static Match match(EntityManager entityManager, Court court, User host, Instant confirmedAt,
 			boolean ranked) {
 		Instant startsAt = confirmedAt.minus(FROM_START_TO_CONFIRMATION);
 		var slot = EntityFixtures.courtSlot(court, host, UUID.randomUUID().toString().substring(0, 8), startsAt);
@@ -45,10 +53,20 @@ public final class RankingFixtures {
 
 	public static MatchResult result(EntityManager entityManager, Match match, Map<User, MatchOutcome> outcomes) {
 		Map<Long, MatchPlayerResult> players = new HashMap<>();
-		outcomes.forEach((user, outcome) -> players.put(user.getId(),
-				new MatchPlayerResult(2, 1, outcome, match.isRanked() ? outcome.getPoints() : null)));
+		outcomes.forEach((user, outcome) -> players.put(user.getId(), player(outcome, match.isRanked())));
 		var result = new MatchResult(match, players);
 		entityManager.persist(result);
 		return result;
+	}
+
+	private static MatchPlayerResult player(MatchOutcome outcome, boolean ranked) {
+		Integer points = ranked ? outcome.getPoints() : null;
+		return switch (outcome) {
+			case WIN -> new MatchPlayerResult(2, 1, outcome, points);
+			case DRAW -> new MatchPlayerResult(1, 1, outcome, points);
+			case LOSS -> new MatchPlayerResult(1, 2, outcome, points);
+			case FORFEIT -> new MatchPlayerResult(0, 2, outcome, points);
+			case ATTENDED, NO_SHOW -> new MatchPlayerResult(0, 0, outcome, points);
+		};
 	}
 }

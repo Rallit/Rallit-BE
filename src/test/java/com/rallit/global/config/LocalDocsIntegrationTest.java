@@ -155,6 +155,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath(list + ".responses['200'].content['application/json'].examples['순위표'].value.result"
             + ".players.items[1].rank").value(2))
         .andExpect(jsonPath(mine + ".responses['200'].content['application/json'].examples['미참여']").exists())
+        .andExpect(jsonPath(previous + ".parameters[?(@.name == 'period')].schema.default").value("WEEK"))
         .andExpect(jsonPath(previous + ".responses['200'].content['application/json'].examples['지난 순위 없음']")
             .exists())
         .andExpect(jsonPath(player + ".rankChange.type[*]", containsInAnyOrder("integer", "null")))

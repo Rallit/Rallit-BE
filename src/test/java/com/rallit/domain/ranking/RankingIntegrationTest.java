@@ -21,12 +21,14 @@ import com.rallit.domain.auth.service.TokenSessionService;
 import com.rallit.domain.court.entity.Court;
 import com.rallit.domain.match.dto.request.MatchGameRequest;
 import com.rallit.domain.match.dto.request.MatchResultReportRequest;
+import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.entity.MatchResult;
 import com.rallit.domain.match.enums.MatchOutcome;
 import com.rallit.domain.match.enums.MatchResultReportReason;
 import com.rallit.domain.match.service.MatchResultConfirmationJob;
 import com.rallit.domain.match.service.MatchResultService;
+import com.rallit.domain.ranking.enums.RankingPeriod;
 import com.rallit.domain.user.entity.User;
 import com.rallit.global.config.TimeConfig;
 import com.rallit.support.EntityFixtures;
@@ -37,6 +39,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -153,20 +156,37 @@ class RankingIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.me").value(nullValue()));
 	}
 
-	@Test
-	void countsEachOutcomeOfAMatchOnce() throws Exception {
-		User forfeited = member();
-		User attended = member();
-		User absent = member();
-		confirmed(YESTERDAY, Map.of(me, MatchOutcome.WIN, rival, MatchOutcome.DRAW, third, MatchOutcome.LOSS,
-				forfeited, MatchOutcome.FORFEIT, attended, MatchOutcome.ATTENDED, absent, MatchOutcome.NO_SHOW));
+	@ParameterizedTest
+	@CsvSource(nullValues = "null", value = {
+			"WIN, 1, 0, 0, 100, 1, 4",
+			"DRAW, 0, 1, 0, null, 1, 2",
+			"LOSS, 0, 0, 1, 0, 1, 1",
+			"FORFEIT, 0, 0, 1, 0, 1, -3",
+			"ATTENDED, 0, 0, 0, null, 1, 1",
+			"NO_SHOW, 0, 0, 0, null, 0, -3"
+	})
+	void countsAMatchOnceByItsOutcome(MatchOutcome outcome, int wins, int draws, int losses, Integer winRate,
+			int matchCount, int points) throws Exception {
+		confirmed(YESTERDAY, Map.of(me, outcome));
 
-		assertRecord(me, 1, 1, 0, 0, 100, 1, 4);
-		assertRecord(rival, 2, 0, 1, 0, null, 1, 2);
-		assertRecord(third, 3, 0, 0, 1, 0, 1, 1);
-		assertRecord(attended, 3, 0, 0, 0, null, 1, 1);
-		assertRecord(forfeited, 5, 0, 0, 1, 0, 1, -3);
-		assertRecord(absent, 5, 0, 0, 0, null, 0, -3);
+		request(MINE, me).andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.rank").value(1))
+				.andExpect(jsonPath("$.result.wins").value(wins))
+				.andExpect(jsonPath("$.result.draws").value(draws))
+				.andExpect(jsonPath("$.result.losses").value(losses))
+				.andExpect(jsonPath("$.result.winRate").value(winRate))
+				.andExpect(jsonPath("$.result.matchCount").value(matchCount))
+				.andExpect(jsonPath("$.result.points").value(points));
+	}
+
+	@Test
+	void putsTheEarlierLastResultFirstWithinTheSameRank() throws Exception {
+		confirmed(seoul("2027-01-25T10:00"), Map.of(me, MatchOutcome.DRAW));
+		confirmed(seoul("2027-01-25T11:00"), Map.of(rival, MatchOutcome.WIN));
+		confirmed(seoul("2027-01-25T12:00"), Map.of(me, MatchOutcome.DRAW));
+
+		request(LIST, me).andExpect(users(rival, me))
+				.andExpect(jsonPath("$.result.players.items[*].rank").value(contains(1, 1)));
 	}
 
 	@Test
@@ -174,7 +194,7 @@ class RankingIntegrationTest extends IntegrationTestSupport {
 		confirmed(seoul("2027-01-25T10:00"), Map.of(me, MatchOutcome.LOSS));
 		confirmed(seoul("2027-01-25T11:00"), Map.of(rival, MatchOutcome.LOSS));
 		RankingFixtures.result(entityManager,
-				RankingFixtures.match(entityManager, court, me, YESTERDAY, false),
+				RankingFixtures.unrankedMatch(entityManager, court, me, YESTERDAY),
 				Map.of(me, MatchOutcome.WIN, third, MatchOutcome.WIN));
 
 		request(LIST, me).andExpect(users(me, rival))
@@ -192,22 +212,18 @@ class RankingIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.players.items[0].rankChange").value(0));
 	}
 
-	@Test
-	void comparesWithTheRankAtMidnightToday() throws Exception {
+	@ParameterizedTest
+	@EnumSource(RankingPeriod.class)
+	void comparesWithTheRankAtMidnightToday(RankingPeriod period) throws Exception {
 		User newcomer = member();
 		confirmed(TODAY.minus(MICROSECOND), Map.of(me, MatchOutcome.LOSS, rival, MatchOutcome.WIN,
 				third, MatchOutcome.DRAW));
 		confirmed(TODAY, Map.of(me, MatchOutcome.WIN, newcomer, MatchOutcome.WIN));
 
-		for (String period : List.of("WEEK", "MONTH")) {
-			request(LIST + "?period=" + period, me).andExpect(users(me, rival, newcomer, third))
-					.andExpect(jsonPath("$.result.players.items[*].rank").value(contains(1, 2, 2, 4)))
-					.andExpect(jsonPath("$.result.players.items[*].rankChange").value(contains(2, -1, null, -2)));
-			request(MINE + "?period=" + period, me).andExpect(jsonPath("$.result.rankChange").value(2));
-			request(MINE + "?period=" + period, newcomer)
-					.andExpect(jsonPath("$.result.rank").value(2))
-					.andExpect(jsonPath("$.result.rankChange").value(nullValue()));
-		}
+		request(LIST + "?period=" + period, me).andExpect(users(me, rival, newcomer, third))
+				.andExpect(jsonPath("$.result.players.items[*].rank").value(contains(1, 2, 2, 4)))
+				.andExpect(jsonPath("$.result.players.items[*].rankChange").value(contains(2, -1, null, -2)));
+		request(MINE + "?period=" + period, me).andExpect(jsonPath("$.result.rankChange").value(2));
 	}
 
 	@Test
@@ -223,16 +239,15 @@ class RankingIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.players.items[*].rankChange").value(contains(0, 0)));
 	}
 
-	@Test
-	void hasNoRankChangeOnTheFirstDay() throws Exception {
+	@ParameterizedTest
+	@EnumSource(RankingPeriod.class)
+	void hasNoRankChangeOnTheFirstDay(RankingPeriod period) throws Exception {
 		at(seoul("2027-02-01T09:00"));
 		confirmed(seoul("2027-01-31T20:00"), Map.of(me, MatchOutcome.LOSS, rival, MatchOutcome.WIN));
 		confirmed(seoul("2027-02-01T08:00"), Map.of(me, MatchOutcome.WIN));
 
-		for (String period : List.of("WEEK", "MONTH")) {
-			request(LIST + "?period=" + period, me).andExpect(users(me))
-					.andExpect(jsonPath("$.result.players.items[0].rankChange").value(nullValue()));
-		}
+		request(LIST + "?period=" + period, me).andExpect(users(me))
+				.andExpect(jsonPath("$.result.players.items[0].rankChange").value(nullValue()));
 	}
 
 	@Test
@@ -247,10 +262,17 @@ class RankingIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.players.items[0].rank").value(3))
 				.andExpect(jsonPath("$.result.players.hasNext").value(false))
 				.andExpect(jsonPath("$.result.nearMe[*].userId").value(contains(id(third), id(me))));
+	}
+
+	@Test
+	void showsAnEmptyPageAfterTheLastPlayer() throws Exception {
+		confirmed(YESTERDAY, Map.of(rival, MatchOutcome.WIN, me, MatchOutcome.LOSS));
+
 		request(LIST + "?size=2&page=10000", me).andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.players.items").isEmpty())
-				.andExpect(jsonPath("$.result.players.totalElements").value(3))
-				.andExpect(jsonPath("$.result.nearMe.length()").value(2));
+				.andExpect(jsonPath("$.result.players.hasNext").value(false))
+				.andExpect(jsonPath("$.result.players.totalElements").value(2))
+				.andExpect(jsonPath("$.result.nearMe[*].userId").value(contains(id(rival), id(me))));
 	}
 
 	@Test
@@ -259,27 +281,56 @@ class RankingIntegrationTest extends IntegrationTestSupport {
 		confirmed(seoul("2027-01-25T15:00"), Map.of(me, MatchOutcome.WIN, rival, MatchOutcome.WIN));
 		confirmed(YESTERDAY, Map.of(me, MatchOutcome.LOSS, rival, MatchOutcome.WIN));
 
-		assertRecord(me, 2, 2, 0, 1, 67, 3, 9);
-		request(MINE + "?period=WEEK", me).andExpect(jsonPath("$.result.pointsToNextRank").value(3));
-		request(MINE + "?period=WEEK", rival).andExpect(jsonPath("$.result.pointsToNextRank").value(nullValue()));
+		request(MINE, me).andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.rank").value(2))
+				.andExpect(jsonPath("$.result.points").value(9))
+				.andExpect(jsonPath("$.result.wins").value(2))
+				.andExpect(jsonPath("$.result.losses").value(1))
+				.andExpect(jsonPath("$.result.winRate").value(67))
+				.andExpect(jsonPath("$.result.matchCount").value(3))
+				.andExpect(jsonPath("$.result.pointsToNextRank").value(3));
+		request(MINE, rival).andExpect(jsonPath("$.result.pointsToNextRank").value(nullValue()));
 	}
 
 	@Test
-	void showsAnEmptyRankingAndNoRankForMe() throws Exception {
+	void showsMyRankOfTheChosenPeriod() throws Exception {
+		confirmed(seoul("2027-01-24T20:00"), Map.of(rival, MatchOutcome.WIN));
+		confirmed(YESTERDAY, Map.of(me, MatchOutcome.LOSS));
+
+		request(MINE + "?period=WEEK", me).andExpect(jsonPath("$.result.rank").value(1))
+				.andExpect(jsonPath("$.result.pointsToNextRank").value(nullValue()));
+		request(MINE, me).andExpect(jsonPath("$.result.rank").value(2))
+				.andExpect(jsonPath("$.result.pointsToNextRank").value(3));
+	}
+
+	@Test
+	void showsAnEmptyRanking() throws Exception {
 		request(LIST + "?period=WEEK&size=3", me).andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.startDate").value("2027-01-25"))
 				.andExpect(jsonPath("$.result.players.items").isEmpty())
 				.andExpect(jsonPath("$.result.players.totalElements").value(0))
 				.andExpect(jsonPath("$.result.nearMe").isEmpty());
-		request(PREVIOUS + "?period=WEEK", me).andExpect(status().isOk())
+	}
+
+	@Test
+	void showsNoPreviousResult() throws Exception {
+		request(PREVIOUS, me).andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.startDate").value("2027-01-18"))
 				.andExpect(jsonPath("$.result.endDate").value("2027-01-24"))
 				.andExpect(jsonPath("$.result.winner").value(nullValue()))
 				.andExpect(jsonPath("$.result.me").value(nullValue()));
+	}
 
+	@Test
+	void showsNoRankWhenIHaveNoResult() throws Exception {
 		confirmed(YESTERDAY, Map.of(rival, MatchOutcome.WIN));
-		assertRecord(me, null, 0, 0, 0, null, 0, 0);
-		request(MINE, me).andExpect(jsonPath("$.result.rankChange").value(nullValue()))
+
+		request(MINE, me).andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.rank").value(nullValue()))
+				.andExpect(jsonPath("$.result.rankChange").value(nullValue()))
+				.andExpect(jsonPath("$.result.points").value(0))
+				.andExpect(jsonPath("$.result.winRate").value(nullValue()))
+				.andExpect(jsonPath("$.result.matchCount").value(0))
 				.andExpect(jsonPath("$.result.pointsToNextRank").value(nullValue()));
 		request(LIST, me).andExpect(users(rival)).andExpect(jsonPath("$.result.nearMe").isEmpty());
 	}
@@ -291,7 +342,7 @@ class RankingIntegrationTest extends IntegrationTestSupport {
 		confirmed(seoul("2027-01-24T10:00"), Map.of(third, MatchOutcome.WIN));
 		confirmed(YESTERDAY, Map.of(me, MatchOutcome.WIN));
 
-		request(PREVIOUS + "?period=WEEK", me).andExpect(status().isOk())
+		request(PREVIOUS, me).andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.startDate").value("2027-01-18"))
 				.andExpect(jsonPath("$.result.endDate").value("2027-01-24"))
 				.andExpect(jsonPath("$.result.winner.userId").value(rival.getId()))
@@ -299,7 +350,7 @@ class RankingIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.winner.points").value(4))
 				.andExpect(jsonPath("$.result.me.rank").value(3))
 				.andExpect(jsonPath("$.result.me.points").value(1));
-		request(PREVIOUS, me).andExpect(jsonPath("$.result.startDate").value("2026-12-01"))
+		request(PREVIOUS + "?period=MONTH", me).andExpect(jsonPath("$.result.startDate").value("2026-12-01"))
 				.andExpect(jsonPath("$.result.endDate").value("2026-12-31"))
 				.andExpect(jsonPath("$.result.winner.userId").value(third.getId()))
 				.andExpect(jsonPath("$.result.me").value(nullValue()));
@@ -321,15 +372,8 @@ class RankingIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void followsAMatchFromItsGamesToTheRankingAndTheReports() throws Exception {
-		var match = RankingFixtures.match(entityManager, court, me, YESTERDAY, true);
-		Instant endsAt = YESTERDAY.minus(Duration.ofHours(72));
-		var application = MatchApplication.create(match, rival, endsAt.minus(Duration.ofDays(2)),
-				endsAt.minus(Duration.ofHours(3)));
-		EntityFixtures.confirm(application, endsAt.minus(Duration.ofDays(1)));
-		entityManager.persist(application);
-		at(endsAt);
-		results.addGame(me.getId(), match.getId(),
-				new MatchGameRequest(Set.of(me.getId()), Set.of(rival.getId()), Set.of(), null, null));
+		long matchId = finishedMatch(YESTERDAY);
+		recordMyWin(matchId, YESTERDAY);
 
 		at(YESTERDAY.minus(MICROSECOND));
 		job.run();
@@ -342,10 +386,34 @@ class RankingIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.players.items[*].rankChange").value(contains(0, 0)));
 
 		for (User reporter : List.of(me, rival)) {
-			results.report(reporter.getId(), match.getId(),
+			results.report(reporter.getId(), matchId,
 					new MatchResultReportRequest(MatchResultReportReason.RESULT_MISMATCH, null));
 		}
 		request(LIST, me).andExpect(users());
+	}
+
+	@Test
+	void leavesOutAMatchWithoutGames() throws Exception {
+		finishedMatch(YESTERDAY);
+
+		job.run();
+
+		request(LIST, me).andExpect(users());
+	}
+
+	@ParameterizedTest
+	@EnumSource(RankingPeriod.class)
+	void keepsALateConfirmationInThePeriodItBelongsTo(RankingPeriod period) throws Exception {
+		Instant lastMoment = seoul("2027-01-31T23:59");
+		recordMyWin(finishedMatch(lastMoment), lastMoment);
+
+		at(seoul("2027-02-01T00:01"));
+		job.run();
+
+		request(LIST + "?period=" + period, me).andExpect(users());
+		request(PREVIOUS + "?period=" + period, me)
+				.andExpect(jsonPath("$.result.winner.userId").value(me.getId()))
+				.andExpect(jsonPath("$.result.me.points").value(4));
 	}
 
 	@ParameterizedTest
@@ -366,21 +434,25 @@ class RankingIntegrationTest extends IntegrationTestSupport {
 		request(path, me).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMON400"));
 	}
 
-	private void assertRecord(User user, Integer rank, int wins, int draws, int losses, Integer winRate,
-			int matchCount, int points) throws Exception {
-		request(MINE + "?period=WEEK", user).andExpect(status().isOk())
-				.andExpect(jsonPath("$.result.rank").value(rank))
-				.andExpect(jsonPath("$.result.wins").value(wins))
-				.andExpect(jsonPath("$.result.draws").value(draws))
-				.andExpect(jsonPath("$.result.losses").value(losses))
-				.andExpect(jsonPath("$.result.winRate").value(winRate))
-				.andExpect(jsonPath("$.result.matchCount").value(matchCount))
-				.andExpect(jsonPath("$.result.points").value(points));
+	private long finishedMatch(Instant confirmedAt) {
+		var match = RankingFixtures.rankedMatch(entityManager, court, me, confirmedAt);
+		Instant endsAt = confirmedAt.minus(Match.RESULT_CONFIRM_PERIOD);
+		var application = MatchApplication.create(match, rival, endsAt.minus(Duration.ofDays(2)),
+				endsAt.minus(Duration.ofHours(3)));
+		EntityFixtures.confirm(application, endsAt.minus(Duration.ofDays(1)));
+		entityManager.persist(application);
+		return match.getId();
+	}
+
+	private void recordMyWin(long matchId, Instant confirmedAt) {
+		at(confirmedAt.minus(Match.RESULT_CONFIRM_PERIOD));
+		results.addGame(me.getId(), matchId,
+				new MatchGameRequest(Set.of(me.getId()), Set.of(rival.getId()), Set.of(), null, null));
 	}
 
 	private MatchResult confirmed(Instant confirmedAt, Map<User, MatchOutcome> outcomes) {
 		return RankingFixtures.result(entityManager,
-				RankingFixtures.match(entityManager, court, me, confirmedAt, true), outcomes);
+				RankingFixtures.rankedMatch(entityManager, court, me, confirmedAt), outcomes);
 	}
 
 	private ResultActions request(String path, User user) throws Exception {

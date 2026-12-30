@@ -25,19 +25,19 @@ class RankingTest {
 
 	@Test
 	void putsTheEarlierLastConfirmationFirstWithinTheSameRank() {
-		Ranking ranking = ranking(score(1, 4, 1, 2), score(2, 4, 2, 1), score(3, 4, 1, 1));
+		Ranking ranking = ranking(score(1, 4, 1, 2), score(3, 4, 1, 1), score(2, 4, 2, 1));
 
 		assertThat(ranking.players()).extracting(RankedPlayer::userId).containsExactly(2L, 3L, 1L);
 		assertThat(ranking.players()).extracting(RankedPlayer::rank).containsOnly(1);
 	}
 
 	@Test
-	void ranksByMatchCount() {
-		Ranking ranking = new Ranking(List.of(score(1, 9, 3, 0), score(2, 3, 5, 0), score(3, 12, 3, 0),
+	void ranksByMatchCountAndPutsTheHigherPointsFirstWithinTheSameRank() {
+		Ranking ranking = new Ranking(List.of(score(1, 9, 3, 0), score(2, 3, 5, 0), score(3, 12, 3, 1),
 				score(4, -3, 0, 0)), RankingSort.MATCHES);
 
 		assertThat(ranking.players()).extracting(RankedPlayer::userId, RankedPlayer::rank)
-				.containsExactly(tuple(2L, 1), tuple(1L, 2), tuple(3L, 2), tuple(4L, 4));
+				.containsExactly(tuple(2L, 1), tuple(3L, 2), tuple(1L, 2), tuple(4L, 4));
 	}
 
 	@ParameterizedTest
@@ -48,14 +48,17 @@ class RankingTest {
 		assertThat(ranking.pointsToNextRank(ranking.find(userId).orElseThrow())).isEqualTo(points);
 	}
 
-	@Test
-	void findsThePlayersNextToMe() {
+	@ParameterizedTest
+	@CsvSource({"1, 1 2", "2, 1 2 3", "3, 2 3 4", "4, 3 4", "5, ''"})
+	void findsThePlayersNextToMe(long userId, String near) {
 		Ranking ranking = ranking(score(1, 9), score(2, 7), score(3, 7), score(4, 1));
 
-		assertThat(ranking.near(1L)).extracting(RankedPlayer::userId).containsExactly(1L, 2L);
-		assertThat(ranking.near(2L)).extracting(RankedPlayer::userId).containsExactly(1L, 2L, 3L);
-		assertThat(ranking.near(4L)).extracting(RankedPlayer::userId).containsExactly(3L, 4L);
-		assertThat(ranking.near(5L)).isEmpty();
+		assertThat(ranking.near(userId)).extracting(player -> player.userId().toString())
+				.isEqualTo(near.isEmpty() ? List.of() : List.of(near.split(" ")));
+	}
+
+	@Test
+	void findsOnlyMeWhenNobodyElseIsRanked() {
 		assertThat(ranking(score(1, 9)).near(1L)).extracting(RankedPlayer::userId).containsExactly(1L);
 	}
 

@@ -104,6 +104,6 @@ class RankingConsistencyTest extends IntegrationTestSupport {
 
 	private MatchResult result(Map<User, MatchOutcome> outcomes) {
 		return RankingFixtures.result(entityManager,
-				RankingFixtures.match(entityManager, court, winner, YESTERDAY, true), outcomes);
+				RankingFixtures.rankedMatch(entityManager, court, winner, YESTERDAY), outcomes);
 	}
 }
