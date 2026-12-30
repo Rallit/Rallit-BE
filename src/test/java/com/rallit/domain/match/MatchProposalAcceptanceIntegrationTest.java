@@ -1,7 +1,6 @@
 package com.rallit.domain.match;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.contains;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -40,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -89,6 +89,7 @@ class MatchProposalAcceptanceIntegrationTest extends IntegrationTestSupport {
 	void acceptsAProposalIntoAnApplicationAwaitingPayment() throws Exception {
 		long matchId = open(startsAt);
 		long proposalId = propose(matchId);
+		Instant replyDueAt = now.get().plus(24, ChronoUnit.HOURS);
 		pass(Duration.ofHours(1));
 
 		var result = accept(recipient, proposalId).andExpect(status().isOk())
@@ -105,6 +106,7 @@ class MatchProposalAcceptanceIntegrationTest extends IntegrationTestSupport {
 				.containsEntry("applicant_user_id", recipient.getId())
 				.containsEntry("applicant_gender", "FEMALE")
 				.containsEntry("status", "PAYMENT_PENDING")
+				.containsEntry("accept_due_at", Timestamp.from(replyDueAt))
 				.containsEntry("accepted_at", Timestamp.from(now.get()))
 				.containsEntry("refund_policy_agreed_at", null);
 		assertThat(proposal(proposalId))
@@ -122,21 +124,23 @@ class MatchProposalAcceptanceIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.paymentDueAt").value(now.get().plus(hoursToPay, ChronoUnit.HOURS).toString()));
 	}
 
-	@Test
-	void acceptsUntilJustBeforeTheReplyDeadline() throws Exception {
-		long proposalId = propose(open(startsAt));
+	@ParameterizedTest
+	@CsvSource({"120, 24", "2, 1"})
+	void acceptsUntilJustBeforeTheReplyDeadline(int hoursToStart, int hoursToReply) throws Exception {
+		long proposalId = propose(open(now.get().plus(hoursToStart, ChronoUnit.HOURS)));
 
-		pass(Duration.ofHours(24).minus(1, ChronoUnit.MICROS));
+		pass(Duration.ofHours(hoursToReply).minus(1, ChronoUnit.MICROS));
 
 		accept(recipient, proposalId).andExpect(status().isOk());
 	}
 
-	@Test
-	void refusesAtTheReplyDeadline() throws Exception {
-		long matchId = open(startsAt);
+	@ParameterizedTest
+	@CsvSource({"120, 24", "2, 1"})
+	void refusesAtTheReplyDeadline(int hoursToStart, int hoursToReply) throws Exception {
+		long matchId = open(now.get().plus(hoursToStart, ChronoUnit.HOURS));
 		long proposalId = propose(matchId);
 
-		pass(Duration.ofHours(24));
+		pass(Duration.ofHours(hoursToReply));
 
 		refuse(proposalId, "PROPOSAL_EXPIRED");
 		assertThat(applicationStatuses(matchId)).isEmpty();
@@ -153,15 +157,30 @@ class MatchProposalAcceptanceIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void refusesAProposalIRejected() throws Exception {
+		long proposalId = propose(open(startsAt));
+		answerProposal(proposalId, "reject");
+
+		refuse(proposalId, "PROPOSAL_NOT_PENDING");
+	}
+
+	@Test
 	void refusesAProposalIRejectedEvenAfterTheMatchIsCanceled() throws Exception {
 		long matchId = open(startsAt);
 		long proposalId = propose(matchId);
-		perform(recipient, "/api/v1/proposals/" + proposalId + "/reject").andExpect(status().isOk());
-		refuse(proposalId, "PROPOSAL_NOT_PENDING");
-
+		answerProposal(proposalId, "reject");
 		cancelMatch(matchId);
 
 		refuse(proposalId, "PROPOSAL_NOT_PENDING");
+	}
+
+	@Test
+	void acceptsAProposalAfterIUndidMyRejection() throws Exception {
+		long proposalId = propose(open(startsAt));
+		answerProposal(proposalId, "reject");
+		answerProposal(proposalId, "cancel-rejection");
+
+		accept(recipient, proposalId).andExpect(status().isOk());
 	}
 
 	@Test
@@ -212,16 +231,24 @@ class MatchProposalAcceptanceIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void acceptsOnlyProposalsIReceived() throws Exception {
-		long proposalId = propose(open(startsAt));
+	void hidesTheProposalFromTheHostWhoSentIt() throws Exception {
+		notFound(host, propose(open(startsAt)));
+	}
 
-		for (User other : Set.of(host, member(Gender.FEMALE))) {
-			accept(other, proposalId).andExpect(status().isNotFound())
-					.andExpect(jsonPath("$.code").value("PROPOSAL_NOT_FOUND"));
-		}
-		accept(recipient, Long.MAX_VALUE).andExpect(status().isNotFound());
-		mvc.perform(post("/api/v1/proposals/{proposalId}/accept", proposalId)).andExpect(status().isUnauthorized());
-		assertThat(proposal(proposalId)).containsEntry("status", "PENDING");
+	@Test
+	void hidesTheProposalFromOtherMembers() throws Exception {
+		notFound(member(Gender.FEMALE), propose(open(startsAt)));
+	}
+
+	@Test
+	void refusesAProposalThatDoesNotExist() throws Exception {
+		notFound(recipient, Long.MAX_VALUE);
+	}
+
+	@Test
+	void requiresAToken() throws Exception {
+		mvc.perform(post("/api/v1/proposals/{proposalId}/accept", propose(open(startsAt))))
+				.andExpect(status().isUnauthorized());
 	}
 
 	@ParameterizedTest
@@ -235,27 +262,33 @@ class MatchProposalAcceptanceIntegrationTest extends IntegrationTestSupport {
 		assertThat(application(otherId)).containsEntry("status", expected);
 	}
 
-	@Test
-	void cancelsApplicationsForMatchesInsideOrAroundTheAcceptedMatch() throws Exception {
+	@ParameterizedTest
+	@CsvSource({"1, 3", "-1, 5"})
+	void cancelsApplicationsForMatchesInsideOrAroundTheAcceptedMatch(int fromHour, int toHour) throws Exception {
 		long proposalId = propose(open(startsAt, startsAt.plus(4, ChronoUnit.HOURS)));
-		long inside = save(open(startsAt.plus(1, ChronoUnit.HOURS)), recipient, MatchApplicationStatus.PENDING);
-		long around = save(open(startsAt.minus(1, ChronoUnit.HOURS), startsAt.plus(5, ChronoUnit.HOURS)), recipient,
-				MatchApplicationStatus.PENDING);
+		long otherId = save(open(startsAt.plus(fromHour, ChronoUnit.HOURS), startsAt.plus(toHour, ChronoUnit.HOURS)),
+				recipient, MatchApplicationStatus.PENDING);
 
 		accept(recipient, proposalId).andExpect(status().isOk());
 
-		for (long applicationId : new long[] {inside, around}) {
-			assertThat(application(applicationId))
-					.containsEntry("status", "CANCELED")
-					.containsEntry("cancel_reason", "SCHEDULE_CONFLICT")
-					.containsEntry("canceled_at", Timestamp.from(now.get()))
-					.containsEntry("closed_at", Timestamp.from(now.get()));
-		}
+		assertThat(application(otherId))
+				.containsEntry("status", "CANCELED")
+				.containsEntry("cancel_reason", "SCHEDULE_CONFLICT")
+				.containsEntry("canceled_at", Timestamp.from(now.get()))
+				.containsEntry("closed_at", Timestamp.from(now.get()));
+	}
+
+	@Test
+	void showsTheCanceledApplicationInMyClosedList() throws Exception {
+		long proposalId = propose(open(startsAt));
+		long otherId = save(open(startsAt), recipient, MatchApplicationStatus.PENDING);
+
+		accept(recipient, proposalId).andExpect(status().isOk());
+
 		mvc.perform(get("/api/v1/users/me/applications/closed").header("Authorization", bearer(recipient)))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.result.totalElements").value(2))
-				.andExpect(jsonPath("$.result.items[*].cancelReason").value(
-						contains("SCHEDULE_CONFLICT", "SCHEDULE_CONFLICT")));
+				.andExpect(jsonPath("$.result.items[0].applicationId").value(otherId))
+				.andExpect(jsonPath("$.result.items[0].cancelReason").value("SCHEDULE_CONFLICT"));
 	}
 
 	@ParameterizedTest
@@ -349,6 +382,31 @@ class MatchProposalAcceptanceIntegrationTest extends IntegrationTestSupport {
 
 	@ParameterizedTest
 	@CsvSource({"accept", "reject"})
+	void leavesOtherMembersAndOtherMatchesProposalsWhenTheHostAnswersMyApplication(String hostAnswer) throws Exception {
+		long matchId = open(startsAt, 2);
+		propose(matchId);
+		long anotherMembersId = propose(matchId, member(Gender.FEMALE));
+		long anotherMatchsId = propose(open(startsAt.plus(1, ChronoUnit.DAYS)));
+
+		answer(matchId, apply(matchId), hostAnswer).andExpect(status().isOk());
+
+		assertThat(proposal(anotherMembersId)).containsEntry("status", "PENDING");
+		assertThat(proposal(anotherMatchsId)).containsEntry("status", "PENDING");
+	}
+
+	@Test
+	void acceptsTheProposalAfterICanceledMyOwnApplication() throws Exception {
+		long matchId = open(startsAt);
+		long proposalId = propose(matchId);
+		cancel(apply(matchId));
+
+		accept(recipient, proposalId).andExpect(status().isOk());
+
+		assertThat(applicationStatuses(matchId)).containsExactly("CANCELED", "PAYMENT_PENDING");
+	}
+
+	@ParameterizedTest
+	@CsvSource({"accept", "reject"})
 	void keepsAnOverdueProposalWhenTheHostAnswersMyApplication(String hostAnswer) throws Exception {
 		long matchId = open(startsAt);
 		long proposalId = propose(matchId);
@@ -365,10 +423,10 @@ class MatchProposalAcceptanceIntegrationTest extends IntegrationTestSupport {
 	void neverLetsAMemberInThroughAProposalOlderThanTheHostsRejection() throws Exception {
 		long matchId = open(startsAt);
 		long proposalId = propose(matchId);
-		perform(recipient, "/api/v1/proposals/" + proposalId + "/reject").andExpect(status().isOk());
+		answerProposal(proposalId, "reject");
 		long applicationId = apply(matchId);
 		answer(matchId, applicationId, "reject").andExpect(status().isOk());
-		perform(recipient, "/api/v1/proposals/" + proposalId + "/cancel-rejection").andExpect(status().isOk());
+		answerProposal(proposalId, "cancel-rejection");
 
 		refuse(proposalId, "APPLICATION_REJECTED");
 		assertThat(applicationStatuses(matchId)).containsExactly("REJECTED");
@@ -414,39 +472,91 @@ class MatchProposalAcceptanceIntegrationTest extends IntegrationTestSupport {
 				.andExpect(status().isOk());
 		perform(recipient, "/api/v1/applications/" + applicationId + "/report-payment").andExpect(status().isOk());
 		payments.confirm(host.getId(), applicationId);
-		perform(recipient, "/api/v1/applications/" + applicationId + "/cancel", "{\"reason\": \"OTHER\"}")
-				.andExpect(status().isOk());
+		cancel(applicationId);
 
 		assertThat(applicationStatuses(matchId)).containsExactly("CANCELED");
 	}
 
 	@Test
-	void letsTheHostProposeAgainAfterTheMemberLeftOrMissedThePayment() throws Exception {
+	void letsTheHostProposeAgainAfterTheMemberLeft() throws Exception {
 		long matchId = open(startsAt);
-		long canceledId = longAt(accept(recipient, propose(matchId)), "$.result.applicationId");
-		perform(recipient, "/api/v1/applications/" + canceledId + "/cancel", "{\"reason\": \"OTHER\"}")
-				.andExpect(status().isOk());
+		cancel(longAt(accept(recipient, propose(matchId)), "$.result.applicationId"));
 
+		accept(recipient, propose(matchId)).andExpect(status().isOk());
+
+		assertThat(applicationStatuses(matchId)).containsExactly("CANCELED", "PAYMENT_PENDING");
+	}
+
+	@Test
+	void letsTheHostProposeAgainAfterTheMemberMissedThePayment() throws Exception {
+		long matchId = open(startsAt);
 		accept(recipient, propose(matchId)).andExpect(status().isOk());
 		pass(Duration.ofHours(24));
 		expiry.expire(matchId);
 
 		accept(recipient, propose(matchId)).andExpect(status().isOk());
-		assertThat(applicationStatuses(matchId)).containsExactly("CANCELED", "EXPIRED", "PAYMENT_PENDING");
+
+		assertThat(applicationStatuses(matchId)).containsExactly("EXPIRED", "PAYMENT_PENDING");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"received", "sent"})
+	void keepsTheAcceptedProposalAsAcceptedWhenTheHostProposesAgain(String list) throws Exception {
+		long matchId = open(startsAt);
+		long acceptedId = propose(matchId);
+		cancel(longAt(accept(recipient, acceptedId), "$.result.applicationId"));
+		long againId = propose(matchId);
+
+		proposals(list).andExpect(jsonPath("$.result.items[0].proposalId").value(againId))
+				.andExpect(jsonPath("$.result.items[0].proposalStatus").value("PENDING"))
+				.andExpect(jsonPath("$.result.items[1].proposalId").value(acceptedId))
+				.andExpect(jsonPath("$.result.items[1].proposalStatus").value("ACCEPTED"));
 	}
 
 	@Test
-	void showsTheAcceptedProposalInBothLists() throws Exception {
+	void refusesTheOldProposalAsAnsweredAfterTheHostProposedAgain() throws Exception {
+		long matchId = open(startsAt);
+		long acceptedId = propose(matchId);
+		cancel(longAt(accept(recipient, acceptedId), "$.result.applicationId"));
+		propose(matchId);
+
+		refuse(acceptedId, "PROPOSAL_NOT_PENDING");
+	}
+
+	@Test
+	void tellsTheHostThatTheNewProposalIsStillWaiting() throws Exception {
+		long matchId = open(startsAt);
+		cancel(longAt(accept(recipient, propose(matchId)), "$.result.applicationId"));
+		propose(matchId);
+
+		mvc.perform(get("/api/v1/host/matches").param("recipientUserId", recipient.getId().toString())
+						.header("Authorization", bearer(host)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.items[0].proposalBlockReason").value("PROPOSAL_DUPLICATED"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"received", "sent"})
+	void showsTheAcceptedProposalInBothLists(String list) throws Exception {
 		long proposalId = propose(open(startsAt));
 		accept(recipient, proposalId).andExpect(status().isOk());
 
-		for (var list : Map.of(recipient, "received", host, "sent").entrySet()) {
-			mvc.perform(get("/api/v1/users/me/proposals/" + list.getValue())
-							.header("Authorization", bearer(list.getKey())))
-					.andExpect(status().isOk())
-					.andExpect(jsonPath("$.result.items[0].proposalId").value(proposalId))
-					.andExpect(jsonPath("$.result.items[0].proposalStatus").value("ACCEPTED"));
-		}
+		proposals(list).andExpect(jsonPath("$.result.items[0].proposalId").value(proposalId))
+				.andExpect(jsonPath("$.result.items[0].proposalStatus").value("ACCEPTED"));
+	}
+
+	private ResultActions proposals(String list) throws Exception {
+		return mvc.perform(get("/api/v1/users/me/proposals/" + list)
+				.header("Authorization", bearer(list.equals("sent") ? host : recipient))).andExpect(status().isOk());
+	}
+
+	private void notFound(User user, long proposalId) throws Exception {
+		accept(user, proposalId).andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("PROPOSAL_NOT_FOUND"));
+	}
+
+	private void answerProposal(long proposalId, String answer) throws Exception {
+		perform(recipient, "/api/v1/proposals/" + proposalId + "/" + answer).andExpect(status().isOk());
 	}
 
 	private void refuse(long proposalId, String code) throws Exception {
@@ -466,9 +576,18 @@ class MatchProposalAcceptanceIntegrationTest extends IntegrationTestSupport {
 				.andExpect(status().isOk());
 	}
 
+	private void cancel(long applicationId) throws Exception {
+		perform(recipient, "/api/v1/applications/" + applicationId + "/cancel", "{\"reason\": \"OTHER\"}")
+				.andExpect(status().isOk());
+	}
+
 	private long propose(long matchId) throws Exception {
+		return propose(matchId, recipient);
+	}
+
+	private long propose(long matchId, User to) throws Exception {
 		return longAt(perform(host, "/api/v1/proposals",
-				"{\"recipientUserId\": " + recipient.getId() + ", \"matchId\": " + matchId + "}")
+				"{\"recipientUserId\": " + to.getId() + ", \"matchId\": " + matchId + "}")
 				.andExpect(status().isCreated()), "$.result.proposalId");
 	}
 

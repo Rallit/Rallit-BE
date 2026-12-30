@@ -1,6 +1,7 @@
 package com.rallit.domain.match;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -13,6 +14,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import com.rallit.domain.court.entity.Court;
@@ -45,6 +47,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(properties = "RALLIT_ENV_FILE=.env.test-disabled")
 class MatchProposalConcurrencyTest extends IntegrationTestSupport {
@@ -62,6 +65,7 @@ class MatchProposalConcurrencyTest extends IntegrationTestSupport {
 	@Autowired private MatchRepository matches;
 	@Autowired private EntityManager entityManager;
 	@Autowired private JdbcTemplate jdbc;
+	@Autowired private TransactionTemplate transactions;
 
 	private Instant startsAt;
 	private Court court;
@@ -224,6 +228,27 @@ class MatchProposalConcurrencyTest extends IntegrationTestSupport {
 		assertThat(accept(recipient, mine)).isEqualTo("RECRUITMENT_FULL");
 
 		assertThat(proposalStatuses(matchId)).containsExactly("PENDING", "ACCEPTED");
+	}
+
+	@Test
+	void checksTheReplyDeadlineAfterWaitingForTheMatch() throws Exception {
+		long matchId = open(host);
+		long proposalId = proposalId(matchId);
+		Instant replyDueAt = Instant.now().plusSeconds(2);
+		jdbc.update("update match_proposal set reply_due_at = ? where id = ?", Timestamp.from(replyDueAt), proposalId);
+
+		try (var executor = Executors.newSingleThreadExecutor()) {
+			Future<String> accepting = transactions.execute(status -> {
+				matches.findByIdForUpdate(matchId);
+				Future<String> waiting = executor.submit(() -> accept(recipient, proposalId));
+				await().pollInSameThread().until(() -> jdbc.queryForObject(
+						"select count(*) from pg_locks where not granted", Long.class) > 0);
+				await().until(() -> Instant.now().isAfter(replyDueAt));
+				return waiting;
+			});
+
+			assertThat(accepting.get(30, TimeUnit.SECONDS)).isEqualTo("PROPOSAL_EXPIRED");
+		}
 	}
 
 	@Test
