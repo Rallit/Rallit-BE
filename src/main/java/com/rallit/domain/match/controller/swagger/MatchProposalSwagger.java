@@ -39,8 +39,8 @@ public interface MatchProposalSwagger {
 					- `newMatch`는 매치 개설과 같은 검증을 거쳐 새 매치로 저장하고 바로 모집을 시작합니다. 홈에 공개되어 다른 회원도 신청할 수 있고,
 					  제안이 거절되거나 만료돼도 모집은 계속됩니다. 모집 인원에는 제안받을 회원의 성별 자리가 있어야 합니다.
 					- 답장 기한 `replyDueAt`은 보낸 뒤 24시간과 경기 시작 1시간 전 중 이른 시각입니다.
-					- 한 매치로 여러 회원에게 제안할 수 있습니다. 남은 자리보다 많이 보낼 수 있고 먼저 수락한 회원이 참가합니다.
-					- 응답 대기 중이거나 거절한 회원에게는 같은 매치로 다시 제안할 수 없습니다. 답장 기한이 지났거나, 수락한 뒤 참가를 취소했거나 입금 기한이 지난 회원에게는 다시 제안할 수 있습니다.
+					- 한 매치로 여러 회원에게 제안할 수 있습니다. 남은 자리보다 많이 보낼 수 있고, 수락한 회원 가운데 입금이 먼저 확인된 회원이 참가합니다.
+					- 응답 대기 중이거나 거절한 회원에게는 같은 매치로 다시 제안할 수 없습니다. 답장 기한이 지났거나, 수락한 뒤 참가를 취소했거나 입금 기한이 지나 신청이 만료된 회원에게는 다시 제안할 수 있습니다.
 					- 이미 연 매치와 같은 코트 번호에 시간이 겹치게 새로 입력하면 `MATCH_DUPLICATED`(409)입니다. 다른 회원에게도 제안하려면
 					  [내가 연 매치에서 고르기]에서 그 매치를 고릅니다.
 					""")
@@ -107,19 +107,13 @@ public interface MatchProposalSwagger {
 					| --- | --- |
 					| `PROPOSAL_NOT_PENDING` | 이미 답한 제안 |
 					| `MATCH_CANCELED` | 매치가 취소됨 |
-					| `PROPOSAL_EXPIRED` | 답장 기한이 지남 |
+					| `PROPOSAL_EXPIRED` | 답장 기한이 지남. 직접 넣은 신청을 호스트가 거절해 제안이 만료된 경우도 같습니다 |
 					| `MATCH_NOT_RECRUITING`, `MATCH_RECRUITMENT_CLOSED`, `RECRUITMENT_FULL` | 모집이 종료됨 |
 					""")
 	@ApiResponses({
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "수락 성공",
 					useReturnTypeSchema = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							examples = @ExampleObject(name = "수락", value = MatchProposalExamples.ACCEPTED))),
-			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403",
-					description = "매치가 내 성별을 모집하지 않습니다.",
-					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-							schema = @Schema(implementation = ApiResponse.class),
-							examples = @ExampleObject(name = "모집 성별 아님",
-									value = MatchProposalExamples.GENDER_NOT_RECRUITED))),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
 					description = "없는 제안이거나 내가 받은 제안이 아닙니다.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -129,7 +123,7 @@ public interface MatchProposalSwagger {
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
 					description = "이미 답한 제안이거나, 매치가 취소됐거나 모집이 끝났거나, 답장 기한이 지났거나, "
 							+ "내 성별 자리가 찼거나, 이미 이 매치에 참가 중이거나, "
-							+ "제안받은 뒤 이 매치에 직접 넣은 신청을 호스트가 거절했습니다.",
+							+ "제안을 거절하고 직접 신청했다가 호스트에게 거절당한 뒤 제안의 거절을 되돌렸습니다.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ApiResponse.class), examples = {
 									@ExampleObject(name = "이미 답장함", value = MatchProposalExamples.PROPOSAL_NOT_PENDING),
@@ -139,7 +133,7 @@ public interface MatchProposalSwagger {
 									@ExampleObject(name = "모집 마감", value = HostMatchApplicationExamples.MATCH_RECRUITMENT_CLOSED),
 									@ExampleObject(name = "자리 없음", value = MatchProposalExamples.RECRUITMENT_FULL),
 									@ExampleObject(name = "이미 참가 중", value = MatchProposalExamples.APPLICATION_DUPLICATED),
-									@ExampleObject(name = "호스트가 신청을 거절함",
+									@ExampleObject(name = "호스트가 거절한 뒤 되돌린 제안",
 											value = MatchProposalExamples.APPLICATION_REJECTED)
 							}))
 	})
