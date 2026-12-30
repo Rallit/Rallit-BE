@@ -46,6 +46,8 @@ public class Match extends BaseEntity {
 
 	public static final Duration RESULT_CONFIRM_PERIOD = Duration.ofHours(72);
 
+	private static final Duration RESULT_REPORT_PERIOD = Duration.ofDays(7);
+
 	private static final Duration UNDER_CAPACITY_FOLLOW_UP_BEFORE_START = Duration.ofHours(24);
 
 	@Id
@@ -164,6 +166,22 @@ public class Match extends BaseEntity {
 
 	public Instant resultConfirmAt() {
 		return courtSlot.getEndsAt().plus(RESULT_CONFIRM_PERIOD);
+	}
+
+	public Instant resultReportClosesAt() {
+		return resultConfirmAt().plus(RESULT_REPORT_PERIOD);
+	}
+
+	public boolean hasEnded(Instant now) {
+		return !now.isBefore(courtSlot.getEndsAt());
+	}
+
+	public boolean isResultInputOpen(Instant now) {
+		return hasEnded(now) && now.isBefore(resultConfirmAt());
+	}
+
+	public boolean isResultReportOpen(Instant now) {
+		return !now.isBefore(resultConfirmAt()) && now.isBefore(resultReportClosesAt());
 	}
 
 	public boolean hasOpenSeat(int maleOccupiedCount, int femaleOccupiedCount) {

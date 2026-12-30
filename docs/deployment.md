@@ -109,7 +109,7 @@ chmod 600 .env
 | `FRONTEND_CALLBACK_URL`, `ADMIN_FRONTEND_CALLBACK_URL` | 배포된 일반·운영자 FE의 로그인 완료 주소 |
 | `SERVICE_ORIGINS`, `ADMIN_ORIGINS` | 배포된 FE의 정확한 Origin. 여러 개면 쉼표로 구분 |
 | `AWS_REGION`, `S3_BUCKET`, `S3_PRESIGNED_*` | 이미지 저장소 설정. [5장](#5-s3-이미지-저장소) 참고 |
-| `SCHEDULING_ENABLED` | 선택. 시간 맞춰 도는 작업 사용 여부(기본 `true`). `false`면 기한이 지난 참가 신청이 자동으로 만료되지 않고, 경기 예정, 제안 답장 기한 지남, 인원 미달, 입금 기한 알림이 만들어지지 않음 |
+| `SCHEDULING_ENABLED` | 선택. 시간 맞춰 도는 작업 사용 여부(기본 `true`). `false`면 기한이 지난 참가 신청이 자동으로 만료되지 않고, 경기 결과가 `match_result`에 저장되지 않으며, 경기 예정, 제안 답장 기한 지남, 인원 미달, 입금 기한, 경기 결과 입력 알림이 만들어지지 않음 |
 | `PAYMENT_ACCOUNT_BANK`, `PAYMENT_ACCOUNT_NUMBER`, `PAYMENT_ACCOUNT_HOLDER` | 참가비를 받을 랠릿 계좌의 은행, 계좌번호, 예금주. 호스트가 수락한 게스트의 신청 상세에 보여 줌. 비우면 계좌 정보 없이 응답 |
 | `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY` | 웹 푸시 서명 키(VAPID). `npx web-push generate-vapid-keys`가 출력하는 두 값을 환경마다 따로 설정. 둘 다 비우면 웹 푸시를 보내지 않고, 하나만 있으면 앱이 시작되지 않음. **공개키를 바꾸면 기존 구독이 모두 무효가 되므로 재배포할 때 새로 만들지 않음** |
 | `WEB_PUSH_SUBJECT` | 선택. 푸시 서버가 연락할 `https://` 주소(기본 `https://rallit.co.kr`). `localhost`는 Safari 푸시 서버가 거절 |
@@ -190,6 +190,14 @@ flock -w 600 .deploy.lock bash deploy.sh <이미지>:<이전 태그>
 ```
 
 복구는 app 이미지만 되돌리며 `compose.yml`, `deploy.sh`, 서버 환경변수와 Redis 설정은 새 버전을 유지합니다. Flyway가 이미 적용한 DB 스키마도 롤백되지 않으므로, 스키마 변경이 있는 배포 전에는 RDS 스냅샷을 생성합니다. Redis 볼륨은 삭제하지 않습니다. 복구 후 헬스체크뿐 아니라 이전 이미지의 스키마 호환성과 로그인·재발급 동작도 확인합니다.
+
+경기 결과가 없던 이미지(V43 마이그레이션 이전)로 되돌리면 경기 결과 입력 알림을 받은 회원의 알림 목록이 500으로 실패합니다. 자동 복구도 같으므로, 되돌린 뒤 아래 SQL로 지웁니다.
+
+```sql
+delete from notification where type = 'MATCH_RESULT_REMINDER';
+```
+
+입력한 게임과 신고는 그대로 남습니다. 다시 배포하면 되돌린 동안 종료 72시간이 지난 매치가 1분 안에 확정되고, 게임 기록이 없으면 무효가 됩니다. 확정 전이고 게임 기록이 없는 매치의 알림은 새로 생깁니다.
 
 경기 예정, 답장 기한 지남, 인원 미달 알림이 없던 이미지로 되돌리면 이 알림을 받은 호스트의 알림 목록이 500으로 실패합니다. 이전 이미지가 모르는 알림이기 때문입니다. 자동 복구도 같으므로, 되돌린 뒤 아래 SQL로 지웁니다. 다시 배포하면 아직 시작하지 않은 경기의 알림은 새로 생깁니다.
 

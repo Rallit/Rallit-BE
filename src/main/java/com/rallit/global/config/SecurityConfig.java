@@ -269,7 +269,16 @@ public class SecurityConfig {
                     "/api/v1/host/reservation-scans/uploads", "/api/v1/host/reservation-scans")
                 .authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/matches", "/api/v1/matches/{matchId}",
-                    "/api/v1/matches/recommendations")
+                    "/api/v1/matches/recommendations", "/api/v1/matches/*/result")
+                .authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/v1/matches/*/result/games",
+                    "/api/v1/matches/*/result/reports")
+                .authenticated()
+                .requestMatchers(HttpMethod.PUT, "/api/v1/matches/*/result/games/*",
+                    "/api/v1/matches/*/result/attendances/*")
+                .authenticated()
+                .requestMatchers(HttpMethod.DELETE, "/api/v1/matches/*/result/games/*",
+                    "/api/v1/matches/*/result/attendances/*")
                 .authenticated()
                 .requestMatchers(
                     HttpMethod.POST,
