@@ -49,7 +49,7 @@ public class RankingService {
 		List<RankedPlayer> shown = ranking.players().stream().skip(pageable.getOffset()).limit(size).toList();
 		List<RankedPlayer> near = ranking.near(userId);
 		Map<Long, User> profiles = users.findAllById(
-						Stream.concat(shown.stream(), near.stream()).map(RankedPlayer::userId).distinct().toList())
+						Stream.concat(shown.stream(), near.stream()).map(RankedPlayer::userId).toList())
 				.stream().collect(Collectors.toMap(User::getId, Function.identity()));
 		Function<RankedPlayer, RankingPlayerResponse> response = player -> RankingPlayerResponse.of(player,
 				atMidnight.changeTo(player), profiles.get(player.userId()));
@@ -64,9 +64,10 @@ public class RankingService {
 		LocalDate today = today();
 		RankingDates dates = period.containing(today);
 		Ranking ranking = ranking(dates.startsAt(), dates.endsAt(), RankingSort.POINTS);
-		Ranking atMidnight = ranking(dates.startsAt(), RankingDates.startOf(today), RankingSort.POINTS);
 		return ranking.find(userId)
-				.map(me -> MyRankingResponse.of(me, atMidnight.changeTo(me), ranking.pointsToNextRank(me)))
+				.map(me -> MyRankingResponse.of(me,
+						ranking(dates.startsAt(), RankingDates.startOf(today), RankingSort.POINTS).changeTo(me),
+						ranking.pointsToNextRank(me)))
 				.orElseGet(MyRankingResponse::unranked);
 	}
 

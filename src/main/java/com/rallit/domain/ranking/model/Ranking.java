@@ -15,6 +15,7 @@ public class Ranking {
 	public Ranking(List<PlayerScore> scores, RankingSort sort) {
 		List<PlayerScore> sorted = scores.stream()
 				.sorted(Comparator.comparingLong(sort::amountOf).reversed()
+						.thenComparing(Comparator.comparingLong(PlayerScore::points).reversed())
 						.thenComparing(PlayerScore::lastConfirmedAt)
 						.thenComparing(PlayerScore::userId))
 				.toList();

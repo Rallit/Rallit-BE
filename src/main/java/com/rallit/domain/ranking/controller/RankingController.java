@@ -53,7 +53,7 @@ public class RankingController implements RankingSwagger {
 	@GetMapping("/previous")
 	public ResponseEntity<ApiResponse<PreviousRankingResponse>> previous(
 			@AuthenticationPrincipal UserDetails principal,
-			@RequestParam(defaultValue = "MONTH") RankingPeriod period) {
+			@RequestParam(defaultValue = "WEEK") RankingPeriod period) {
 		requireOnboarding(principal);
 		return ResponseEntity.ok(ApiResponse.onSuccess(rankings.previous(principal.userId(), period)));
 	}
