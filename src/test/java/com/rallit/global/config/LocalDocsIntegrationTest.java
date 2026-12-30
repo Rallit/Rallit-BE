@@ -36,7 +36,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
     mvc.perform(get("/v3/api-docs"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.tags[*].name",
-            containsInAnyOrder("인증", "회원", "플레이어", "홈 필터", "매치 조회", "코트", "이미지 업로드", "매치 추천", "매치 참가 신청", "호스트 - 참가 신청자 관리", "호스트 - 매치 관리", "운영자", "매치 개설", "경기 제안", "경기 결과", "알림", "웹 푸시")))
+            containsInAnyOrder("인증", "회원", "플레이어", "홈 필터", "매치 조회", "코트", "이미지 업로드", "매치 추천", "매치 참가 신청", "호스트 - 참가 신청자 관리", "호스트 - 매치 관리", "운영자", "매치 개설", "경기 제안", "경기 결과", "랭킹", "알림", "웹 푸시")))
         .andExpect(jsonPath("$.paths['/api/v1/auth/kakao'].get.tags[0]").value("인증"))
         .andExpect(jsonPath("$.paths['/api/v1/auth/kakao'].get.responses['302']").exists())
         .andExpect(jsonPath("$.paths['/api/v1/auth/kakao'].get.parameters[*].name",
@@ -136,6 +136,37 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath(read + ".tags[0]").value("알림"))
         .andExpect(jsonPath(read + ".responses['404'].content['application/json'].examples['알림 없음'].value.code")
             .value("NOTIFICATION_NOT_FOUND"));
+  }
+
+  @Test
+  void swaggerDocumentsRankings() throws Exception {
+    String list = "$.paths['/api/v1/rankings'].get";
+    String mine = "$.paths['/api/v1/rankings/me'].get";
+    String previous = "$.paths['/api/v1/rankings/previous'].get";
+    String player = "$.components.schemas.RankingPlayerResponse.properties";
+    var docs = mvc.perform(get("/v3/api-docs"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(list + ".parameters[*].name",
+            containsInAnyOrder("period", "sort", "page", "size")))
+        .andExpect(jsonPath(list + ".parameters[?(@.name == 'period')].schema.default").value("MONTH"))
+        .andExpect(jsonPath(list + ".parameters[?(@.name == 'sort')].schema.enum[*]",
+            containsInAnyOrder("POINTS", "MATCHES")))
+        .andExpect(jsonPath(list + ".parameters[?(@.name == 'size')].schema.maximum").value(50))
+        .andExpect(jsonPath(list + ".responses['200'].content['application/json'].examples['순위표'].value.result"
+            + ".players.items[1].rank").value(2))
+        .andExpect(jsonPath(mine + ".responses['200'].content['application/json'].examples['미참여']").exists())
+        .andExpect(jsonPath(previous + ".responses['200'].content['application/json'].examples['지난 순위 없음']")
+            .exists())
+        .andExpect(jsonPath(player + ".rankChange.type[*]", containsInAnyOrder("integer", "null")))
+        .andExpect(jsonPath(player + ".profileImageUrl.type[*]", containsInAnyOrder("string", "null")));
+    for (String operation : new String[] {list, mine, previous}) {
+      docs.andExpect(jsonPath(operation + ".tags[0]").value("랭킹"))
+          .andExpect(jsonPath(operation + ".security[0].bearerAuth").exists())
+          .andExpect(jsonPath(operation + ".responses['200'].content['application/json'].schema").exists())
+          .andExpect(jsonPath(operation + ".responses['400']").exists())
+          .andExpect(jsonPath(operation + ".responses['401']").exists())
+          .andExpect(jsonPath(operation + ".responses['403']").exists());
+    }
   }
 
   @Test
