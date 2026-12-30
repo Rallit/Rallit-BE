@@ -697,7 +697,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
 				status -> {
-					matchPaymentService.confirm(host.getId(), firstId);
+					matchPaymentService.confirm(host.getId(), "127.0.0.1", firstId);
 					confirmed.countDown();
 					await(release);
 				}));
@@ -1354,7 +1354,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
 				status -> {
-					matchPaymentService.confirm(host.getId(), applicationId);
+					matchPaymentService.confirm(host.getId(), "127.0.0.1", applicationId);
 					paid.countDown();
 					await(release);
 				}));
@@ -1389,7 +1389,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 				}));
 		assertThat(confirmed.await(30, TimeUnit.SECONDS)).isTrue();
 		Future<Throwable> paying = executor.submit(
-				() -> catchThrowable(() -> matchPaymentService.confirm(host.getId(), awaitingId)));
+				() -> catchThrowable(() -> matchPaymentService.confirm(host.getId(), "127.0.0.1", awaitingId)));
 		awaitBlockedOnLock();
 		assertThat(paying).isNotDone();
 		release.countDown();
@@ -1624,7 +1624,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 	private void confirmParticipant(User host, Match match, long applicationId) throws Exception {
 		accept(host, match, applicationId).andExpect(status().isOk());
-		matchPaymentService.confirm(host.getId(), applicationId);
+		matchPaymentService.confirm(host.getId(), "127.0.0.1", applicationId);
 	}
 
 	private ResultActions reject(User user, Match match, long applicationId) throws Exception {

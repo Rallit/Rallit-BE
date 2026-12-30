@@ -805,7 +805,7 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 	private void confirmParticipant(User host, Match match, long applicationId) throws Exception {
 		accept(host, match, applicationId).andExpect(status().isOk());
-		matchPaymentService.confirm(host.getId(), applicationId);
+		matchPaymentService.confirm(host.getId(), "127.0.0.1", applicationId);
 	}
 
 	private ResultActions reject(User host, Match match, long applicationId) throws Exception {

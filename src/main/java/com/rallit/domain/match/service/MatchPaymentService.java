@@ -4,6 +4,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
+import com.rallit.domain.admin.entity.AdminAccessLog;
+import com.rallit.domain.admin.enums.AdminAccessAction;
+import com.rallit.domain.admin.repository.AdminAccessLogRepository;
 import com.rallit.domain.match.dto.request.MatchApplicationDepositorNameRequest;
 import com.rallit.domain.match.dto.request.MatchApplicationPaymentInfoRequest;
 import com.rallit.domain.match.dto.response.AdminPaymentResponse;
@@ -27,6 +30,7 @@ import com.rallit.global.apiPayload.PageResponse;
 import com.rallit.global.apiPayload.exception.GeneralException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,6 +43,7 @@ public class MatchPaymentService {
 	private final MatchRepository matches;
 	private final MatchProposalRepository proposals;
 	private final UserRepository users;
+	private final AdminAccessLogRepository accessLogs;
 	private final Clock clock;
 	private final ApplicationEventPublisher events;
 
@@ -65,14 +70,18 @@ public class MatchPaymentService {
 		return MatchApplicationPaymentResponse.from(application);
 	}
 
-	@Transactional(readOnly = true)
-	public PageResponse<AdminPaymentResponse> awaiting(int page, int size) {
-		return PageResponse.from(applications.findAwaitingPayment(MatchApplicationStatus.AWAITING_PAYMENT,
-				PageRequest.of(page, size)).map(AdminPaymentResponse::from));
+	@Transactional
+	public PageResponse<AdminPaymentResponse> awaiting(Long adminId, String ipAddress, int page, int size) {
+		Page<MatchApplication> awaiting = applications.findAwaitingPayment(MatchApplicationStatus.AWAITING_PAYMENT,
+				PageRequest.of(page, size));
+		Instant now = now();
+		awaiting.forEach(application -> recordAccess(adminId, ipAddress, AdminAccessAction.PAYMENT_LIST_VIEW,
+				application, now));
+		return PageResponse.from(awaiting.map(AdminPaymentResponse::from));
 	}
 
 	@Transactional
-	public MatchApplicationPaymentResponse confirm(Long adminId, Long applicationId) {
+	public MatchApplicationPaymentResponse confirm(Long adminId, String ipAddress, Long applicationId) {
 		Match match = lockMatchOf(applicationId);
 		MatchApplication application = lockApplication(applicationId, match);
 		if (!MatchApplicationStatus.AWAITING_PAYMENT.contains(application.getStatus())) {
@@ -90,6 +99,7 @@ public class MatchPaymentService {
 			throw new GeneralException(MatchApplicationErrorStatus.SEAT_UNAVAILABLE);
 		}
 		application.confirmPayment(users.getReferenceById(adminId), now);
+		recordAccess(adminId, ipAddress, AdminAccessAction.PAYMENT_CONFIRM, application, now);
 		events.publishEvent(new MatchEvent.PaymentConfirmed(applicationId));
 		if (confirmedCount(match, gender) >= recruitCount(match, gender)) {
 			expireUnconfirmed(match, gender, now);
@@ -103,15 +113,22 @@ public class MatchPaymentService {
 	}
 
 	@Transactional
-	public MatchApplicationPaymentResponse rejectReport(Long applicationId) {
+	public MatchApplicationPaymentResponse rejectReport(Long adminId, String ipAddress, Long applicationId) {
 		Match match = lockMatchOf(applicationId);
 		MatchApplication application = lockApplication(applicationId, match);
-		application.rejectPaymentReport(now());
+		Instant now = now();
+		application.rejectPaymentReport(now);
+		recordAccess(adminId, ipAddress, AdminAccessAction.PAYMENT_REJECT, application, now);
 		if (application.getStatus() == MatchApplicationStatus.EXPIRED) {
 			events.publishEvent(
 					new MatchEvent.ApplicationExpired(applicationId, MatchApplicationExpireReason.PAYMENT_NOT_RECEIVED));
 		}
 		return MatchApplicationPaymentResponse.from(application);
+	}
+
+	private void recordAccess(Long adminId, String ipAddress, AdminAccessAction action, MatchApplication application,
+			Instant now) {
+		accessLogs.save(new AdminAccessLog(adminId, ipAddress, action, application, now));
 	}
 
 	private MatchApplication lockOwnApplication(Long userId, Long applicationId) {

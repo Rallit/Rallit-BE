@@ -471,7 +471,7 @@ class MatchProposalAcceptanceIntegrationTest extends IntegrationTestSupport {
 		perform(recipient, "/api/v1/applications/" + applicationId + "/payment-info", PAYMENT_INFO)
 				.andExpect(status().isOk());
 		perform(recipient, "/api/v1/applications/" + applicationId + "/report-payment").andExpect(status().isOk());
-		payments.confirm(host.getId(), applicationId);
+		payments.confirm(host.getId(), "127.0.0.1", applicationId);
 		cancel(applicationId);
 
 		assertThat(applicationStatuses(matchId)).containsExactly("CANCELED");

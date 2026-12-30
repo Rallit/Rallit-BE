@@ -411,7 +411,7 @@ class MatchProposalConcurrencyTest extends IntegrationTestSupport {
 	}
 
 	private String confirm(long applicationId) {
-		return attempt(() -> payments.confirm(host.getId(), applicationId));
+		return attempt(() -> payments.confirm(host.getId(), "127.0.0.1", applicationId));
 	}
 
 	private long apply(long matchId) {

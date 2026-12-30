@@ -292,7 +292,7 @@ class NotificationCreationIntegrationTest extends IntegrationTestSupport {
 
 	private void confirmParticipant(long matchId, long applicationId) throws Exception {
 		decide(matchId, applicationId, "accept");
-		payments.confirm(host.getId(), applicationId);
+		payments.confirm(host.getId(), "127.0.0.1", applicationId);
 	}
 
 	private void cancelApplication(long applicationId) throws Exception {
