@@ -1,10 +1,11 @@
 package com.rallit.domain.ranking.controller.swagger;
 
-import com.rallit.domain.ranking.dto.MyRankingResponse;
 import com.rallit.domain.ranking.dto.PreviousRankingResponse;
 import com.rallit.domain.ranking.dto.RankingResponse;
+import com.rallit.domain.ranking.dto.RankingSummaryResponse;
 import com.rallit.domain.ranking.enums.RankingPeriod;
 import com.rallit.domain.ranking.enums.RankingSort;
+import com.rallit.domain.user.controller.swagger.PlayerSwagger;
 import com.rallit.domain.user.controller.swagger.UserSwagger;
 import com.rallit.global.apiPayload.ApiResponse;
 import com.rallit.global.security.authentication.UserDetails;
@@ -82,8 +83,36 @@ public interface RankingSwagger {
 	@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "`period` 값 오류",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = ApiResponse.class)))
-	ResponseEntity<ApiResponse<MyRankingResponse>> mine(
+	ResponseEntity<ApiResponse<RankingSummaryResponse>> mine(
 			@Parameter(hidden = true) UserDetails principal,
+			@Parameter(description = "이번 주는 `WEEK`, 이번 달은 `MONTH`") RankingPeriod period);
+
+	@Operation(summary = "회원 순위 조회",
+			description = """
+					프로필(MY-01-08)의 랭킹 카드에서 씁니다. 월간과 주간 칩은 `period`로 바꿉니다. 응답은 내 순위 조회와 같고, 내 회원 ID로도 조회할 수 있습니다.
+
+					- `rank`, `rankChange`, `points`는 포인트순 순위표의 값과 같습니다.
+					- 이 기간에 확정된 랭킹 매치가 없는 회원은 404가 아니라 `rank`가 null인 200입니다.
+					- 탈퇴했거나 온보딩을 마치지 않았거나 없는 회원은 404입니다.
+					- 지난달 순위 배지와 나와의 전적은 공개 프로필 조회(`GET /api/v1/users/{userId}/profile`)에 있습니다.
+					""")
+	@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공",
+			useReturnTypeSchema = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					examples = {
+						@ExampleObject(name = "순위 있음", value = RankingExamples.PLAYER),
+						@ExampleObject(name = "미참여", value = RankingExamples.UNRANKED)
+					}))
+	@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+			description = "`userId`, `period` 값 오류",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ApiResponse.class)))
+	@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "조회할 수 없는 회원",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ApiResponse.class),
+					examples = @ExampleObject(value = PlayerSwagger.USER_NOT_FOUND_EXAMPLE)))
+	ResponseEntity<ApiResponse<RankingSummaryResponse>> player(
+			@Parameter(hidden = true) UserDetails principal,
+			@Parameter(description = "조회할 회원 ID", example = "1") Long userId,
 			@Parameter(description = "이번 주는 `WEEK`, 이번 달은 `MONTH`") RankingPeriod period);
 
 	@Operation(summary = "지난 순위 조회",

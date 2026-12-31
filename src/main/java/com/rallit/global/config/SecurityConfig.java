@@ -272,7 +272,7 @@ public class SecurityConfig {
                     "/api/v1/matches/recommendations", "/api/v1/matches/*/result")
                 .authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/rankings", "/api/v1/rankings/me",
-                    "/api/v1/rankings/previous")
+                    "/api/v1/rankings/previous", "/api/v1/rankings/{userId}")
                 .authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/matches/*/result/games",
                     "/api/v1/matches/*/result/reports")

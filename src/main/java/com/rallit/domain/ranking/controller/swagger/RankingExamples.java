@@ -55,6 +55,15 @@ final class RankingExamples {
 			}
 			""";
 
+	static final String PLAYER = """
+			{
+			  "isSuccess": true,
+			  "code": "COMMON200",
+			  "message": "성공입니다.",
+			  "result": { "rank": 1, "rankChange": 3, "points": 9, "wins": 2, "draws": 0, "losses": 1, "winRate": 67, "matchCount": 3, "pointsToNextRank": null }
+			}
+			""";
+
 	static final String UNRANKED = """
 			{
 			  "isSuccess": true,
