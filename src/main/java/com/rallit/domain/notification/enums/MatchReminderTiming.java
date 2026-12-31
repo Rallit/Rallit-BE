@@ -16,10 +16,10 @@ public enum MatchReminderTiming {
 					.atZone(TimeConfig.SERVICE_ZONE).toInstant();
 		}
 	},
-	TWO_HOURS_BEFORE {
+	THREE_HOURS_BEFORE {
 		@Override
 		public Instant dueAt(Instant startsAt) {
-			return startsAt.minus(Duration.ofHours(2));
+			return startsAt.minus(Duration.ofHours(3));
 		}
 	};
 
@@ -37,6 +37,6 @@ public enum MatchReminderTiming {
 		if (!now.isBefore(startsAt) || now.isBefore(DAY_BEFORE.dueAt(startsAt))) {
 			return Optional.empty();
 		}
-		return Optional.of(now.isBefore(TWO_HOURS_BEFORE.dueAt(startsAt)) ? DAY_BEFORE : TWO_HOURS_BEFORE);
+		return Optional.of(now.isBefore(THREE_HOURS_BEFORE.dueAt(startsAt)) ? DAY_BEFORE : THREE_HOURS_BEFORE);
 	}
 }

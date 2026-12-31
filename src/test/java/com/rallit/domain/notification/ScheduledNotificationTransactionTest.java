@@ -258,7 +258,7 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 			"2026-12-22T18:00, 2026-12-23T14:00, 내일 14시, 21600",
 			"2026-12-22T22:30, 2026-12-23T00:00, 내일 0시, 5400",
 			"2026-12-23T08:00, 2026-12-23T14:00, 오늘 14시, 21600",
-			"2026-12-23T12:00, 2026-12-23T14:00, 오늘 14시, 7200"})
+			"2026-12-23T11:00, 2026-12-23T14:00, 오늘 14시, 10800"})
 	void keepsTheReminderPushUntilMidnightOrTheStart(LocalDateTime now, LocalDateTime startsAt, String title,
 			String timeToLive) throws Exception {
 		jdbc.update("update match_application set status = 'CANCELED', closed_at = now() where match_id = ?", matchId);
@@ -279,7 +279,7 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void keepsTheUnderCapacityPushUntilTheStart() throws Exception {
+	void keepsTheUnderCapacityPushUntilTheRecruitmentDeadline() throws Exception {
 		jdbc.update("update match_application set status = 'CANCELED', closed_at = now() where match_id = ?", matchId);
 		when(clock.instant()).thenReturn(STARTS_AT.minus(Duration.ofHours(4)));
 		try (var push = new FakePushService()) {
@@ -288,7 +288,7 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 			job.run();
 
 			var request = push.take();
-			assertThat(request.header("Ttl")).isEqualTo("14400");
+			assertThat(request.header("Ttl")).isEqualTo("7200");
 			assertThat(JsonPath.<String>read(request.payload(), "$.type")).isEqualTo("MATCH_UNDER_CAPACITY");
 			assertThat(JsonPath.<Object>read(request.payload(), "$.applicationId")).isNull();
 			assertThat(JsonPath.<Object>read(request.payload(), "$.proposalId")).isNull();

@@ -107,15 +107,15 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void remindsAgainTwoHoursBeforeTheStart() {
+	void remindsAgainThreeHoursBeforeTheStart() {
 		var match = open(STARTS_AT);
 		var application = accept(match, member, OPENED_AT);
 		runAt("2026-12-22T18:00");
 
-		runAt("2026-12-23T11:59:59.999999");
+		runAt("2026-12-23T10:59:59.999999");
 		assertThat(sent(match, "MATCH_REMINDER")).hasSize(2);
 
-		runAt("2026-12-23T12:00");
+		runAt("2026-12-23T11:00");
 		runAt("2026-12-23T13:59");
 
 		assertThat(sent(match, "MATCH_REMINDER")).hasSize(4).contains(
@@ -131,7 +131,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		runAt("2026-12-22T18:00");
 		assertThat(reminders(match, member)).containsExactly("내일 0시");
 
-		runAt("2026-12-22T22:00");
+		runAt("2026-12-22T21:00");
 		assertThat(reminders(match, member)).containsExactly("내일 0시", "내일 0시");
 		assertThat(reminders(match, host)).containsExactly("내일 0시", "내일 0시");
 	}
@@ -144,7 +144,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		runAt("2026-12-23T00:00");
 		assertThat(reminders(match, member)).containsExactly("오늘 14시");
 
-		runAt("2026-12-23T12:00");
+		runAt("2026-12-23T11:00");
 		assertThat(reminders(match, member)).containsExactly("오늘 14시", "오늘 14시");
 	}
 
@@ -153,8 +153,8 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		var match = open(STARTS_AT);
 		accept(match, member, OPENED_AT);
 
-		runAt("2026-12-23T12:30");
-		runAt("2026-12-23T12:31");
+		runAt("2026-12-23T11:30");
+		runAt("2026-12-23T11:31");
 
 		assertThat(reminders(match, member)).containsExactly("오늘 14시");
 		assertThat(reminders(match, host)).containsExactly("오늘 14시");
@@ -214,7 +214,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 
 		runAt("2026-12-22T18:00");
 		assertThat(reminder.findDueMatchIdsByDedupeKey()).isEmpty();
-		runAt("2026-12-23T12:00");
+		runAt("2026-12-23T11:00");
 
 		assertThat(sent(match, "MATCH_REMINDER")).isEmpty();
 	}
@@ -233,7 +233,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		assertThat(reminder.findDueMatchIdsByDedupeKey()).doesNotContainKey(
 				"MATCH_REMINDER:DAY_BEFORE:%d:%d:2026-12-23T05:00:00Z".formatted(match.getId(), late.getId()));
 
-		runAt("2026-12-23T12:00");
+		runAt("2026-12-23T11:00");
 		assertThat(reminders(match, late)).containsExactly("오늘 14시");
 	}
 
@@ -245,7 +245,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		runAt("2026-12-22T19:01");
 		assertThat(sent(match, "MATCH_REMINDER")).isEmpty();
 
-		runAt("2026-12-23T12:00");
+		runAt("2026-12-23T11:00");
 		assertThat(reminders(match, host)).containsExactly("오늘 14시");
 	}
 

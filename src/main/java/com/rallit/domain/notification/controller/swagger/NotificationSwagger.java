@@ -51,8 +51,8 @@ public interface NotificationSwagger {
 					| `MATCH_CONFIRMED` 경기 2시간 전 자동 진행 | 호스트(`category`가 `HOSTING`) | 신청자 관리(MCH-02-01) | `matchId` |
 					| `MATCH_CANCELED` 매치 취소 | 확정된 참가자, 수락을 기다리던 신청자 | 취소된 매치의 신청 상세(MCH-04-05) | `applicationId` |
 					| `MATCH_CANCELED` 경기 2시간 전 자동 종료 | 호스트(`category`가 `HOSTING`) | 신청자 관리(MCH-02-01) | `matchId` |
-					| `MATCH_REMINDER` 경기 예정(전날 18시, 시작 2시간 전) | 확정된 참가자(`category`가 `PARTICIPATING`) | 참가 확정(MCH-03-05) | `applicationId` |
-					| `MATCH_REMINDER` 경기 예정(전날 18시, 시작 2시간 전) | 호스트(`category`가 `HOSTING`) | 신청자 관리(MCH-02-01) | `matchId` |
+					| `MATCH_REMINDER` 경기 예정(전날 18시, 시작 3시간 전) | 확정된 참가자(`category`가 `PARTICIPATING`) | 참가 확정(MCH-03-05) | `applicationId` |
+					| `MATCH_REMINDER` 경기 예정(전날 18시, 시작 3시간 전) | 호스트(`category`가 `HOSTING`) | 신청자 관리(MCH-02-01) | `matchId` |
 					| `MATCH_UNDER_CAPACITY` 인원 미달(시작 4시간 전) | 호스트 | 신청자 관리. `recruitment.underCapacityFollowUpRequired`가 `true`면 인원 미달(MCH-02-06), 모집을 연장했으면 `false`라 MCH-02-01 | `matchId` |
 					| `MATCH_RESULT_REMINDER` 경기 결과 입력(확정 24시간 전에도 게임 기록이 없음) | 호스트와 확정된 참가자 | 경기 결과 입력(MCH-05-01) | `matchId` |
 					| `PROPOSAL_RECEIVED` 제안 도착 | 제안받은 회원 | 받은 제안(PLY-03-01) | `proposalId` |
