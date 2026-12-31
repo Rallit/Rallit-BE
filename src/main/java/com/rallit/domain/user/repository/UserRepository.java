@@ -29,6 +29,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
         where candidate.id = u.id and t in :timeSlots))
       """;
 
+  default Optional<User> findOnboardedById(Long id) {
+    return findById(id).filter(User::isOnboardingCompleted);
+  }
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("select u from User u where u.id = :id")
   Optional<User> findByIdForUpdate(@Param("id") Long id);

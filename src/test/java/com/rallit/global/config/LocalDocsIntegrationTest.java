@@ -177,6 +177,37 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
+  void swaggerDocumentsFavoritePlayers() throws Exception {
+    String list = "$.paths['/api/v1/users/me/favorite-players'].get";
+    String favorite = "$.paths['/api/v1/users/me/favorite-players/{userId}']";
+    String player = "$.components.schemas.FavoritePlayerResponse.properties";
+    String json = ".content['application/json']";
+    var docs = mvc.perform(get("/v3/api-docs"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(list + ".parameters[*].name", containsInAnyOrder("page", "size")))
+        .andExpect(jsonPath(list + ".parameters[?(@.name == 'size')].schema.maximum").value(50))
+        .andExpect(jsonPath(list + ".responses['200']" + json + ".schema['$ref']").exists())
+        .andExpect(jsonPath(list + ".responses['200']" + json
+            + ".examples['관심 플레이어'].value.result.items[0].winStreak").value(4))
+        .andExpect(jsonPath(list + ".responses['200']" + json
+            + ".examples['관심 플레이어 없음'].value.result.totalElements").value(0))
+        .andExpect(jsonPath(favorite + ".put.responses['404']" + json + ".example.code").value("USER_NOT_FOUND"))
+        .andExpect(jsonPath(favorite + ".delete.responses['204']").exists())
+        .andExpect(jsonPath(favorite + ".delete.responses['200']").doesNotExist())
+        .andExpect(jsonPath("$.components.schemas.PublicProfileResponse.properties.favorite.type").value("boolean"));
+    for (String property : new String[] {"rank", "rankChange", "winRate"}) {
+      docs.andExpect(jsonPath(player + "." + property + ".type[*]", containsInAnyOrder("integer", "null")));
+    }
+    for (String operation : new String[] {list, favorite + ".put", favorite + ".delete"}) {
+      docs.andExpect(jsonPath(operation + ".tags[0]").value("플레이어"))
+          .andExpect(jsonPath(operation + ".security[0].bearerAuth").exists())
+          .andExpect(jsonPath(operation + ".responses['400']").exists())
+          .andExpect(jsonPath(operation + ".responses['401']" + json + ".example.code").value("AUTH401"))
+          .andExpect(jsonPath(operation + ".responses['403']" + json + ".example.code").value("COMMON403"));
+    }
+  }
+
+  @Test
   void swaggerDocumentsMatchResults() throws Exception {
     String find = "$.paths['/api/v1/matches/{matchId}/result'].get";
     String add = "$.paths['/api/v1/matches/{matchId}/result/games'].post";

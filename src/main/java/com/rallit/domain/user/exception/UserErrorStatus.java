@@ -21,6 +21,7 @@ public enum UserErrorStatus implements BaseErrorCode {
   SAVED_TIME_LIMIT_REACHED(HttpStatus.CONFLICT, "SAVED_TIME_LIMIT_REACHED",
       "자주 쓰는 시간은 최대 4개까지 저장할 수 있습니다."),
   SAVED_TIME_NOT_FOUND(HttpStatus.NOT_FOUND, "SAVED_TIME_NOT_FOUND", "저장한 시간을 찾을 수 없습니다."),
+  SELF_FAVORITE_PLAYER(HttpStatus.BAD_REQUEST, "COMMON400", "본인은 관심 플레이어로 등록할 수 없습니다."),
   USER_NOT_FOUND(HttpStatus.NOT_FOUND, "USER_NOT_FOUND", "회원을 찾을 수 없습니다.");
 
   private final HttpStatus status;
