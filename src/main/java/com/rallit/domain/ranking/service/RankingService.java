@@ -3,13 +3,16 @@ package com.rallit.domain.ranking.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import com.rallit.domain.ranking.dto.PreviousRankingResponse;
+import com.rallit.domain.ranking.dto.RankBadgeResponse;
 import com.rallit.domain.ranking.dto.RankingPlayerResponse;
 import com.rallit.domain.ranking.dto.RankingResponse;
 import com.rallit.domain.ranking.dto.RankingSummaryResponse;
@@ -78,6 +81,12 @@ public class RankingService {
 						ranking(dates.startsAt(), RankingDates.startOf(today), RankingSort.POINTS).changeTo(player),
 						ranking.pointsToNextRank(player)))
 				.orElseGet(RankingSummaryResponse::unranked);
+	}
+
+	public Optional<RankBadgeResponse> rankBadge(Long userId) {
+		RankingDates lastMonth = RankingPeriod.MONTH.before(today());
+		return ranking(lastMonth.startsAt(), lastMonth.endsAt(), RankingSort.POINTS).find(userId)
+				.map(player -> new RankBadgeResponse(YearMonth.from(lastMonth.startDate()), player.rank()));
 	}
 
 	public PreviousRankingResponse previous(Long userId, RankingPeriod period) {

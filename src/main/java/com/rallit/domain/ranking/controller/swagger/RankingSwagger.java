@@ -94,6 +94,7 @@ public interface RankingSwagger {
 					- `rank`, `rankChange`, `points`는 포인트순 순위표의 값과 같습니다.
 					- 이 기간에 확정된 랭킹 매치가 없는 회원은 404가 아니라 `rank`가 null인 200입니다.
 					- 탈퇴했거나 온보딩을 마치지 않았거나 없는 회원은 404입니다.
+					- 지난달 순위 배지와 나와의 전적은 공개 프로필 조회(`GET /api/v1/users/{userId}/profile`)에 있습니다.
 					""")
 	@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공",
 			useReturnTypeSchema = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,

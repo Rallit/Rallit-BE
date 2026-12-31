@@ -3,6 +3,7 @@ package com.rallit.global.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -464,6 +465,18 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
             .value("boolean"))
         .andExpect(jsonPath(recentMatchDate + ".type[*]", containsInAnyOrder("string", "null")))
         .andExpect(jsonPath(recentMatchDate + ".format").value("date"));
+  }
+
+  @Test
+  void swaggerDocumentsTheRankBadgeAndHeadToHeadOnProfiles() throws Exception {
+    String profile = "$.components.schemas.PublicProfileResponse.properties";
+    mvc.perform(get("/v3/api-docs"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(profile + ".rankBadge.type[*]", containsInAnyOrder("object", "null")))
+        .andExpect(jsonPath(profile + ".headToHead.type[*]", containsInAnyOrder("object", "null")))
+        .andExpect(jsonPath("$.components.schemas.RankBadgeResponse.properties.month.type").value("string"))
+        .andExpect(jsonPath("$.components.schemas.RankBadgeResponse.properties.month.example").value("2026-12"))
+        .andExpect(jsonPath("$.components.schemas.HeadToHeadResponse.properties[*]", hasSize(3)));
   }
 
   @Test
