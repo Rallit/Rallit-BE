@@ -24,4 +24,20 @@ public interface MatchResultRepository extends JpaRepository<MatchResult, Long> 
 			order by s.endsAt, m.id
 			""")
 	List<Long> findUnconfirmedMatchIds(Instant endedBy);
+
+	@Query("""
+			select sum(case when myOutcome = com.rallit.domain.match.enums.MatchGameOutcome.WIN then 1 else -1 end)
+			from MatchResult r
+			join r.players me
+			join r.players rival
+			join MatchGame g on g.match = r.match
+			join g.players myOutcome
+			join g.players rivalOutcome
+			where key(me) = :userId and key(rival) = :rivalId
+			and key(myOutcome) = :userId and key(rivalOutcome) = :rivalId
+			and myOutcome <> rivalOutcome
+			and com.rallit.domain.match.enums.MatchGameOutcome.WIN in (myOutcome, rivalOutcome)
+			group by r.id
+			""")
+	List<Long> findGameDifferences(Long userId, Long rivalId);
 }

@@ -3,6 +3,7 @@ package com.rallit.domain.user.service;
 import com.rallit.domain.match.dto.response.MatchListItemResponse;
 import com.rallit.domain.match.service.MatchDiscoveryService;
 import com.rallit.domain.match.service.PlayedMatchService;
+import com.rallit.domain.ranking.service.RankingService;
 import com.rallit.domain.region.repository.AreaRepository;
 import com.rallit.domain.user.dto.PlayerResponse;
 import com.rallit.domain.user.dto.PublicProfileResponse;
@@ -12,6 +13,7 @@ import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.PreferredTimeSlot;
 import com.rallit.domain.user.enums.UserStatus;
 import com.rallit.domain.user.exception.UserErrorStatus;
+import com.rallit.domain.user.repository.FavoritePlayerRepository;
 import com.rallit.domain.user.repository.UserRepository;
 import com.rallit.global.apiPayload.PageResponse;
 import com.rallit.global.apiPayload.exception.GeneralException;
@@ -36,9 +38,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class PlayerService {
   private final UserRepository users;
+  private final FavoritePlayerRepository favoritePlayers;
   private final AreaRepository areas;
   private final PlayedMatchService playedMatches;
   private final MatchDiscoveryService matches;
+  private final RankingService rankings;
   private final Clock clock;
 
   public PageResponse<PlayerResponse> list(
@@ -75,9 +79,13 @@ public class PlayerService {
         .toList();
   }
 
-  public PublicProfileResponse profile(Long userId) {
+  public PublicProfileResponse profile(Long viewerId, Long userId) {
     return PublicProfileResponse.from(
-        findPlayer(userId), currentMonth(), playedMatches.latestMatchDate(userId).orElse(null));
+        findPlayer(userId), currentMonth(),
+        playedMatches.latestMatchDate(userId).orElse(null),
+        rankings.rankBadge(userId).orElse(null),
+        playedMatches.headToHead(viewerId, userId).orElse(null),
+        favoritePlayers.existsByUserIdAndPlayerId(viewerId, userId));
   }
 
   public PageResponse<MatchListItemResponse> hostedMatches(Long userId, int page, int size) {
@@ -85,7 +93,7 @@ public class PlayerService {
   }
 
   private User findPlayer(Long userId) {
-    return users.findById(userId).filter(User::isOnboardingCompleted)
+    return users.findOnboardedById(userId)
         .orElseThrow(() -> new GeneralException(UserErrorStatus.USER_NOT_FOUND));
   }
 
