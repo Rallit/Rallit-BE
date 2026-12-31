@@ -196,6 +196,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
       docs.andExpect(jsonPath(operation + ".tags[0]").value("플레이어"))
           .andExpect(jsonPath(operation + ".security[0].bearerAuth").exists())
           .andExpect(jsonPath(operation + ".responses['400']").exists())
+          .andExpect(jsonPath(operation + ".responses['401']" + json + ".example.code").value("AUTH401"))
           .andExpect(jsonPath(operation + ".responses['403']" + json + ".example.code").value("COMMON403"));
     }
   }

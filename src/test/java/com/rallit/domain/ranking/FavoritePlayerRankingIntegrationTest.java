@@ -55,6 +55,7 @@ class FavoritePlayerRankingIntegrationTest extends IntegrationTestSupport {
 	private static final Instant YESTERDAY = seoul("2027-01-26T20:00");
 	private static final Instant TODAY = seoul("2027-01-27T00:00");
 	private static final Instant FIRST_DAY = seoul("2027-01-01T00:00");
+	private static final Instant NEXT_MONTH = seoul("2027-02-01T00:00");
 
 	@Autowired private MockMvc mvc;
 	@Autowired private TokenSessionService sessions;
@@ -125,7 +126,6 @@ class FavoritePlayerRankingIntegrationTest extends IntegrationTestSupport {
 	void putsMembersWithoutARankLastByTheLatestRegistration() throws Exception {
 		User fourth = member();
 		register(rival, third, fourth);
-		favorites.add(me.getId(), rival.getId());
 		confirmed(YESTERDAY, Map.of(third, MatchOutcome.NO_SHOW));
 
 		request(FAVORITES, me).andExpect(players(third, fourth, rival))
@@ -134,10 +134,25 @@ class FavoritePlayerRankingIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.items[*].points").value(contains(-3, 0, 0)))
 				.andExpect(jsonPath("$.result.items[*].winRate").value(contains(nullValue(), nullValue(), nullValue())))
 				.andExpect(jsonPath("$.result.items[*].winStreak").value(contains(0, 0, 0)));
+	}
+
+	@Test
+	void keepsTheOrderWhenTheSamePlayerIsRegisteredAgain() throws Exception {
+		register(rival, third);
+
+		register(rival);
+
+		request(FAVORITES, me).andExpect(players(third, rival));
+	}
+
+	@Test
+	void movesAPlayerToTheFrontWhenRegisteredAfterRemoval() throws Exception {
+		register(rival, third);
 
 		favorites.remove(me.getId(), rival.getId());
-		favorites.add(me.getId(), rival.getId());
-		request(FAVORITES, me).andExpect(players(third, rival, fourth));
+		register(rival);
+
+		request(FAVORITES, me).andExpect(players(rival, third));
 	}
 
 	@Test
@@ -193,10 +208,17 @@ class FavoritePlayerRankingIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.items[0].rankChange").value(nullValue()))
 				.andExpect(jsonPath("$.result.items[0].points").value(4))
 				.andExpect(jsonPath("$.result.items[0].winStreak").value(1));
+	}
 
-		when(clock.instant()).thenReturn(seoul("2027-02-01T00:00"));
-		request(FAVORITES, me).andExpect(jsonPath("$.result.items[0].rank").value(nullValue()))
-				.andExpect(jsonPath("$.result.items[0].winStreak").value(0));
+	@Test
+	void leavesOutAResultOfTheNextMonthUntilTheMonthEnds() throws Exception {
+		register(rival);
+		confirmed(YESTERDAY, Map.of(rival, MatchOutcome.WIN));
+		confirmed(NEXT_MONTH, Map.of(rival, MatchOutcome.LOSS));
+
+		when(clock.instant()).thenReturn(NEXT_MONTH.minus(MICROSECOND));
+		request(FAVORITES, me).andExpect(jsonPath("$.result.items[0].points").value(4))
+				.andExpect(jsonPath("$.result.items[0].winStreak").value(1));
 	}
 
 	@ParameterizedTest
@@ -253,6 +275,15 @@ class FavoritePlayerRankingIntegrationTest extends IntegrationTestSupport {
 		loss.voidByReports();
 
 		request(FAVORITES, me).andExpect(jsonPath("$.result.items[0].winStreak").value(2));
+	}
+
+	@Test
+	void followsTheEndOfTheMatchEvenWhenAnEarlierResultIsSavedLater() throws Exception {
+		register(rival);
+		confirmed(YESTERDAY, Map.of(rival, MatchOutcome.WIN));
+		confirmed(YESTERDAY.minus(Duration.ofHours(1)), Map.of(rival, MatchOutcome.LOSS));
+
+		request(FAVORITES, me).andExpect(jsonPath("$.result.items[0].winStreak").value(1));
 	}
 
 	@Test

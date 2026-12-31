@@ -3,10 +3,12 @@ package com.rallit.domain.user.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -17,16 +19,19 @@ import com.rallit.domain.auth.model.OAuthProvider;
 import com.rallit.domain.auth.service.TokenSessionService;
 import com.rallit.domain.user.service.UserRegistrationService;
 import com.rallit.support.IntegrationTestSupport;
-import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -117,9 +122,12 @@ class FavoritePlayerIntegrationTest extends IntegrationTestSupport {
 
   @Test
   void acceptsRemovingAPlayerWhoIsNotRegistered() throws Exception {
-    for (long id : new long[] {player.id(), me.id(), Long.MAX_VALUE}) {
-      send(me, delete(FAVORITE, id)).andExpect(status().isNoContent());
-    }
+    send(me, delete(FAVORITE, player.id())).andExpect(status().isNoContent());
+  }
+
+  @Test
+  void acceptsRemovingAMemberWhoDoesNotExist() throws Exception {
+    send(me, delete(FAVORITE, Long.MAX_VALUE)).andExpect(status().isNoContent());
   }
 
   @Test
@@ -140,48 +148,60 @@ class FavoritePlayerIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
-  void rejectsMembersWhoseProfileCannotBeViewed() throws Exception {
-    withdraw(player);
-
-    for (long id : new long[] {player.id(), login().id(), Long.MAX_VALUE}) {
-      send(me, put(FAVORITE, id))
-          .andExpect(status().isNotFound())
-          .andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
-    }
+  void rejectsAMemberWhoDoesNotExist() throws Exception {
+    requireNotFound(Long.MAX_VALUE);
   }
 
   @Test
-  void removesButDoesNotRegisterAgainAPlayerWhoWithdrew() throws Exception {
+  void rejectsAMemberWhoHasNotFinishedOnboarding() throws Exception {
+    requireNotFound(login().id());
+  }
+
+  @Test
+  void rejectsAPlayerWhoWithdrewEvenWhenAlreadyRegistered() throws Exception {
     register(me, player);
     withdraw(player);
 
-    send(me, put(FAVORITE, player.id())).andExpect(status().isNotFound());
+    requireNotFound(player.id());
+  }
+
+  @Test
+  void removesAPlayerWhoWithdrew() throws Exception {
+    register(me, player);
+    withdraw(player);
+
     send(me, delete(FAVORITE, player.id())).andExpect(status().isNoContent());
 
     assertThat(countRows(me, player)).isZero();
   }
 
-  @Test
-  void rejectsAnIdThatIsNotANumber() throws Exception {
-    send(me, put(FAVORITE, "abc")).andExpect(status().isBadRequest());
-    send(me, delete(FAVORITE, "abc")).andExpect(status().isBadRequest());
+  @ParameterizedTest
+  @ValueSource(strings = {"PUT", "DELETE"})
+  void rejectsAnIdThatIsNotANumber(String method) throws Exception {
+    send(me, request(HttpMethod.valueOf(method), FAVORITE, "abc"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COMMON400"));
   }
 
-  @Test
-  void allowsOnlyOnboardedMembers() throws Exception {
+  @ParameterizedTest
+  @CsvSource({"GET, " + FAVORITES, "PUT, " + FAVORITE, "DELETE, " + FAVORITE})
+  void requiresOnboarding(String method, String path) throws Exception {
     var pending = login();
+    insert(pending, player);
 
-    for (var request : requests()) {
-      send(pending, request)
-          .andExpect(status().isForbidden())
-          .andExpect(jsonPath("$.code").value("COMMON403"));
-    }
-    for (var request : requests()) {
-      mvc.perform(request)
-          .andExpect(status().isUnauthorized())
-          .andExpect(jsonPath("$.code").value("AUTH401"));
-    }
-    assertThat(countRows(pending, player)).isZero();
+    send(pending, request(HttpMethod.valueOf(method), path, player.id()))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("COMMON403"));
+
+    assertThat(countRows(pending, player)).isEqualTo(1);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"GET, " + FAVORITES, "PUT, " + FAVORITE, "DELETE, " + FAVORITE})
+  void requiresLogin(String method, String path) throws Exception {
+    mvc.perform(request(HttpMethod.valueOf(method), path, player.id()))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("AUTH401"));
   }
 
   @Test
@@ -203,6 +223,21 @@ class FavoritePlayerIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
+  void doesNotWaitWhileThePlayerRegistersMe() throws Exception {
+    try (var pool = Executors.newSingleThreadExecutor()) {
+      var response = new TransactionTemplate(transactions).execute(status -> {
+        insert(player, me);
+        var pending = pool.submit(() -> send(me, put(FAVORITE, player.id())));
+        return assertDoesNotThrow(() -> pending.get(5, TimeUnit.SECONDS));
+      });
+      response.andExpect(status().isOk());
+    }
+
+    assertThat(countRows(me, player)).isEqualTo(1);
+    assertThat(countRows(player, me)).isEqualTo(1);
+  }
+
+  @Test
   void databaseRejectsTheSamePlayerTwice() {
     insert(me, player);
 
@@ -218,8 +253,10 @@ class FavoritePlayerIntegrationTest extends IntegrationTestSupport {
         .hasMessageContaining("ck_favorite_player_not_self");
   }
 
-  private List<MockHttpServletRequestBuilder> requests() {
-    return List.of(get(FAVORITES), put(FAVORITE, player.id()), delete(FAVORITE, player.id()));
+  private void requireNotFound(long id) throws Exception {
+    send(me, put(FAVORITE, id))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
   }
 
   private int statusAfterUnfinished(Runnable earlier) throws Exception {
