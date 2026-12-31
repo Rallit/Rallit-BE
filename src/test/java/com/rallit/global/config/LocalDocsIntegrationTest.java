@@ -3,6 +3,7 @@ package com.rallit.global.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -142,6 +143,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
   void swaggerDocumentsRankings() throws Exception {
     String list = "$.paths['/api/v1/rankings'].get";
     String mine = "$.paths['/api/v1/rankings/me'].get";
+    String member = "$.paths['/api/v1/rankings/{userId}'].get";
     String previous = "$.paths['/api/v1/rankings/previous'].get";
     String player = "$.components.schemas.RankingPlayerResponse.properties";
     var docs = mvc.perform(get("/v3/api-docs"))
@@ -155,12 +157,16 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath(list + ".responses['200'].content['application/json'].examples['순위표'].value.result"
             + ".players.items[1].rank").value(2))
         .andExpect(jsonPath(mine + ".responses['200'].content['application/json'].examples['미참여']").exists())
+        .andExpect(jsonPath(member + ".parameters[*].name", containsInAnyOrder("userId", "period")))
+        .andExpect(jsonPath(member + ".parameters[?(@.name == 'period')].schema.default").value("MONTH"))
+        .andExpect(jsonPath(member + ".responses['200'].content['application/json'].examples['미참여']").exists())
+        .andExpect(jsonPath(member + ".responses['404']").exists())
         .andExpect(jsonPath(previous + ".parameters[?(@.name == 'period')].schema.default").value("WEEK"))
         .andExpect(jsonPath(previous + ".responses['200'].content['application/json'].examples['지난 순위 없음']")
             .exists())
         .andExpect(jsonPath(player + ".rankChange.type[*]", containsInAnyOrder("integer", "null")))
         .andExpect(jsonPath(player + ".profileImageUrl.type[*]", containsInAnyOrder("string", "null")));
-    for (String operation : new String[] {list, mine, previous}) {
+    for (String operation : new String[] {list, mine, member, previous}) {
       docs.andExpect(jsonPath(operation + ".tags[0]").value("랭킹"))
           .andExpect(jsonPath(operation + ".security[0].bearerAuth").exists())
           .andExpect(jsonPath(operation + ".responses['200'].content['application/json'].schema").exists())
@@ -490,6 +496,19 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
             .value("boolean"))
         .andExpect(jsonPath(recentMatchDate + ".type[*]", containsInAnyOrder("string", "null")))
         .andExpect(jsonPath(recentMatchDate + ".format").value("date"));
+  }
+
+  @Test
+  void swaggerDocumentsTheRankBadgeAndHeadToHeadOnProfiles() throws Exception {
+    String profile = "$.components.schemas.PublicProfileResponse.properties";
+    mvc.perform(get("/v3/api-docs"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.paths['/api/v1/users/{userId}/profile'].get.responses['400']").exists())
+        .andExpect(jsonPath(profile + ".rankBadge.type[*]", containsInAnyOrder("object", "null")))
+        .andExpect(jsonPath(profile + ".headToHead.type[*]", containsInAnyOrder("object", "null")))
+        .andExpect(jsonPath("$.components.schemas.RankBadgeResponse.properties.month.type").value("string"))
+        .andExpect(jsonPath("$.components.schemas.RankBadgeResponse.properties.month.example").value("2026-12"))
+        .andExpect(jsonPath("$.components.schemas.HeadToHeadResponse.properties[*]", hasSize(3)));
   }
 
   @Test

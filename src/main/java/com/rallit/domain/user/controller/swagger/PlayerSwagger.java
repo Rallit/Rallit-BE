@@ -142,11 +142,18 @@ public interface PlayerSwagger {
           - 내 프로필을 조회해도 같은 기준으로 계산하므로 `true`일 수 있습니다. 목록에는 나 자신이 나오지 않으니, 본인 여부는 `result.userId`로 구분합니다.
           - `result.recentMatchDate`는 이 회원이 호스트이거나 참가 확정된 매치 중 가장 최근에 진행한 매치의 시작일(서울 기준)입니다. 진행한 매치의 기준은 최근 함께한 사람 목록과 같고, 없으면 null입니다.
           - `result.favorite`은 닉네임 옆 하트(MY-01-08)에 씁니다. 내가 이 회원을 관심 플레이어로 등록했으면 `true`이고, 이 회원이 나를 등록했는지는 알려 주지 않습니다.
+          - `result.rankBadge`는 닉네임 옆 배지("12월 3위")에 쓰는 지난달 순위입니다. 경기한 날이 아니라 결과가 확정된 때(경기 종료 72시간 뒤)가 속한 달로 나누고, 매달 1일 0시(서울)에 바뀝니다. 지난달 순위가 없으면 null입니다. 지난달 결과가 신고로 무효가 되거나 다른 회원이 탈퇴하면 순위도 바뀔 수 있습니다.
+          - `result.headToHead`는 나와 이 회원이 상대 팀으로 겨룬 매치의 전적이며, 내가 이긴 매치가 `myWins`입니다. 랭킹 매치가 아니어도 세고 기간을 나누지 않습니다. 매치마다 상대 팀으로 만난 게임만 모아 승, 무, 패를 한 번 셉니다. 확정되지 않았거나 무효가 된 매치는 세지 않습니다. 겨룬 매치가 없거나 내 프로필이면 null입니다.
+          - 이번 달과 이번 주 순위는 회원 순위 조회(`GET /api/v1/rankings/{userId}`)로 따로 조회합니다.
           - 이메일, 테니스 시작 연월, 동성만 매칭 설정은 응답에 넣지 않습니다.
           - 탈퇴했거나 온보딩을 마치지 않았거나 없는 회원은 404입니다.
           """)
   @io.swagger.v3.oas.annotations.responses.ApiResponse(
       responseCode = "200", description = "조회 성공", useReturnTypeSchema = true)
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "400", description = "`userId` 값 오류",
+      content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+          schema = @Schema(implementation = ApiResponse.class)))
   @io.swagger.v3.oas.annotations.responses.ApiResponse(
       responseCode = "403", description = "온보딩을 완료하지 않은 회원",
       content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,

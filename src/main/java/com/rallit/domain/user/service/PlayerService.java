@@ -3,6 +3,7 @@ package com.rallit.domain.user.service;
 import com.rallit.domain.match.dto.response.MatchListItemResponse;
 import com.rallit.domain.match.service.MatchDiscoveryService;
 import com.rallit.domain.match.service.PlayedMatchService;
+import com.rallit.domain.ranking.service.RankingService;
 import com.rallit.domain.region.repository.AreaRepository;
 import com.rallit.domain.user.dto.PlayerResponse;
 import com.rallit.domain.user.dto.PublicProfileResponse;
@@ -41,6 +42,7 @@ public class PlayerService {
   private final AreaRepository areas;
   private final PlayedMatchService playedMatches;
   private final MatchDiscoveryService matches;
+  private final RankingService rankings;
   private final Clock clock;
 
   public PageResponse<PlayerResponse> list(
@@ -79,7 +81,10 @@ public class PlayerService {
 
   public PublicProfileResponse profile(Long viewerId, Long userId) {
     return PublicProfileResponse.from(
-        findPlayer(userId), currentMonth(), playedMatches.latestMatchDate(userId).orElse(null),
+        findPlayer(userId), currentMonth(),
+        playedMatches.latestMatchDate(userId).orElse(null),
+        rankings.rankBadge(userId).orElse(null),
+        playedMatches.headToHead(viewerId, userId).orElse(null),
         favoritePlayers.existsByUserIdAndPlayerId(viewerId, userId));
   }
 

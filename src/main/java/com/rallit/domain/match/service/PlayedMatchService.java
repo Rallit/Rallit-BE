@@ -11,12 +11,14 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import com.rallit.domain.match.dto.response.FinishedMatchResponse;
+import com.rallit.domain.match.dto.response.HeadToHeadResponse;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
 import com.rallit.domain.match.repository.MatchApplicationRepository.MatchApplicant;
 import com.rallit.domain.match.repository.MatchApplicationRepository.MatchApplicationCount;
 import com.rallit.domain.match.repository.MatchRepository;
+import com.rallit.domain.match.repository.MatchResultRepository;
 import com.rallit.global.apiPayload.PageResponse;
 import com.rallit.global.config.TimeConfig;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +42,7 @@ public class PlayedMatchService {
 
 	private final MatchRepository matches;
 	private final MatchApplicationRepository applications;
+	private final MatchResultRepository results;
 	private final Clock clock;
 
 	public List<Long> recentCompanionIds(Long userId) {
@@ -72,6 +75,12 @@ public class PlayedMatchService {
 	public Optional<LocalDate> latestMatchDate(Long userId) {
 		return findRecent(userId, 1).stream().findFirst()
 				.map(match -> LocalDate.ofInstant(match.getCourtSlot().getStartsAt(), TimeConfig.SERVICE_ZONE));
+	}
+
+	public Optional<HeadToHeadResponse> headToHead(Long userId, Long rivalId) {
+		return Optional.of(results.findGameDifferences(userId, rivalId))
+				.filter(differences -> !differences.isEmpty())
+				.map(HeadToHeadResponse::from);
 	}
 
 	private Map<Long, Long> occupiedSeats(List<Long> matchIds) {

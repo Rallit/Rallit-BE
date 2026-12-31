@@ -3,19 +3,22 @@ package com.rallit.domain.ranking.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import com.rallit.domain.ranking.dto.FavoritePlayerResponse;
-import com.rallit.domain.ranking.dto.MyRankingResponse;
 import com.rallit.domain.ranking.dto.PreviousRankingResponse;
+import com.rallit.domain.ranking.dto.RankBadgeResponse;
 import com.rallit.domain.ranking.dto.RankingPlayerResponse;
 import com.rallit.domain.ranking.dto.RankingResponse;
+import com.rallit.domain.ranking.dto.RankingSummaryResponse;
 import com.rallit.domain.ranking.enums.RankingPeriod;
 import com.rallit.domain.ranking.enums.RankingSort;
 import com.rallit.domain.ranking.model.PlayerOutcome;
@@ -24,9 +27,11 @@ import com.rallit.domain.ranking.model.Ranking;
 import com.rallit.domain.ranking.model.RankingDates;
 import com.rallit.domain.ranking.repository.RankingRepository;
 import com.rallit.domain.user.entity.User;
+import com.rallit.domain.user.exception.UserErrorStatus;
 import com.rallit.domain.user.repository.FavoritePlayerRepository;
 import com.rallit.domain.user.repository.UserRepository;
 import com.rallit.global.apiPayload.PageResponse;
+import com.rallit.global.apiPayload.exception.GeneralException;
 import com.rallit.global.config.TimeConfig;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageImpl;
@@ -65,15 +70,27 @@ public class RankingService {
 				near.stream().map(response).toList());
 	}
 
-	public MyRankingResponse mine(Long userId, RankingPeriod period) {
+	public RankingSummaryResponse player(Long userId, RankingPeriod period) {
+		users.findById(userId).filter(User::isOnboardingCompleted)
+				.orElseThrow(() -> new GeneralException(UserErrorStatus.USER_NOT_FOUND));
+		return summary(userId, period);
+	}
+
+	public RankingSummaryResponse summary(Long userId, RankingPeriod period) {
 		LocalDate today = today();
 		RankingDates dates = period.containing(today);
 		Ranking ranking = ranking(dates.startsAt(), dates.endsAt(), RankingSort.POINTS);
 		return ranking.find(userId)
-				.map(me -> MyRankingResponse.of(me,
-						ranking(dates.startsAt(), RankingDates.startOf(today), RankingSort.POINTS).changeTo(me),
-						ranking.pointsToNextRank(me)))
-				.orElseGet(MyRankingResponse::unranked);
+				.map(player -> RankingSummaryResponse.of(player,
+						ranking(dates.startsAt(), RankingDates.startOf(today), RankingSort.POINTS).changeTo(player),
+						ranking.pointsToNextRank(player)))
+				.orElseGet(RankingSummaryResponse::unranked);
+	}
+
+	public Optional<RankBadgeResponse> rankBadge(Long userId) {
+		RankingDates lastMonth = RankingPeriod.MONTH.before(today());
+		return ranking(lastMonth.startsAt(), lastMonth.endsAt(), RankingSort.POINTS).find(userId)
+				.map(player -> new RankBadgeResponse(YearMonth.from(lastMonth.startDate()), player.rank()));
 	}
 
 	public PreviousRankingResponse previous(Long userId, RankingPeriod period) {
