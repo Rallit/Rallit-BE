@@ -67,13 +67,14 @@ public class MatchProposalService {
 		Match match = request.newMatch() == null
 				? lockHostedMatch(userId, request.matchId()) : openMatch(host, request.newMatch());
 		Instant now = now();
-		Optional<MatchProposal> lastProposal = proposals.findUnexpiredForUpdate(match.getId(), recipient.getId());
+		Optional<MatchProposal> lastProposal = proposals.findActiveForUpdate(match.getId(), recipient.getId());
 		eligibility.blockReason(match, recipient, lastProposal, now).ifPresent(reason -> {
 			throw new GeneralException(reason);
 		});
 		lastProposal.ifPresent(proposal -> expire(proposal, now));
 		MatchProposal proposal = proposals.saveAndFlush(
-				MatchProposal.create(match, recipient, messageOf(request), replyDueAt(match, now)));
+				MatchProposal.create(match, recipient, messageOf(request),
+						MatchApplicationEligibility.dueAt(match, now, REPLY_PERIOD)));
 		events.publishEvent(new MatchEvent.ProposalReceived(proposal.getId()));
 		return MatchProposalResponse.from(proposal);
 	}
@@ -156,12 +157,6 @@ public class MatchProposalService {
 
 	private static String messageOf(MatchProposalCreateRequest request) {
 		return request.message() == null || request.message().isBlank() ? null : request.message().strip();
-	}
-
-	private static Instant replyDueAt(Match match, Instant now) {
-		Instant dueAt = now.plus(REPLY_PERIOD);
-		Instant finalDeadline = MatchApplicationEligibility.finalDeadline(match);
-		return dueAt.isBefore(finalDeadline) ? dueAt : finalDeadline;
 	}
 
 	private static YearMonth monthOf(Instant now) {

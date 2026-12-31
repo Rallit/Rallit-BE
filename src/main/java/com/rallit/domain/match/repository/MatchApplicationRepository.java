@@ -130,6 +130,29 @@ public interface MatchApplicationRepository extends JpaRepository<MatchApplicati
 	Optional<MatchApplication> findByIdAndMatchIdForUpdate(@Param("id") Long id, @Param("matchId") Long matchId);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("""
+			select a from MatchApplication a
+			where a.match.id = :matchId and a.applicant.id = :applicantId and a.status in :statuses
+			order by a.id
+			""")
+	List<MatchApplication> findAllByMatchIdAndApplicantIdAndStatusInForUpdate(@Param("matchId") Long matchId,
+			@Param("applicantId") Long applicantId, @Param("statuses") Collection<MatchApplicationStatus> statuses);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("""
+			select a from MatchApplication a
+			where a.applicant.id = :applicantId
+			and a.status = com.rallit.domain.match.enums.MatchApplicationStatus.PENDING and a.acceptDueAt > :now
+			and a.match.id in (
+				select m.id from Match m
+				where m.courtSlot.startsAt < :endsAt and m.courtSlot.endsAt > :startsAt
+			)
+			order by a.id
+			""")
+	List<MatchApplication> findPendingOverlappingForUpdate(@Param("applicantId") Long applicantId,
+			@Param("startsAt") Instant startsAt, @Param("endsAt") Instant endsAt, @Param("now") Instant now);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select a from MatchApplication a where a.match.id = :matchId and a.status in :statuses order by a.id")
 	List<MatchApplication> findAllByMatchIdAndStatusInForUpdate(@Param("matchId") Long matchId,
 			@Param("statuses") Collection<MatchApplicationStatus> statuses);

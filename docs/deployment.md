@@ -214,6 +214,21 @@ flock -w 600 .deploy.lock bash deploy.sh <이미지>:<이전 태그>
 
 복구는 app 이미지만 되돌리며 `compose.yml`, `deploy.sh`, 서버 환경변수와 Redis 설정은 새 버전을 유지합니다. Flyway가 이미 적용한 DB 스키마도 롤백되지 않으므로, 스키마 변경이 있는 배포 전에는 RDS 스냅샷을 생성합니다. Redis 볼륨은 삭제하지 않습니다. 복구 후 헬스체크뿐 아니라 이전 이미지의 스키마 호환성과 로그인·재발급 동작도 확인합니다.
 
+경기 제안 수락이 없던 이미지(V45 마이그레이션 이전)로 되돌리면 제안 수락 알림을 받은 호스트의 알림 목록이 500으로 실패합니다. 자동 복구도 같으므로, 되돌린 뒤 아래 SQL로 지웁니다. 지운 알림은 다시 배포해도 생기지 않습니다. 수락으로 생긴 참가 신청은 이전 이미지에서도 결제와 취소가 됩니다.
+
+```sql
+delete from notification where type = 'PROPOSAL_ACCEPTED';
+```
+
+수락한 뒤 같은 매치를 다시 제안받은 회원이 있으면, 이전 이미지에서는 그 회원에게 다시 제안하거나 제안할 매치를 고르는 요청이 500으로 실패합니다. 아래 SQL로 예전 제안을 만료로 바꿉니다.
+
+```sql
+update match_proposal p set status = 'EXPIRED'
+where p.status = 'ACCEPTED'
+  and exists (select 1 from match_proposal n
+              where n.match_id = p.match_id and n.recipient_user_id = p.recipient_user_id and n.id > p.id);
+```
+
 운영자 접속기록이 없던 이미지(V44 마이그레이션 이전)로 되돌리면 운영자가 입금 확인 목록을 보거나 입금을 처리해도 기록이 남지 않습니다. 자동 복구도 같으므로, 다시 배포할 때까지 운영자 화면을 쓰지 않습니다. 이미 남은 기록은 그대로 있습니다.
 
 경기 결과가 없던 이미지(V43 마이그레이션 이전)로 되돌리면 경기 결과 입력 알림을 받은 회원의 알림 목록이 500으로 실패합니다. 자동 복구도 같으므로, 되돌린 뒤 아래 SQL로 지웁니다.

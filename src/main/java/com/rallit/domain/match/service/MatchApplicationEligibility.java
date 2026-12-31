@@ -22,6 +22,7 @@ import org.springframework.stereotype.Component;
 class MatchApplicationEligibility {
 
 	private static final Duration FINAL_DEADLINE_BEFORE_START = Duration.ofHours(1);
+	private static final Duration PAYMENT_PERIOD = Duration.ofHours(24);
 
 	private final MatchApplicationRepository applications;
 
@@ -66,6 +67,16 @@ class MatchApplicationEligibility {
 			return Optional.of(MatchErrorStatus.MATCH_RECRUITMENT_CLOSED);
 		}
 		return Optional.empty();
+	}
+
+	static Instant paymentDueAt(Match match, Instant acceptedAt) {
+		return dueAt(match, acceptedAt, PAYMENT_PERIOD);
+	}
+
+	static Instant dueAt(Match match, Instant from, Duration period) {
+		Instant due = from.plus(period);
+		Instant finalDeadline = finalDeadline(match);
+		return due.isBefore(finalDeadline) ? due : finalDeadline;
 	}
 
 	static Instant finalDeadline(Match match) {

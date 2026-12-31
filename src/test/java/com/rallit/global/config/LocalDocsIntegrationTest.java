@@ -567,6 +567,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
   void swaggerDocumentsProposals() throws Exception {
     String json = ".content['application/json']";
     String propose = "$.paths['/api/v1/proposals'].post";
+    String accept = "$.paths['/api/v1/proposals/{proposalId}/accept'].post";
     String reject = "$.paths['/api/v1/proposals/{proposalId}/reject'].post";
     String undo = "$.paths['/api/v1/proposals/{proposalId}/cancel-rejection'].post";
     String received = "$.paths['/api/v1/users/me/proposals/received'].get";
@@ -587,6 +588,12 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath("$.components.schemas.MatchProposalCreateRequest.required",
             containsInAnyOrder("recipientUserId")))
         .andExpect(jsonPath("$.components.schemas.MatchProposalCreateRequest.properties.message.maxLength").value(100))
+        .andExpect(jsonPath(accept + ".responses['200']" + json
+            + ".examples['수락'].value.result.applicationStatus").value("PAYMENT_PENDING"))
+        .andExpect(jsonPath(accept + ".responses['404']" + json).exists())
+        .andExpect(jsonPath(accept + ".responses['409']" + json + ".examples[*].value.code",
+            containsInAnyOrder("PROPOSAL_NOT_PENDING", "MATCH_CANCELED", "MATCH_NOT_RECRUITING", "PROPOSAL_EXPIRED",
+                "MATCH_RECRUITMENT_CLOSED", "RECRUITMENT_FULL", "APPLICATION_DUPLICATED", "APPLICATION_REJECTED")))
         .andExpect(jsonPath(reject + ".responses['200']" + json
             + ".examples['거절'].value.result.proposalStatus").value("REJECTED"))
         .andExpect(jsonPath(reject + ".responses['401']" + json).exists())

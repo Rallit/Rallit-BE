@@ -61,7 +61,7 @@ class MatchProposalEligibility {
 			return Map.of();
 		}
 		return blockReasons(matches, recipient,
-				proposals.findUnexpiredByMatchIdsAndRecipientId(idsOf(matches), recipient.getId()), now);
+				proposals.findActiveByMatchIdsAndRecipientId(idsOf(matches), recipient.getId()), now);
 	}
 
 	private Map<Long, BaseErrorCode> blockReasons(Collection<Match> matches, User recipient,

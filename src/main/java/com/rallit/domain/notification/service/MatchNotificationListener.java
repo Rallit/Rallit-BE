@@ -117,17 +117,26 @@ public class MatchNotificationListener {
 	}
 
 	@EventListener
+	public void on(MatchEvent.ProposalAccepted event) {
+		notifyProposer(NotificationType.PROPOSAL_ACCEPTED, event.proposalId(), "님이 제안을 수락했어요");
+	}
+
+	@EventListener
 	public void on(MatchEvent.ProposalRejected event) {
-		MatchProposal proposal = proposals.getReferenceById(event.proposalId());
-		writer.save(Notification.of(NotificationType.PROPOSAL_REJECTED, proposal.getMatch().getHost(), proposal,
-				proposal.getRecipient().getNickname() + "님이 제안을 거절했어요",
-				MatchNotificationText.summary(proposal.getMatch())));
+		notifyProposer(NotificationType.PROPOSAL_REJECTED, event.proposalId(), "님이 제안을 거절했어요");
 	}
 
 	@EventListener
 	public void on(MatchEvent.ProposalRejectionCanceled event) {
 		notifications.deleteByDedupeKey(
 				Notification.dedupeKey(NotificationType.PROPOSAL_REJECTED, event.proposalId()));
+	}
+
+	private void notifyProposer(NotificationType type, Long proposalId, String reply) {
+		MatchProposal proposal = proposals.getReferenceById(proposalId);
+		Match match = proposal.getMatch();
+		writer.save(Notification.of(type, match.getHost(), proposal, proposal.getRecipient().getNickname() + reply,
+				MatchNotificationText.summary(match)));
 	}
 
 	private void notifyConfirmedParticipants(Long matchId, Instant pushUntil) {

@@ -18,6 +18,9 @@ public interface MatchProposalRepository extends JpaRepository<MatchProposal, Lo
 
 	String WAITING = "p.status = com.rallit.domain.match.enums.MatchProposalStatus.PENDING and p.replyDueAt > :now";
 
+	String ACTIVE = "p.status in (com.rallit.domain.match.enums.MatchProposalStatus.PENDING, "
+			+ "com.rallit.domain.match.enums.MatchProposalStatus.REJECTED)";
+
 	String CLOSED_AT = "coalesce(p.respondedAt, p.replyDueAt)";
 
 	String FETCH_MATCH = """
@@ -32,19 +35,11 @@ public interface MatchProposalRepository extends JpaRepository<MatchProposal, Lo
 			+ "or p.status = com.rallit.domain.match.enums.MatchProposalStatus.ACCEPTED) ";
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
-	@Query("""
-			select p from MatchProposal p
-			where p.match.id = :matchId and p.recipient.id = :recipientId
-			and p.status <> com.rallit.domain.match.enums.MatchProposalStatus.EXPIRED
-			""")
-	Optional<MatchProposal> findUnexpiredForUpdate(Long matchId, Long recipientId);
+	@Query("select p from MatchProposal p where p.match.id = :matchId and p.recipient.id = :recipientId and " + ACTIVE)
+	Optional<MatchProposal> findActiveForUpdate(Long matchId, Long recipientId);
 
-	@Query("""
-			select p from MatchProposal p
-			where p.match.id in :matchIds and p.recipient.id = :recipientId
-			and p.status <> com.rallit.domain.match.enums.MatchProposalStatus.EXPIRED
-			""")
-	List<MatchProposal> findUnexpiredByMatchIdsAndRecipientId(Collection<Long> matchIds, Long recipientId);
+	@Query("select p from MatchProposal p where p.match.id in :matchIds and p.recipient.id = :recipientId and " + ACTIVE)
+	List<MatchProposal> findActiveByMatchIdsAndRecipientId(Collection<Long> matchIds, Long recipientId);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select p from MatchProposal p where p.match.id = :matchId and p.status = :status order by p.id")

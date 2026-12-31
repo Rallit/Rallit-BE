@@ -355,7 +355,7 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 		propose(host, recipient, matchId, "다시").andExpect(status().isCreated());
 
 		assertThat(jdbc.queryForList("select status || ' ' || message from match_proposal where match_id = ? order by id",
-				String.class, matchId)).containsExactly("EXPIRED 첫 제안", "PENDING 다시");
+				String.class, matchId)).containsExactly("ACCEPTED 첫 제안", "PENDING 다시");
 	}
 
 	@Test

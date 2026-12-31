@@ -2,9 +2,11 @@ package com.rallit.domain.match.controller;
 
 import com.rallit.domain.match.controller.swagger.MatchProposalSwagger;
 import com.rallit.domain.match.dto.request.MatchProposalCreateRequest;
+import com.rallit.domain.match.dto.response.MatchProposalAcceptResponse;
 import com.rallit.domain.match.dto.response.MatchProposalResponse;
 import com.rallit.domain.match.dto.response.ReceivedProposalResponse;
 import com.rallit.domain.match.dto.response.SentProposalResponse;
+import com.rallit.domain.match.service.MatchProposalAcceptanceService;
 import com.rallit.domain.match.service.MatchProposalService;
 import com.rallit.global.apiPayload.ApiResponse;
 import com.rallit.global.apiPayload.PageResponse;
@@ -29,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class MatchProposalController implements MatchProposalSwagger {
 
 	private final MatchProposalService proposals;
+	private final MatchProposalAcceptanceService acceptance;
 
 	@Override
 	@PostMapping(value = "/proposals", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -36,6 +39,13 @@ public class MatchProposalController implements MatchProposalSwagger {
 			@AuthenticationPrincipal UserDetails principal, @RequestBody MatchProposalCreateRequest request) {
 		return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.of(SuccessStatus._CREATED,
 				proposals.propose(principal.userId(), request)));
+	}
+
+	@Override
+	@PostMapping("/proposals/{proposalId}/accept")
+	public ResponseEntity<ApiResponse<MatchProposalAcceptResponse>> accept(
+			@AuthenticationPrincipal UserDetails principal, @PathVariable Long proposalId) {
+		return ResponseEntity.ok(ApiResponse.onSuccess(acceptance.accept(principal.userId(), proposalId)));
 	}
 
 	@Override

@@ -219,6 +219,29 @@ class NotificationCreationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void tellsTheHostAboutAnAcceptedProposal() throws Exception {
+		long matchId = open(STARTS_AT);
+		long proposalId = propose(member, matchId);
+
+		perform(member, "/api/v1/proposals/" + proposalId + "/accept", "");
+
+		assertThat(notifications(host)).containsExactly(
+				new Row("PROPOSAL_ACCEPTED", "테니스초보님이 제안을 수락했어요", BODY, matchId, null, proposalId));
+		assertThat(types(member)).containsExactly("PROPOSAL_RECEIVED");
+	}
+
+	@Test
+	void doesNotTellTheOtherHostAboutAnApplicationCanceledByAccepting() throws Exception {
+		long proposalId = propose(member, open(STARTS_AT));
+		apply(member, open(STARTS_AT));
+
+		perform(member, "/api/v1/proposals/" + proposalId + "/accept", "");
+
+		assertThat(types(host)).containsExactlyInAnyOrder("APPLICATION_RECEIVED", "PROPOSAL_ACCEPTED");
+		assertThat(types(member)).containsExactly("PROPOSAL_RECEIVED");
+	}
+
+	@Test
 	void tellsTheHostAboutARejectedProposalAndRemovesItWhenTheRejectionIsUndone() throws Exception {
 		long matchId = open(STARTS_AT);
 		long proposalId = propose(member, matchId);
