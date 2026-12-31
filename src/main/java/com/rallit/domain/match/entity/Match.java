@@ -157,7 +157,7 @@ public class Match extends BaseEntity {
 		Instant startsAt = courtSlot.getStartsAt();
 		return status == MatchStatus.RECRUITING && recruitmentExtendedAt == null
 				&& hasOpenSeat(maleOccupiedCount, femaleOccupiedCount)
-				&& !now.isBefore(startsAt.minus(UNDER_CAPACITY_FOLLOW_UP_BEFORE_START)) && now.isBefore(startsAt);
+				&& !now.isBefore(startsAt.minus(UNDER_CAPACITY_FOLLOW_UP_BEFORE_START)) && now.isBefore(recruitmentDeadline);
 	}
 
 	public boolean isVisibleToEveryone(Instant now) {
@@ -209,15 +209,33 @@ public class Match extends BaseEntity {
 
 	public void extendRecruitment(int maleOccupiedCount, int femaleOccupiedCount, Instant extendedAt) {
 		validateUnderCapacityFollowUp(maleOccupiedCount, femaleOccupiedCount, extendedAt);
-		if (!extendedAt.isBefore(recruitmentDeadline)) {
-			throw new GeneralException(MatchErrorStatus.MATCH_RECRUITMENT_CLOSED);
-		}
 		this.recruitmentExtendedAt = extendedAt;
 	}
 
 	public void confirmWithCurrentPlayers(int maleOccupiedCount, int femaleOccupiedCount, Instant confirmedAt) {
 		validateUnderCapacityFollowUp(maleOccupiedCount, femaleOccupiedCount, confirmedAt);
-		if (maleOccupiedCount + femaleOccupiedCount == 0) {
+		confirmCurrentPlayers(maleOccupiedCount + femaleOccupiedCount, confirmedAt);
+	}
+
+	public void confirmAtFinalDeadline(int occupiedCount, Instant confirmedAt) {
+		if (status != MatchStatus.RECRUITING) {
+			throw new GeneralException(MatchErrorStatus.MATCH_NOT_RECRUITING);
+		}
+		confirmCurrentPlayers(occupiedCount, confirmedAt);
+	}
+
+	public void cancelAtFinalDeadline(Instant canceledAt) {
+		if (status != MatchStatus.RECRUITING) {
+			throw new GeneralException(MatchErrorStatus.MATCH_NOT_RECRUITING);
+		}
+		this.status = MatchStatus.CANCELED;
+		this.cancelReason = MatchCancelReason.NOT_ENOUGH_PLAYERS;
+		this.cancelReasonDetail = null;
+		this.canceledAt = canceledAt;
+	}
+
+	private void confirmCurrentPlayers(int occupiedCount, Instant confirmedAt) {
+		if (occupiedCount == 0) {
 			throw new GeneralException(MatchErrorStatus.MATCH_NO_PARTICIPANTS);
 		}
 		this.status = MatchStatus.CONFIRMED;
@@ -228,6 +246,9 @@ public class Match extends BaseEntity {
 	private void validateUnderCapacityFollowUp(int maleOccupiedCount, int femaleOccupiedCount, Instant now) {
 		if (status != MatchStatus.RECRUITING) {
 			throw new GeneralException(MatchErrorStatus.MATCH_NOT_RECRUITING);
+		}
+		if (!now.isBefore(recruitmentDeadline)) {
+			throw new GeneralException(MatchErrorStatus.MATCH_RECRUITMENT_CLOSED);
 		}
 		if (!requiresUnderCapacityFollowUp(maleOccupiedCount, femaleOccupiedCount, now)) {
 			throw new GeneralException(MatchErrorStatus.MATCH_NOT_UNDER_CAPACITY);

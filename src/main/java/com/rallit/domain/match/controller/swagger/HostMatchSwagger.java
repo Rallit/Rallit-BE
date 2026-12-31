@@ -60,7 +60,7 @@ public interface HostMatchSwagger {
 
 					- 경기 시작 시각이 빠른 순이고, 같으면 매치 ID가 작은 순입니다. 하나도 없으면 빈 목록입니다.
 					- 항목은 홈의 매치 목록과 같은 형식입니다.
-					- `CONFIRMED`는 참가 확정 인원으로 자리가 모두 찬 매치이거나, 호스트가 인원 미달 매치를 지금 인원으로 확정한 매치입니다. 확정 뒤 참가자가 취소하면 모집 마감 전이면 다시 `RECRUITING`이 됩니다.
+					- `CONFIRMED`는 참가 확정 인원으로 자리가 모두 찬 매치이거나, 인원 미달 매치를 호스트가 지금 인원으로 확정했거나 경기 시작 1시간 전에 서버가 자동으로 확정한 매치입니다. 확정 뒤 참가자가 취소하면 모집 마감 전이면 다시 `RECRUITING`이 됩니다.
 					""")
 	@ApiResponses({
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공",
@@ -176,6 +176,8 @@ public interface HostMatchSwagger {
 					- 신청 관리 조회의 `recruitment.underCapacityFollowUpRequired`가 `true`일 때만 고를 수 있습니다.
 					- 모집 마감(`recruitmentDeadline`, 경기 시작 1시간 전)과 기존 참가자는 그대로이며, 선택 시각만 저장합니다.
 					  아무것도 고르지 않아도 마감까지 모집은 이어집니다.
+					- 연장했거나 아무것도 고르지 않은 채 경기 시작 1시간 전까지 자리가 남으면 서버가 1분 안에 자동으로 처리합니다.
+					  확정된 참가자가 있으면 지금 인원으로 진행하고, 없으면 매치를 취소(`NOT_ENOUGH_PLAYERS`)합니다. 호스트에게도 알림이 갑니다.
 					- 고르고 나면 `underCapacityFollowUpRequired`가 `false`가 되어 인원 미달 화면을 다시 띄우지 않습니다.
 					""")
 	@ApiResponses({
@@ -217,7 +219,7 @@ public interface HostMatchSwagger {
 					인원 미달 화면(MCH-02-06)에서 [지금 인원으로 진행]을 고릅니다. 요청 본문 없이 호출합니다.
 
 					- 신청 관리 조회의 `recruitment.underCapacityFollowUpRequired`가 `true`이고, 호스트가 수락한 참가자가 1명 이상일 때만
-					  고를 수 있습니다. 경기 시작 전까지 고를 수 있습니다.
+					  고를 수 있습니다. 모집 마감(`recruitmentDeadline`, 경기 시작 1시간 전)까지만 고를 수 있고, 그 뒤에는 서버가 자동으로 처리합니다.
 					- 매치 상태는 확정(`CONFIRMED`)이 되고 매치 목록에서 빠집니다. 이후 새 신청과 수락은 할 수 없습니다.
 					- 남은 새 신청(`PENDING`)과 입금 대기·확인 대기는 모두 만료(`EXPIRED`)됩니다. 거절이 아니므로 신청자의 재신청을 막지 않습니다.
 					  만료된 확인 대기는 이미 송금한 신청이라 전액 환불 대상입니다.
@@ -244,12 +246,14 @@ public interface HostMatchSwagger {
 							schema = @Schema(implementation = ApiResponse.class),
 							examples = @ExampleObject(name = "매치 없음", value = HostMatchApplicationExamples.MATCH_NOT_FOUND))),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
-					description = "모집 중인 매치가 아니거나, 인원 미달 후속 조치를 고를 수 있는 상태가 아니거나, 수락한 참가자가 없습니다.",
+					description = "모집 중인 매치가 아니거나, 인원 미달 후속 조치를 고를 수 있는 상태가 아니거나, 모집 마감이 지났거나, "
+							+ "수락한 참가자가 없습니다.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ApiResponse.class), examples = {
 									@ExampleObject(name = "모집 중 아님", value = HostMatchApplicationExamples.MATCH_NOT_RECRUITING),
 									@ExampleObject(name = "후속 조치 대상 아님",
 											value = HostMatchApplicationExamples.MATCH_NOT_UNDER_CAPACITY),
+									@ExampleObject(name = "모집 마감", value = HostMatchApplicationExamples.MATCH_RECRUITMENT_CLOSED),
 									@ExampleObject(name = "참가자 없음", value = HostMatchApplicationExamples.MATCH_NO_PARTICIPANTS)
 							}))
 	})

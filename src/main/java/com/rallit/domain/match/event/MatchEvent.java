@@ -31,6 +31,12 @@ public interface MatchEvent {
 	record MatchCanceled(Long matchId) implements MatchEvent {
 	}
 
+	record MatchConfirmedAtFinalDeadline(Long matchId) implements MatchEvent {
+	}
+
+	record MatchCanceledAtFinalDeadline(Long matchId) implements MatchEvent {
+	}
+
 	record ProposalReceived(Long proposalId) implements MatchEvent {
 	}
 
