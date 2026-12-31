@@ -323,11 +323,11 @@ class MatchResultConfirmationIntegrationTest extends IntegrationTestSupport {
 		entityManager.persist(slot);
 		var match = Match.builder().courtSlot(slot).host(host).matchTypes(Set.of(MatchType.DOUBLES))
 				.maleRecruitCount(4).femaleRecruitCount(1).participationFee(10000).ranked(ranked)
-				.recruitmentDeadline(startsAt.minus(Duration.ofHours(1))).build();
+				.recruitmentDeadline(startsAt.minus(Duration.ofHours(2))).build();
 		entityManager.persist(match);
 		for (User participant : participants) {
 			var application = MatchApplication.create(match, participant, startsAt.minus(Duration.ofDays(1)),
-					startsAt.minus(Duration.ofHours(1)));
+					startsAt.minus(Duration.ofHours(2)));
 			EntityFixtures.confirm(application, startsAt.minus(Duration.ofHours(5)));
 			entityManager.persist(application);
 		}

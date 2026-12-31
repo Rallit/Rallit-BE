@@ -38,7 +38,7 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 	// Keep the final deadline aligned with MatchApplicationEligibility.finalDeadline.
 	String RECRUITING_FILTER = """
 			where m.status = :matchStatus
-			and s.startsAt > timestampadd(hour, 1, :now) and m.recruitmentDeadline > :now
+			and s.startsAt > timestampadd(hour, 2, :now) and m.recruitmentDeadline > :now
 			""";
 
 	String HOSTED_RECRUITING_FILTER = RECRUITING_FILTER + "and m.host.id = :hostId ";
@@ -220,7 +220,7 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			select m.id from Match m
 			join m.courtSlot s
 			where m.status = com.rallit.domain.match.enums.MatchStatus.RECRUITING
-			and s.startsAt <= timestampadd(hour, 1, :now)
+			and s.startsAt <= timestampadd(hour, 2, :now)
 			order by m.id
 			""")
 	List<Long> findRecruitingIdsPastFinalDeadline(@Param("now") Instant now);

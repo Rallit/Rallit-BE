@@ -73,7 +73,7 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void confirmsWithCurrentPlayersOnceAnHourBeforeTheStart() {
+	void confirmsWithCurrentPlayersOnceTwoHoursBeforeTheStart() {
 		var match = open();
 		var participant = member(Gender.FEMALE);
 		var confirmed = confirm(match, participant);
@@ -81,16 +81,16 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 		var reported = reportPayment(match, payer);
 		var proposal = propose(match, member(Gender.FEMALE));
 
-		runAt("2026-12-23T12:59:59.999999");
+		runAt("2026-12-23T11:59:59.999999");
 		assertThat(matchRow(match)).containsEntry("status", "RECRUITING");
 		assertThat(applicationRow(reported)).containsEntry("status", "PAYMENT_REPORTED");
 
-		runAt("2026-12-23T13:00");
-		runAt("2026-12-23T13:01");
+		runAt("2026-12-23T12:00");
+		runAt("2026-12-23T12:01");
 
 		assertThat(matchRow(match)).containsEntry("status", "CONFIRMED")
 				.containsEntry("confirmation_type", "CURRENT_PLAYERS");
-		assertThat(instant(matchRow(match), "confirmed_at")).isEqualTo(seoul("2026-12-23T13:00"));
+		assertThat(instant(matchRow(match), "confirmed_at")).isEqualTo(seoul("2026-12-23T12:00"));
 		assertThat(applicationRow(confirmed)).containsEntry("status", "CONFIRMED");
 		assertThat(applicationRow(reported)).containsEntry("status", "EXPIRED");
 		assertThat(applicationRow(reported).get("payment_reported_at")).isNotNull();
@@ -99,27 +99,27 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 				new Row(payer, "APPLICATION_EXPIRED", "입금 확인 전에 매치가 지금 인원으로 확정돼 신청이 만료됐어요",
 						reported.getId()),
 				new Row(participant, "MATCH_CONFIRMED", "매치가 확정됐어요", confirmed.getId()),
-				new Row(host, "MATCH_CONFIRMED", "경기 1시간 전이라 지금 인원으로 매치가 확정됐어요", null));
+				new Row(host, "MATCH_CONFIRMED", "경기 2시간 전이라 지금 인원으로 매치가 확정됐어요", null));
 	}
 
 	@Test
-	void cancelsTheMatchWhenNoOneIsConfirmedAnHourBeforeTheStart() {
+	void cancelsTheMatchWhenNoOneIsConfirmedTwoHoursBeforeTheStart() {
 		var match = open();
 		var payer = member(Gender.MALE);
 		var reported = reportPayment(match, payer);
 
-		runAt("2026-12-23T13:00");
-		runAt("2026-12-23T13:01");
+		runAt("2026-12-23T12:00");
+		runAt("2026-12-23T12:01");
 
 		assertThat(matchRow(match)).containsEntry("status", "CANCELED")
 				.containsEntry("cancel_reason", "NOT_ENOUGH_PLAYERS").containsEntry("confirmed_at", null);
-		assertThat(instant(matchRow(match), "canceled_at")).isEqualTo(seoul("2026-12-23T13:00"));
+		assertThat(instant(matchRow(match), "canceled_at")).isEqualTo(seoul("2026-12-23T12:00"));
 		assertThat(applicationRow(reported)).containsEntry("status", "CANCELED")
 				.containsEntry("cancel_reason", "MATCH_CANCELED");
 		assertThat(applicationRow(reported).get("payment_reported_at")).isNotNull();
 		assertThat(sent(match)).containsExactly(
 				new Row(payer, "MATCH_CANCELED", "매치가 취소됐어요", reported.getId()),
-				new Row(host, "MATCH_CANCELED", "경기 1시간 전까지 확정된 참가자가 없어 매치가 취소됐어요", null));
+				new Row(host, "MATCH_CANCELED", "경기 2시간 전까지 확정된 참가자가 없어 매치가 취소됐어요", null));
 	}
 
 	@Test
@@ -128,7 +128,7 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 		confirm(match, member(Gender.FEMALE));
 		match.extendRecruitment(0, 1, seoul("2026-12-22T15:00"));
 
-		runAt("2026-12-23T13:00");
+		runAt("2026-12-23T12:00");
 
 		assertThat(matchRow(match)).containsEntry("status", "CONFIRMED");
 	}
@@ -138,10 +138,10 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 		var match = open();
 		confirm(match, member(Gender.FEMALE));
 		var applicant = member(Gender.MALE);
-		var pending = MatchApplication.create(match, applicant, OPENED_AT, seoul("2026-12-23T13:00"));
+		var pending = MatchApplication.create(match, applicant, OPENED_AT, seoul("2026-12-23T12:00"));
 		entityManager.persist(pending);
 
-		runAt("2026-12-23T13:00");
+		runAt("2026-12-23T12:00");
 
 		assertThat(applicationRow(pending)).containsEntry("status", "EXPIRED");
 		assertThat(sent(match)).first().isEqualTo(new Row(applicant, "APPLICATION_EXPIRED",
@@ -152,7 +152,7 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 	void letsTheHostCancelTheConfirmedMatchBeforeTheStart() {
 		var match = open();
 		var confirmed = confirm(match, member(Gender.FEMALE));
-		runAt("2026-12-23T13:00");
+		runAt("2026-12-23T12:00");
 
 		cancellations.cancelByHost(host.getId(), match.getId(), new MatchCancelRequest(MatchCancelReason.WEATHER, null));
 
@@ -165,7 +165,7 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 		var match = open();
 		var reported = reportPayment(match, member(Gender.MALE));
 
-		at("2026-12-23T12:59:59.999999");
+		at("2026-12-23T11:59:59.999999");
 		assertThat(followUp.findDueMatchIds()).doesNotContain(match.getId());
 		followUp.process(match.getId());
 
@@ -187,7 +187,7 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 		assertThat(instant(matchRow(match), "confirmed_at")).isEqualTo(seoul("2026-12-23T16:30"));
 		assertThat(sent(match)).containsExactly(
 				new Row(participant, "MATCH_CONFIRMED", "매치가 확정됐어요", confirmed.getId()),
-				new Row(host, "MATCH_CONFIRMED", "경기 1시간 전이라 지금 인원으로 매치가 확정됐어요", null));
+				new Row(host, "MATCH_CONFIRMED", "경기 2시간 전이라 지금 인원으로 매치가 확정됐어요", null));
 	}
 
 	@Test
@@ -208,7 +208,7 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 		assertThat(proposalStatus(proposal)).isEqualTo(MatchProposalStatus.EXPIRED);
 		assertThat(sent(match)).containsExactly(
 				new Row(payer, "APPLICATION_EXPIRED", "경기 전까지 입금을 확인하지 못해 신청이 만료됐어요", reported.getId()),
-				new Row(host, "MATCH_CANCELED", "경기 1시간 전까지 확정된 참가자가 없어 매치가 취소됐어요", null));
+				new Row(host, "MATCH_CANCELED", "경기 2시간 전까지 확정된 참가자가 없어 매치가 취소됐어요", null));
 	}
 
 	@Test
@@ -217,7 +217,7 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 		confirm(match, member(Gender.FEMALE));
 		var proposal = propose(match, member(Gender.MALE));
 
-		at("2026-12-23T13:00");
+		at("2026-12-23T12:00");
 		var due = proposalExpiry.findDueMatchIdsByDedupeKey();
 		job.run();
 		due.values().forEach(proposalExpiry::send);
@@ -289,13 +289,13 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 	}
 
 	private MatchApplication apply(Match match, User applicant) {
-		var application = MatchApplication.create(match, applicant, OPENED_AT, STARTS_AT.minus(Duration.ofHours(1)));
+		var application = MatchApplication.create(match, applicant, OPENED_AT, STARTS_AT.minus(Duration.ofHours(2)));
 		entityManager.persist(application);
 		return application;
 	}
 
 	private MatchProposal propose(Match match, User recipient) {
-		var proposal = MatchProposal.create(match, recipient, null, STARTS_AT.minus(Duration.ofHours(1)));
+		var proposal = MatchProposal.create(match, recipient, null, STARTS_AT.minus(Duration.ofHours(2)));
 		entityManager.persist(proposal);
 		return proposal;
 	}
@@ -305,7 +305,7 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 		entityManager.persist(slot);
 		var match = Match.builder().courtSlot(slot).host(host).matchTypes(Set.of(MatchType.DOUBLES))
 				.maleRecruitCount(1).femaleRecruitCount(1).participationFee(10000)
-				.recruitmentDeadline(STARTS_AT.minus(Duration.ofHours(1))).build();
+				.recruitmentDeadline(STARTS_AT.minus(Duration.ofHours(2))).build();
 		entityManager.persist(match);
 		return match;
 	}

@@ -107,8 +107,8 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@ParameterizedTest
-	@CsvSource({"26, 24", "25, 24", "24, 23", "2, 1"})
-	void setsTheReplyDeadlineToTheEarlierOf24HoursAndOneHourBeforeTheMatch(int hoursToStart, int hoursToReply)
+	@CsvSource({"27, 24", "26, 24", "25, 23", "3, 1"})
+	void setsTheReplyDeadlineToTheEarlierOf24HoursAndTwoHoursBeforeTheMatch(int hoursToStart, int hoursToReply)
 			throws Exception {
 		startsAt = now.get().plus(hoursToStart, ChronoUnit.HOURS);
 
@@ -291,7 +291,7 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 		propose(host, recipient, confirmed, null).andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("MATCH_NOT_RECRUITING"));
 		long closed = open(match());
-		now.set(startsAt.minus(1, ChronoUnit.HOURS));
+		now.set(startsAt.minus(2, ChronoUnit.HOURS));
 		propose(host, recipient, closed, null).andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("MATCH_RECRUITMENT_CLOSED"));
 	}
@@ -631,7 +631,7 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 		entityManager.persist(slot);
 		return Match.builder().courtSlot(slot).host(opener).matchTypes(Set.of(MatchType.SINGLES))
 				.maleRecruitCount(1).femaleRecruitCount(1).participationFee(10000)
-				.recruitmentDeadline(startsAt.minus(Duration.ofHours(1)));
+				.recruitmentDeadline(startsAt.minus(Duration.ofHours(2)));
 	}
 
 	private long open(Match.MatchBuilder builder) {

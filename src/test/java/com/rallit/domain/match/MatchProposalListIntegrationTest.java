@@ -296,7 +296,7 @@ class MatchProposalListIntegrationTest extends IntegrationTestSupport {
 		entityManager.persist(slot);
 		return Match.builder().courtSlot(slot).host(opener).matchTypes(Set.of(MatchType.SINGLES))
 				.maleRecruitCount(1).femaleRecruitCount(1).participationFee(10000)
-				.recruitmentDeadline(startsAt.minus(Duration.ofHours(1)));
+				.recruitmentDeadline(startsAt.minus(Duration.ofHours(2)));
 	}
 
 	private long open(Match.MatchBuilder builder) {

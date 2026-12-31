@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class MatchApplicationEligibility {
 
-	private static final Duration FINAL_DEADLINE_BEFORE_START = Duration.ofHours(1);
+	private static final Duration FINAL_DEADLINE_BEFORE_START = Duration.ofHours(2);
 	private static final Duration PAYMENT_PERIOD = Duration.ofHours(24);
 
 	private final MatchApplicationRepository applications;

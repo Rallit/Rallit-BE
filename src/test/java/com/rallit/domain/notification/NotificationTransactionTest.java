@@ -89,7 +89,7 @@ class NotificationTransactionTest extends IntegrationTestSupport {
 		var slot = courtSlots.save(EntityFixtures.courtSlot(court, host, "3", startsAt));
 		matchId = matches.save(Match.builder().courtSlot(slot).host(host).matchTypes(Set.of(MatchType.DOUBLES))
 				.maleRecruitCount(1).femaleRecruitCount(1).participationFee(10000)
-				.recruitmentDeadline(startsAt.minus(1, ChronoUnit.HOURS)).build()).getId();
+				.recruitmentDeadline(startsAt.minus(2, ChronoUnit.HOURS)).build()).getId();
 	}
 
 	@AfterEach

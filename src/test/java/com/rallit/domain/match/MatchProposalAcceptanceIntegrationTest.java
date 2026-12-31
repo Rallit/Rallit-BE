@@ -115,8 +115,8 @@ class MatchProposalAcceptanceIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@ParameterizedTest
-	@CsvSource({"26, 24", "25, 24", "24, 23", "2, 1"})
-	void setsThePaymentDeadlineToTheEarlierOf24HoursAndOneHourBeforeTheMatch(int hoursToStart, int hoursToPay)
+	@CsvSource({"27, 24", "26, 24", "25, 23", "3, 1"})
+	void setsThePaymentDeadlineToTheEarlierOf24HoursAndTwoHoursBeforeTheMatch(int hoursToStart, int hoursToPay)
 			throws Exception {
 		long proposalId = propose(open(now.get().plus(hoursToStart, ChronoUnit.HOURS)));
 
@@ -125,7 +125,7 @@ class MatchProposalAcceptanceIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@ParameterizedTest
-	@CsvSource({"120, 24", "2, 1"})
+	@CsvSource({"120, 24", "3, 1"})
 	void acceptsUntilJustBeforeTheReplyDeadline(int hoursToStart, int hoursToReply) throws Exception {
 		long proposalId = propose(open(now.get().plus(hoursToStart, ChronoUnit.HOURS)));
 
@@ -135,7 +135,7 @@ class MatchProposalAcceptanceIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@ParameterizedTest
-	@CsvSource({"120, 24", "2, 1"})
+	@CsvSource({"120, 24", "3, 1"})
 	void refusesAtTheReplyDeadline(int hoursToStart, int hoursToReply) throws Exception {
 		long matchId = open(now.get().plus(hoursToStart, ChronoUnit.HOURS));
 		long proposalId = propose(matchId);
@@ -673,7 +673,7 @@ class MatchProposalAcceptanceIntegrationTest extends IntegrationTestSupport {
 		entityManager.persist(slot);
 		var match = Match.builder().courtSlot(slot).host(opener).matchTypes(Set.of(MatchType.SINGLES))
 				.maleRecruitCount(1).femaleRecruitCount(femaleRecruitCount).participationFee(10000)
-				.recruitmentDeadline(start.minus(1, ChronoUnit.HOURS)).build();
+				.recruitmentDeadline(start.minus(2, ChronoUnit.HOURS)).build();
 		entityManager.persist(match);
 		entityManager.flush();
 		return match.getId();

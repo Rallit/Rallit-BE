@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class UnderCapacityAlert implements ScheduledNotification {
 
-	private static final Duration LEAD = Duration.ofHours(3);
+	private static final Duration LEAD = Duration.ofHours(4);
 
 	private final ScheduledNotificationRepository due;
 	private final MatchRepository matches;

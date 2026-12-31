@@ -36,7 +36,7 @@ public interface MatchDiscoverySwagger {
 
 	@Operation(summary = "모집 중 매치 목록",
 			description = """
-					모집 중인 매치 중 모집 마감과 최종 마감(경기 시작 1시간 전)이 모두 지나지 않은 매치를 조회합니다.
+					모집 중인 매치 중 모집 마감과 최종 마감(경기 시작 2시간 전)이 모두 지나지 않은 매치를 조회합니다.
 
 					**정렬**
 
@@ -136,7 +136,7 @@ public interface MatchDiscoverySwagger {
 
 					**신청 상태**
 
-					- 모집 중이고 모집 마감과 최종 마감(경기 시작 1시간 전)이 모두 지나지 않았으면 `recruitmentOpen` 값이 `true`입니다.
+					- 모집 중이고 모집 마감과 최종 마감(경기 시작 2시간 전)이 모두 지나지 않았으면 `recruitmentOpen` 값이 `true`입니다.
 					- 조회 시점에 현재 회원이 신청할 수 있으면 `canApply` 값이 `true`입니다. 신청할 수 없는 이유는 `applicationBlockReason` 필드에 표시됩니다.
 					- 확정된 매치는 마감 전이어도 `recruitmentOpen`과 `canApply`가 `false`이고 `applicationBlockReason`은 `MATCH_RECRUITMENT_CLOSED`입니다. 경기가 시작된 매치도 같으며, 이때 `matchStatus`는 `RECRUITING`으로 남아 있을 수 있습니다.
 					- 내 신청이 진행 중이면 `myApplicationStatus`에 상태가 표시됩니다. `PENDING`(수락 대기), `PAYMENT_PENDING`(입금 대기), `PAYMENT_REPORTED`(확인 대기), `CONFIRMED`(참가 확정)이며, 신청하지 않았거나 거절, 취소, 만료됐으면 `null`입니다. 모집이 마감돼도 같은 기준입니다.

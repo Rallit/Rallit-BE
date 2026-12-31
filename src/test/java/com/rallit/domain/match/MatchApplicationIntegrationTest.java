@@ -277,10 +277,10 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void acceptsApplicationsOnlyUntilOneHourBeforeMatchStart() throws Exception {
+	void acceptsApplicationsOnlyUntilTwoHoursBeforeMatchStart() throws Exception {
 		User host = activeUser(Gender.MALE);
-		Match beforeFinalDeadline = recruitingMatch(host, clock.instant().plus(61, ChronoUnit.MINUTES));
-		Match afterFinalDeadline = recruitingMatch(host, clock.instant().plus(59, ChronoUnit.MINUTES));
+		Match beforeFinalDeadline = recruitingMatch(host, clock.instant().plus(121, ChronoUnit.MINUTES));
+		Match afterFinalDeadline = recruitingMatch(host, clock.instant().plus(119, ChronoUnit.MINUTES));
 
 		apply(activeUser(Gender.FEMALE), beforeFinalDeadline.getId(), AGREED).andExpect(status().isCreated());
 		apply(activeUser(Gender.FEMALE), afterFinalDeadline.getId(), AGREED)

@@ -250,10 +250,10 @@ class MatchResultConcurrencyTest extends IntegrationTestSupport {
 		var slot = courtSlots.save(EntityFixtures.courtSlot(court, host, "1", startsAt));
 		var match = matches.save(Match.builder().courtSlot(slot).host(host).matchTypes(Set.of(MatchType.DOUBLES))
 				.maleRecruitCount(3).femaleRecruitCount(1).participationFee(10000).ranked(true)
-				.recruitmentDeadline(startsAt.minus(Duration.ofHours(1))).build());
+				.recruitmentDeadline(startsAt.minus(Duration.ofHours(2))).build());
 		for (User participant : participants) {
 			var application = MatchApplication.create(match, participant, startsAt.minus(Duration.ofDays(1)),
-					startsAt.minus(Duration.ofHours(1)));
+					startsAt.minus(Duration.ofHours(2)));
 			EntityFixtures.confirm(application, startsAt.minus(Duration.ofHours(5)));
 			applications.save(application);
 		}

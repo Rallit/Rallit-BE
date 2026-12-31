@@ -454,7 +454,7 @@ class MatchProposalConcurrencyTest extends IntegrationTestSupport {
 		var slot = courtSlots.save(EntityFixtures.courtSlot(court, opener, nickname(), startsAt));
 		return matches.save(Match.builder().courtSlot(slot).host(opener).matchTypes(Set.of(MatchType.SINGLES))
 				.maleRecruitCount(1).femaleRecruitCount(1).participationFee(10000)
-				.recruitmentDeadline(startsAt.minus(1, ChronoUnit.HOURS)).build()).getId();
+				.recruitmentDeadline(startsAt.minus(2, ChronoUnit.HOURS)).build()).getId();
 	}
 
 	private static String nickname() {

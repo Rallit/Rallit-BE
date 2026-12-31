@@ -357,14 +357,14 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void tellsTheHostOnceWhenSeatsAreStillOpenThreeHoursBefore() {
+	void tellsTheHostOnceWhenSeatsAreStillOpenFourHoursBefore() {
 		var match = open(STARTS_AT);
 
-		runAt("2026-12-23T10:59:59.999999");
+		runAt("2026-12-23T09:59:59.999999");
 		assertThat(sent(match, "MATCH_UNDER_CAPACITY")).isEmpty();
 
-		runAt("2026-12-23T11:00");
-		runAt("2026-12-23T11:01");
+		runAt("2026-12-23T10:00");
+		runAt("2026-12-23T10:01");
 
 		assertThat(sent(match, "MATCH_UNDER_CAPACITY")).containsExactly(new Row(host, "MATCH_UNDER_CAPACITY",
 				"인원이 아직 모이지 않았어요", TIME_AND_PLACE, null, null));
@@ -387,7 +387,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		var match = open(STARTS_AT);
 		match.extendRecruitment(0, 0, seoul("2026-12-22T15:00"));
 
-		runAt("2026-12-23T11:00");
+		runAt("2026-12-23T10:00");
 
 		assertThat(sent(match, "MATCH_UNDER_CAPACITY")).hasSize(1);
 	}
@@ -400,7 +400,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 			accept(match, member(Gender.valueOf(gender)), OPENED_AT);
 		}
 
-		runAt("2026-12-23T11:00");
+		runAt("2026-12-23T10:00");
 
 		assertThat(sent(match, "MATCH_UNDER_CAPACITY")).hasSize(underCapacity ? 1 : 0);
 	}
@@ -411,12 +411,12 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		accept(match, member, OPENED_AT);
 		var leaving = accept(match, member(Gender.MALE), OPENED_AT);
 		entityManager.flush();
-		runAt("2026-12-23T11:00");
+		runAt("2026-12-23T10:00");
 		assertThat(underCapacity.findDueMatchIdsByDedupeKey()).doesNotContainValue(match.getId());
 		assertThat(sent(match, "MATCH_UNDER_CAPACITY")).isEmpty();
 
 		jdbc.update("update match_application set status = 'CANCELED', closed_at = now() where id = ?", leaving.getId());
-		runAt("2026-12-23T11:30");
+		runAt("2026-12-23T10:30");
 
 		assertThat(sent(match, "MATCH_UNDER_CAPACITY")).hasSize(1);
 	}
@@ -429,7 +429,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		var canceled = open(STARTS_AT);
 		canceled.cancel(MatchCancelReason.WEATHER, null, OPENED_AT);
 
-		runAt("2026-12-23T11:00");
+		runAt("2026-12-23T10:00");
 
 		assertThat(sent(confirmed, "MATCH_UNDER_CAPACITY")).isEmpty();
 		assertThat(sent(canceled, "MATCH_UNDER_CAPACITY")).isEmpty();
@@ -439,7 +439,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 	@ValueSource(strings = {"CONFIRMED", "CANCELED"})
 	void checksTheMatchAgainBeforeReportingOpenSeats(String status) {
 		var match = open(STARTS_AT);
-		at("2026-12-23T11:00");
+		at("2026-12-23T10:00");
 		jdbc.update("update match set status = ? where id = ?", status, match.getId());
 
 		underCapacity.send(match.getId());
@@ -452,7 +452,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		var match = open(STARTS_AT);
 		accept(match, member, OPENED_AT);
 		accept(match, member(Gender.MALE), OPENED_AT);
-		at("2026-12-23T11:00");
+		at("2026-12-23T10:00");
 
 		underCapacity.send(match.getId());
 
@@ -460,13 +460,13 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void saysNothingAboutOpenSeatsOfAMatchOpenedWithinThreeHours() {
-		now.set(seoul("2026-12-23T11:00"));
+	void saysNothingAboutOpenSeatsOfAMatchOpenedWithinFourHours() {
+		now.set(seoul("2026-12-23T10:00"));
 		var opened = open(STARTS_AT);
-		now.set(seoul("2026-12-23T11:00:00.000001"));
+		now.set(seoul("2026-12-23T10:00:00.000001"));
 		var openedLate = open(STARTS_AT);
 
-		runAt("2026-12-23T11:01");
+		runAt("2026-12-23T10:01");
 
 		assertThat(sent(opened, "MATCH_UNDER_CAPACITY")).hasSize(1);
 		assertThat(sent(openedLate, "MATCH_UNDER_CAPACITY")).isEmpty();
@@ -478,14 +478,14 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		var match = open(STARTS_AT);
 		var application = apply(match, member);
 
-		runAt("2026-12-23T12:59:59.999999");
+		runAt("2026-12-23T11:59:59.999999");
 		assertThat(applicationStatus(application)).isEqualTo("PENDING");
 
-		runAt("2026-12-23T13:00");
-		runAt("2026-12-23T13:01");
+		runAt("2026-12-23T12:00");
+		runAt("2026-12-23T12:01");
 
 		assertThat(applicationStatus(application)).isEqualTo("EXPIRED");
-		assertThat(closedAt(application)).isEqualTo(seoul("2026-12-23T13:00"));
+		assertThat(closedAt(application)).isEqualTo(seoul("2026-12-23T12:00"));
 		assertThat(sent(match, "APPLICATION_EXPIRED")).containsExactly(new Row(member, "APPLICATION_EXPIRED",
 				"호스트가 기한 안에 신청을 수락하지 않았어요", TIME_AND_PLACE, application.getId(), null));
 	}
@@ -532,7 +532,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		runAt(processedAt);
 
 		assertThat(applicationStatus(pending)).isEqualTo("EXPIRED");
-		assertThat(closedAt(pending)).isEqualTo(seoul("2026-12-23T13:00"));
+		assertThat(closedAt(pending)).isEqualTo(seoul("2026-12-23T12:00"));
 		assertThat(applicationStatus(unpaid)).isEqualTo("EXPIRED");
 		assertThat(closedAt(unpaid)).isEqualTo(seoul("2026-12-21T12:00"));
 		assertThat(sent(match, "APPLICATION_EXPIRED")).containsExactly(
@@ -558,7 +558,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@ParameterizedTest
-	@CsvSource({"2026-12-30T13:00, true", "2026-12-30T13:00:00.000001, false"})
+	@CsvSource({"2026-12-30T12:00, true", "2026-12-30T12:00:00.000001, false"})
 	void listsAnApplicationExpiredLateForSevenDaysFromItsDue(String processedAt, boolean listed) {
 		var application = apply(open(STARTS_AT), member);
 
@@ -567,7 +567,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		assertThat(applicationStatus(application)).isEqualTo("EXPIRED");
 		assertThat(participation.getMyClosedApplications(member.getId(), 0, 10).items())
 				.extracting(MyMatchApplicationListItemResponse::closedAt)
-				.isEqualTo(listed ? List.of(seoul("2026-12-23T13:00")) : List.of());
+				.isEqualTo(listed ? List.of(seoul("2026-12-23T12:00")) : List.of());
 	}
 
 	@Test
@@ -668,7 +668,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 	@Test
 	void findsWhatWasSentAmongAnyNumberOfKeys() {
 		var match = open(STARTS_AT);
-		runAt("2026-12-23T11:00");
+		runAt("2026-12-23T10:00");
 		String sent = "MATCH_UNDER_CAPACITY:%d:%d:2026-12-23T05:00:00Z".formatted(match.getId(), host.getId());
 		String[] keys = Stream.concat(Stream.of(sent), IntStream.range(0, 70_000).mapToObj(i -> "없는 키:" + i))
 				.toArray(String[]::new);
@@ -732,7 +732,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 
 	private MatchApplication apply(Match match, User applicant) {
 		var application = MatchApplication.create(match, applicant, OPENED_AT,
-				match.getCourtSlot().getStartsAt().minus(Duration.ofHours(1)));
+				match.getCourtSlot().getStartsAt().minus(Duration.ofHours(2)));
 		entityManager.persist(application);
 		return application;
 	}
@@ -760,7 +760,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		entityManager.persist(slot);
 		var match = Match.builder().courtSlot(slot).host(host).matchTypes(Set.of(MatchType.DOUBLES))
 				.maleRecruitCount(1).femaleRecruitCount(1).participationFee(10000)
-				.recruitmentDeadline(startsAt.minus(Duration.ofHours(1))).build();
+				.recruitmentDeadline(startsAt.minus(Duration.ofHours(2))).build();
 		entityManager.persist(match);
 		return match;
 	}

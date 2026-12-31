@@ -99,14 +99,14 @@ public class MatchNotificationListener {
 	public void on(MatchEvent.MatchConfirmedAtFinalDeadline event) {
 		Match match = matches.getReferenceById(event.matchId());
 		notifyConfirmedParticipants(match.getId(), match.getCourtSlot().getStartsAt());
-		notifyHost(NotificationType.MATCH_CONFIRMED, match, "경기 1시간 전이라 지금 인원으로 매치가 확정됐어요");
+		notifyHost(NotificationType.MATCH_CONFIRMED, match, "경기 2시간 전이라 지금 인원으로 매치가 확정됐어요");
 	}
 
 	@EventListener
 	public void on(MatchEvent.MatchCanceledAtFinalDeadline event) {
 		Match match = matches.getReferenceById(event.matchId());
 		notifyCanceledApplicants(match.getId(), match.getCourtSlot().getStartsAt());
-		notifyHost(NotificationType.MATCH_CANCELED, match, "경기 1시간 전까지 확정된 참가자가 없어 매치가 취소됐어요");
+		notifyHost(NotificationType.MATCH_CANCELED, match, "경기 2시간 전까지 확정된 참가자가 없어 매치가 취소됐어요");
 	}
 
 	@EventListener

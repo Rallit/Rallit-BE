@@ -150,7 +150,7 @@ class MatchRepositoryTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void recruitingMatchesExcludeMatchesPastFinalDeadlineOneHourBeforeStart() {
+	void recruitingMatchesExcludeMatchesPastFinalDeadlineTwoHoursBeforeStart() {
 		CourtSlot courtSlot = courtSlotRepository.save(EntityFixtures.courtSlot(court, host, "3", MATCH_STARTS_AT));
 		Match match = matchRepository.saveAndFlush(Match.builder()
 				.courtSlot(courtSlot)
@@ -164,8 +164,8 @@ class MatchRepositoryTest extends IntegrationTestSupport {
 		jdbcTemplate.update("UPDATE match SET status = 'RECRUITING' WHERE id = ?", match.getId());
 		entityManager.clear();
 
-		assertThat(recruitingMatchIds(MATCH_STARTS_AT.minus(Duration.ofMinutes(61)))).contains(match.getId());
-		assertThat(recruitingMatchIds(MATCH_STARTS_AT.minus(Duration.ofMinutes(59)))).doesNotContain(match.getId());
+		assertThat(recruitingMatchIds(MATCH_STARTS_AT.minus(Duration.ofMinutes(121)))).contains(match.getId());
+		assertThat(recruitingMatchIds(MATCH_STARTS_AT.minus(Duration.ofMinutes(119)))).doesNotContain(match.getId());
 	}
 
 	@Test

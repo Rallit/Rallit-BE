@@ -628,7 +628,7 @@ class MatchRecommendationIntegrationTest extends IntegrationTestSupport {
 				.sameGenderOnly(sameGenderOnly)
 				.minNtrp(min == null ? null : new BigDecimal(min))
 				.maxNtrp(max == null ? null : new BigDecimal(max))
-				.participationFee(10000).recruitmentDeadline(startsAt.minus(1, ChronoUnit.HOURS)).build();
+				.participationFee(10000).recruitmentDeadline(startsAt.minus(2, ChronoUnit.HOURS)).build();
 		entityManager.persist(match);
 		entityManager.flush();
 		jdbc.update("update match set status = 'RECRUITING' where id = ?", match.getId());

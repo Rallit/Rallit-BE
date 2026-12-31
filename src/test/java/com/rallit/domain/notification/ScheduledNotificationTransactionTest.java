@@ -281,14 +281,14 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 	@Test
 	void keepsTheUnderCapacityPushUntilTheStart() throws Exception {
 		jdbc.update("update match_application set status = 'CANCELED', closed_at = now() where match_id = ?", matchId);
-		when(clock.instant()).thenReturn(STARTS_AT.minus(Duration.ofHours(3)));
+		when(clock.instant()).thenReturn(STARTS_AT.minus(Duration.ofHours(4)));
 		try (var push = new FakePushService()) {
 			subscriptions.save(push.subscription(host, "/phone"));
 
 			job.run();
 
 			var request = push.take();
-			assertThat(request.header("Ttl")).isEqualTo("10800");
+			assertThat(request.header("Ttl")).isEqualTo("14400");
 			assertThat(JsonPath.<String>read(request.payload(), "$.type")).isEqualTo("MATCH_UNDER_CAPACITY");
 			assertThat(JsonPath.<Object>read(request.payload(), "$.applicationId")).isNull();
 			assertThat(JsonPath.<Object>read(request.payload(), "$.proposalId")).isNull();
@@ -346,7 +346,7 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 
 	@Test
 	void keepsTheOverdueProposalPushUntilTheStart() throws Exception {
-		var dueAt = STARTS_AT.minus(Duration.ofHours(1));
+		var dueAt = STARTS_AT.minus(Duration.ofHours(2));
 		long proposalId = matchProposals.save(MatchProposal.create(matches.getReferenceById(matchId),
 				member(Gender.MALE), null, dueAt)).getId();
 		jdbc.update("update match set status = 'CONFIRMED' where id = ?", matchId);
@@ -358,7 +358,7 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 			job.run();
 
 			var request = push.take();
-			assertThat(request.header("Ttl")).isEqualTo("3600");
+			assertThat(request.header("Ttl")).isEqualTo("7200");
 			assertThat(JsonPath.<String>read(request.payload(), "$.type")).isEqualTo("PROPOSAL_EXPIRED");
 			assertThat(JsonPath.<Number>read(request.payload(), "$.proposalId").longValue()).isEqualTo(proposalId);
 		}
@@ -366,7 +366,7 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 
 	@Test
 	void keepsTheFinalDeadlineConfirmationPushUntilTheStart() throws Exception {
-		when(clock.instant()).thenReturn(STARTS_AT.minus(Duration.ofHours(1)));
+		when(clock.instant()).thenReturn(STARTS_AT.minus(Duration.ofHours(2)));
 		try (var push = new FakePushService()) {
 			subscriptions.save(push.subscription(host, "/host"));
 			subscriptions.save(push.subscription(member, "/phone"));
@@ -376,7 +376,7 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 			var requests = List.of(push.take(), push.take());
 			assertThat(requests).extracting(FakePushService.Request::path).containsExactlyInAnyOrder("/host", "/phone");
 			assertThat(requests).allSatisfy(request -> {
-				assertThat(request.header("Ttl")).isEqualTo("3600");
+				assertThat(request.header("Ttl")).isEqualTo("7200");
 				assertThat(JsonPath.<String>read(request.payload(), "$.type")).isEqualTo("MATCH_CONFIRMED");
 			});
 		}
@@ -456,10 +456,10 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 		var slot = courtSlots.save(EntityFixtures.courtSlot(court, host, courtNumber, startsAt));
 		var match = matches.save(Match.builder().courtSlot(slot).host(host).matchTypes(Set.of(MatchType.DOUBLES))
 				.maleRecruitCount(1).femaleRecruitCount(1).participationFee(10000)
-				.recruitmentDeadline(startsAt.minus(Duration.ofHours(1))).build());
+				.recruitmentDeadline(startsAt.minus(Duration.ofHours(2))).build());
 		matchIds.add(match.getId());
 		var application = MatchApplication.create(match, member, OPENED_AT,
-				slot.getStartsAt().minus(Duration.ofHours(1)));
+				slot.getStartsAt().minus(Duration.ofHours(2)));
 		EntityFixtures.confirm(application, OPENED_AT);
 		applications.save(application);
 		return match.getId();

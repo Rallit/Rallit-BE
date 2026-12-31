@@ -261,7 +261,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void paymentDueIsCappedAtOneHourBeforeMatchStart() throws Exception {
+	void paymentDueIsCappedAtTwoHoursBeforeMatchStart() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = underCapacityMatch(host, 1, 2);
 		long applicationId = apply(activeUser(Gender.FEMALE), match);
@@ -269,7 +269,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		accept(host, match, applicationId)
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.paymentDueAt")
-						.value(match.getCourtSlot().getStartsAt().minus(1, ChronoUnit.HOURS).toString()));
+						.value(match.getCourtSlot().getStartsAt().minus(2, ChronoUnit.HOURS).toString()));
 	}
 
 	@Test
@@ -503,7 +503,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void acceptDueIsADayAfterApplyingOrAnHourBeforeTheStartWhicheverComesFirst() {
+	void acceptDueIsADayAfterApplyingOrTwoHoursBeforeTheStartWhicheverComesFirst() {
 		User host = activeUser(Gender.MALE);
 		Match later = recruitingMatch(host, 1, 2);
 		Match soon = underCapacityMatch(host, 1, 2);
@@ -515,7 +515,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		assertThat(((Timestamp) applicationRow(laterId).get("accept_due_at")).toInstant())
 				.isBetween(before.plus(1, ChronoUnit.DAYS), after.plus(1, ChronoUnit.DAYS));
 		assertThat(((Timestamp) applicationRow(soonId).get("accept_due_at")).toInstant())
-				.isEqualTo(soon.getCourtSlot().getStartsAt().minus(1, ChronoUnit.HOURS));
+				.isEqualTo(soon.getCourtSlot().getStartsAt().minus(2, ChronoUnit.HOURS));
 	}
 
 	@Test
@@ -649,11 +649,11 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void acceptIsBlockedAfterFinalDeadlineOneHourBeforeMatchStart() throws Exception {
+	void acceptIsBlockedAfterFinalDeadlineTwoHoursBeforeMatchStart() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = recruitingMatch(host, 1, 2);
 		long applicationId = apply(activeUser(Gender.FEMALE), match);
-		Instant startsAt = clock.instant().plus(59, ChronoUnit.MINUTES);
+		Instant startsAt = clock.instant().plus(119, ChronoUnit.MINUTES);
 		jdbcTemplate.update("""
 				UPDATE court_slot SET starts_at = ?, ends_at = ?
 				WHERE id = (SELECT court_slot_id FROM match WHERE id = ?)
@@ -1776,7 +1776,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 	private Match underCapacityMatch(User host, int maleRecruitCount, int femaleRecruitCount) {
 		Instant startsAt = clock.instant().plus(12, ChronoUnit.HOURS).truncatedTo(ChronoUnit.HOURS);
-		Match match = match(host, maleRecruitCount, femaleRecruitCount, startsAt.minus(1, ChronoUnit.HOURS), startsAt);
+		Match match = match(host, maleRecruitCount, femaleRecruitCount, startsAt.minus(2, ChronoUnit.HOURS), startsAt);
 		recruit(match);
 		return match;
 	}

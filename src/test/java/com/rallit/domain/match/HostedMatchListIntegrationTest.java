@@ -127,7 +127,7 @@ class HostedMatchListIntegrationTest extends IntegrationTestSupport {
 		var court = court(MAPO);
 		long recruiting = open(match(host, court, base));
 		open(match(host, court, base).recruitmentDeadline(clock.instant().minusSeconds(1)));
-		open(match(host, court, clock.instant().plus(59, ChronoUnit.MINUTES))
+		open(match(host, court, clock.instant().plus(119, ChronoUnit.MINUTES))
 				.recruitmentDeadline(clock.instant().plus(30, ChronoUnit.MINUTES)));
 		long confirmed = open(match(host, court, base));
 		changeStatus(confirmed, "CONFIRMED");
@@ -144,7 +144,7 @@ class HostedMatchListIntegrationTest extends IntegrationTestSupport {
 	@Test
 	void listsClosedAndConfirmedMatchesWhenStatusesAreGiven() throws Exception {
 		var court = court(MAPO);
-		long finallyClosed = open(match(host, court, clock.instant().plus(59, ChronoUnit.MINUTES))
+		long finallyClosed = open(match(host, court, clock.instant().plus(119, ChronoUnit.MINUTES))
 				.recruitmentDeadline(clock.instant().plus(30, ChronoUnit.MINUTES)));
 		long confirmed = open(match(host, court, base));
 		changeStatus(confirmed, "CONFIRMED");
@@ -346,7 +346,7 @@ class HostedMatchListIntegrationTest extends IntegrationTestSupport {
 		entityManager.persist(slot);
 		return Match.builder().courtSlot(slot).host(host).matchTypes(Set.of(MatchType.SINGLES))
 				.maleRecruitCount(1).femaleRecruitCount(1).participationFee(10000)
-				.recruitmentDeadline(startsAt.minus(1, ChronoUnit.HOURS));
+				.recruitmentDeadline(startsAt.minus(2, ChronoUnit.HOURS));
 	}
 
 	private long open(Match.MatchBuilder builder) {
