@@ -19,6 +19,17 @@ import org.springframework.http.ResponseEntity;
 @Tag(name = "플레이어")
 @SecurityRequirement(name = "bearerAuth")
 @io.swagger.v3.oas.annotations.responses.ApiResponse(
+    responseCode = "401", description = "서비스 Bearer 토큰 누락, 만료 또는 인증 실패",
+    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+        schema = @Schema(implementation = ApiResponse.class),
+        examples = @ExampleObject(value = """
+            {
+              "isSuccess": false,
+              "code": "AUTH401",
+              "message": "인증이 필요합니다."
+            }
+            """)))
+@io.swagger.v3.oas.annotations.responses.ApiResponse(
     responseCode = "403", description = "온보딩을 완료하지 않은 회원",
     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
         schema = @Schema(implementation = ApiResponse.class),
@@ -30,7 +41,7 @@ public interface FavoritePlayerSwagger {
       description = """
           플레이어 랭킹(PLY-05-01) 위쪽의 관심 플레이어와 전체보기에서 씁니다. 내가 등록한 회원만 나옵니다.
 
-          - 순위, 변동, 포인트, 승률은 모두 이번 달 포인트순 기준이며 `GET /api/v1/rankings?period=MONTH`의 순위표와 같은 값입니다.
+          - 모두 이번 달 포인트순 기준입니다. 순위, 변동, 포인트는 `GET /api/v1/rankings?period=MONTH`의 순위표와 같은 값이고, 승률은 `GET /api/v1/rankings/me`의 `winRate`와 같은 방법으로 계산합니다.
           - 순위표의 순서로 나옵니다. 이번 달 순위가 없는 회원은 그 뒤에 최근에 등록한 순으로 나옵니다.
           - 위쪽 카드의 한 줄은 다음 순서로 고르는 것을 추천합니다.
             1. `winStreak`이 2 이상이면 "4연승"
@@ -53,13 +64,14 @@ public interface FavoritePlayerSwagger {
                 "result": {
                   "items": [
                     {"userId": 12, "nickname": "하린", "profileImageUrl": "/api/v1/users/12/profile-image", "rank": 1, "rankChange": 1, "points": 17, "winRate": 80, "winStreak": 4},
-                    {"userId": 7, "nickname": "도윤", "profileImageUrl": null, "rank": 5, "rankChange": -1, "points": 9, "winRate": 67, "winStreak": 0},
-                    {"userId": 27, "nickname": "서아", "profileImageUrl": null, "rank": null, "rankChange": null, "points": 0, "winRate": null, "winStreak": 0}
+                    {"userId": 7, "nickname": "도윤", "profileImageUrl": null, "rank": 2, "rankChange": -1, "points": 12, "winRate": 100, "winStreak": 3},
+                    {"userId": 5, "nickname": "지호", "profileImageUrl": null, "rank": 11, "rankChange": 0, "points": 11, "winRate": 67, "winStreak": 0},
+                    {"userId": 27, "nickname": "은수", "profileImageUrl": null, "rank": null, "rankChange": null, "points": 0, "winRate": null, "winStreak": 0}
                   ],
                   "page": 0,
                   "size": 20,
                   "hasNext": false,
-                  "totalElements": 3
+                  "totalElements": 4
                 }
               }
               """),
@@ -127,6 +139,7 @@ public interface FavoritePlayerSwagger {
       description = """
           - 상대 프로필(MY-01-08)의 하트를 끌 때 씁니다.
           - 등록하지 않은 회원, 없거나 탈퇴한 회원을 보내도 204입니다.
+          - 등록 요청의 응답을 받기 전에 보내면 등록이 남을 수 있습니다. 앞 요청의 응답을 받은 뒤 보냅니다.
           """)
   @io.swagger.v3.oas.annotations.responses.ApiResponse(
       responseCode = "204", description = "해제 완료 또는 등록하지 않은 회원")

@@ -22,7 +22,7 @@ public class FavoritePlayerService {
     if (userId.equals(playerId)) {
       throw new GeneralException(UserErrorStatus.SELF_FAVORITE_PLAYER);
     }
-    User player = users.findById(playerId).filter(User::isOnboardingCompleted)
+    User player = users.findOnboardedById(playerId)
         .orElseThrow(() -> new GeneralException(UserErrorStatus.USER_NOT_FOUND));
     favoritePlayers.saveIfAbsent(users.getReferenceById(userId), player, clock.instant());
   }

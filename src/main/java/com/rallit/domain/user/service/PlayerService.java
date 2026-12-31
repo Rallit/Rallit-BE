@@ -88,7 +88,7 @@ public class PlayerService {
   }
 
   private User findPlayer(Long userId) {
-    return users.findById(userId).filter(User::isOnboardingCompleted)
+    return users.findOnboardedById(userId)
         .orElseThrow(() -> new GeneralException(UserErrorStatus.USER_NOT_FOUND));
   }
 
