@@ -220,7 +220,7 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			select m.id from Match m
 			join m.courtSlot s
 			where m.status = com.rallit.domain.match.enums.MatchStatus.RECRUITING
-			and s.startsAt <= timestampadd(hour, 1, :now) and s.startsAt > :now
+			and s.startsAt <= timestampadd(hour, 1, :now)
 			order by m.id
 			""")
 	List<Long> findRecruitingIdsPastFinalDeadline(@Param("now") Instant now);

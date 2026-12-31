@@ -10,7 +10,6 @@ import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.enums.MatchApplicationCancelReason;
 import com.rallit.domain.match.enums.MatchApplicationExpireReason;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
-import com.rallit.domain.match.enums.MatchCancelReason;
 import com.rallit.domain.match.enums.MatchProposalStatus;
 import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.event.MatchEvent;
@@ -43,8 +42,7 @@ public class MatchFinalDeadlineFollowUp {
 		Match match = matches.findByIdForUpdate(matchId).orElseThrow();
 		Instant now = now();
 		if (match.getStatus() != MatchStatus.RECRUITING
-				|| now.isBefore(MatchApplicationEligibility.finalDeadline(match))
-				|| !now.isBefore(match.getCourtSlot().getStartsAt())) {
+				|| now.isBefore(MatchApplicationEligibility.finalDeadline(match))) {
 			return;
 		}
 		List<MatchApplication> activeApplications = applications.findAllByMatchIdAndStatusInForUpdate(matchId,
@@ -75,8 +73,10 @@ public class MatchFinalDeadlineFollowUp {
 	}
 
 	private void cancel(Match match, List<MatchApplication> activeApplications, Instant now) {
-		match.cancel(MatchCancelReason.NOT_ENOUGH_PLAYERS, null, now);
-		activeApplications.forEach(application -> application.cancel(MatchApplicationCancelReason.MATCH_CANCELED, now));
+		match.cancelAtFinalDeadline(now);
+		activeApplications.forEach(application -> application.expireIfOverdue(now).ifPresentOrElse(
+				reason -> events.publishEvent(new MatchEvent.ApplicationExpired(application.getId(), reason)),
+				() -> application.cancel(MatchApplicationCancelReason.MATCH_CANCELED, now)));
 		expireProposals(match, now);
 		events.publishEvent(new MatchEvent.MatchCanceledAtFinalDeadline(match.getId()));
 	}

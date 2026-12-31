@@ -164,13 +164,48 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 		at("2026-12-23T12:59:59.999999");
 		assertThat(followUp.findDueMatchIds()).doesNotContain(match.getId());
 		followUp.process(match.getId());
-		at("2026-12-23T14:00");
-		assertThat(followUp.findDueMatchIds()).doesNotContain(match.getId());
-		followUp.process(match.getId());
 
 		assertThat(matchRow(match)).containsEntry("status", "RECRUITING");
 		assertThat(applicationRow(reported)).containsEntry("status", "PAYMENT_REPORTED");
 		assertThat(sent(match)).isEmpty();
+	}
+
+	@Test
+	void confirmsAMatchThatStartedBeforeTheFollowUpRan() {
+		var match = open();
+		var participant = member(Gender.FEMALE);
+		var confirmed = confirm(match, participant);
+
+		runAt("2026-12-23T16:30");
+
+		assertThat(matchRow(match)).containsEntry("status", "CONFIRMED")
+				.containsEntry("confirmation_type", "CURRENT_PLAYERS");
+		assertThat(instant(matchRow(match), "confirmed_at")).isEqualTo(seoul("2026-12-23T16:30"));
+		assertThat(sent(match)).containsExactly(
+				new Row(participant, "MATCH_CONFIRMED", "매치가 확정됐어요", confirmed.getId()),
+				new Row(host, "MATCH_CONFIRMED", "경기 1시간 전이라 지금 인원으로 매치가 확정됐어요", null));
+	}
+
+	@Test
+	void cancelsAMatchThatStartedBeforeTheFollowUpRan() {
+		var match = open();
+		var payer = member(Gender.MALE);
+		var reported = reportPayment(match, payer);
+		var proposal = propose(match, member(Gender.FEMALE));
+
+		runAt("2026-12-23T14:00");
+		runAt("2026-12-23T14:01");
+
+		assertThat(matchRow(match)).containsEntry("status", "CANCELED")
+				.containsEntry("cancel_reason", "NOT_ENOUGH_PLAYERS");
+		assertThat(instant(matchRow(match), "canceled_at")).isEqualTo(seoul("2026-12-23T14:00"));
+		assertThat(applicationRow(reported)).containsEntry("status", "EXPIRED").containsEntry("cancel_reason", null);
+		assertThat(applicationRow(reported).get("payment_reported_at")).isNotNull();
+		assertThat(jdbc.queryForObject("select status from match_proposal where id = ?", String.class,
+				proposal.getId())).isEqualTo("EXPIRED");
+		assertThat(sent(match)).containsExactly(
+				new Row(payer, "APPLICATION_EXPIRED", "경기 전까지 입금을 확인하지 못해 신청이 만료됐어요", reported.getId()),
+				new Row(host, "MATCH_CANCELED", "경기 1시간 전까지 확정된 참가자가 없어 매치가 취소됐어요", null));
 	}
 
 	private record Row(Long recipientId, String type, String title, String body, Long applicationId) {

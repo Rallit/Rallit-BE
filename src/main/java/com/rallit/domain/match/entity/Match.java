@@ -227,6 +227,16 @@ public class Match extends BaseEntity {
 		confirmCurrentPlayers(occupiedCount, confirmedAt);
 	}
 
+	public void cancelAtFinalDeadline(Instant canceledAt) {
+		if (status != MatchStatus.RECRUITING) {
+			throw new GeneralException(MatchErrorStatus.MATCH_NOT_RECRUITING);
+		}
+		this.status = MatchStatus.CANCELED;
+		this.cancelReason = MatchCancelReason.NOT_ENOUGH_PLAYERS;
+		this.cancelReasonDetail = null;
+		this.canceledAt = canceledAt;
+	}
+
 	private void confirmCurrentPlayers(int occupiedCount, Instant confirmedAt) {
 		if (occupiedCount == 0) {
 			throw new GeneralException(MatchErrorStatus.MATCH_NO_PARTICIPANTS);
