@@ -58,7 +58,7 @@ public class PlayerController implements PlayerSwagger {
   public ResponseEntity<ApiResponse<PublicProfileResponse>> profile(
       @AuthenticationPrincipal UserDetails principal, @PathVariable Long userId) {
     requireOnboarding(principal);
-    return ResponseEntity.ok(ApiResponse.onSuccess(players.profile(userId)));
+    return ResponseEntity.ok(ApiResponse.onSuccess(players.profile(principal.userId(), userId)));
   }
 
   @Override

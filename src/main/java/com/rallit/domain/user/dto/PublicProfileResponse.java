@@ -30,12 +30,14 @@ public record PublicProfileResponse(
         types = {"string", "null"}, format = "date", example = "2026-12-14")
     LocalDate recentMatchDate,
     @Schema(description = PublicProfileResponse.PROPOSAL_AVAILABLE_DESCRIPTION)
-    boolean proposalAvailable) {
+    boolean proposalAvailable,
+    @Schema(description = "내가 이 회원을 관심 플레이어로 등록했는지 여부. 내 프로필은 항상 false")
+    boolean favorite) {
   static final String PROPOSAL_AVAILABLE_DESCRIPTION = "이 회원에게 지금 경기 제안을 보낼 수 있는지 여부. "
       + "제안 받기를 켰고 선호 시간대와 선호 경기 방식을 모두 입력했을 때만 true";
 
   public static PublicProfileResponse from(
-      User user, YearMonth currentMonth, LocalDate recentMatchDate) {
+      User user, YearMonth currentMonth, LocalDate recentMatchDate, boolean favorite) {
     return new PublicProfileResponse(
         user.getId(), user.getNickname(),
         user.getProfileImageKey() == null ? null : ProfileImageResponse.urlFor(user.getId()),
@@ -46,6 +48,7 @@ public record PublicProfileResponse(
         PlayerResponse.activityAreas(user),
         user.getPreferredTimeSlots().stream().sorted().toList(),
         recentMatchDate,
-        user.canReceiveProposals());
+        user.canReceiveProposals(),
+        favorite);
   }
 }
