@@ -189,7 +189,7 @@ class ProfileRankingIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
-  void countsAMatchOnlyWhileItsResultIsConfirmed() throws Exception {
+  void leavesOutAMatchVoidedByReports() throws Exception {
     long matchId = played(YESTERDAY, game(Map.of(me, WIN, rival, LOSS)));
     headToHead(me, rival, 1, 0, 0);
 
@@ -197,9 +197,14 @@ class ProfileRankingIntegrationTest extends IntegrationTestSupport {
       results.report(reporter.getId(), matchId,
           new MatchResultReportRequest(MatchResultReportReason.RESULT_MISMATCH, null));
     }
-    noHeadToHead(me, rival);
 
+    noHeadToHead(me, rival);
+  }
+
+  @Test
+  void leavesOutAMatchBeforeItsResultIsConfirmed() throws Exception {
     played(NOW.plus(MICROSECOND), game(Map.of(me, WIN, rival, LOSS)));
+
     noHeadToHead(me, rival);
   }
 
