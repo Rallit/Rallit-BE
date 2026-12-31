@@ -33,6 +33,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -96,6 +97,19 @@ class ProfileRankingIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath("$.result.me.rank").value(3));
   }
 
+  @Test
+  void showsTheBadgeOfAnyRankOnMyOwnProfileToo() throws Exception {
+    Map<User, MatchOutcome> outcomes = new HashMap<>(Map.of(me, MatchOutcome.LOSS));
+    for (int count = 0; count < 45; count++) {
+      outcomes.put(RankingFixtures.member(entityManager), MatchOutcome.WIN);
+    }
+    ranked(LAST_MONTH, outcomes);
+
+    profile(me, me)
+        .andExpect(jsonPath("$.result.rankBadge.month").value("2026-12"))
+        .andExpect(jsonPath("$.result.rankBadge.rank").value(46));
+  }
+
   @ParameterizedTest
   @CsvSource({"2027-01-01T00:00, 2026-12", "2027-02-01T00:00, 2027-01"})
   void changesTheBadgeAtMidnightOnTheFirstInSeoul(String midnight, String lastMonth) throws Exception {
@@ -108,6 +122,16 @@ class ProfileRankingIntegrationTest extends IntegrationTestSupport {
 
     at(firstDay);
     badge(rival, lastMonth, 1);
+    noBadge(third);
+  }
+
+  @Test
+  void leavesOutResultsBeforeLastMonth() throws Exception {
+    Instant firstDay = seoul("2026-12-01T00:00");
+    ranked(firstDay.minus(MICROSECOND), Map.of(third, MatchOutcome.WIN));
+    ranked(firstDay, Map.of(rival, MatchOutcome.LOSS));
+
+    badge(rival, "2026-12", 1);
     noBadge(third);
   }
 
@@ -133,8 +157,21 @@ class ProfileRankingIntegrationTest extends IntegrationTestSupport {
 
     headToHead(me, rival, 1, 1, 2);
     headToHead(rival, me, 2, 1, 1);
+  }
+
+  @Test
+  void showsNoRecordOfOtherMembersOrOnMyOwnProfile() throws Exception {
+    played(YESTERDAY, game(Map.of(me, WIN, rival, LOSS)));
+
     noHeadToHead(third, rival);
     noHeadToHead(me, me);
+  }
+
+  @Test
+  void showsARecordOfOnlyDraws() throws Exception {
+    played(YESTERDAY, game(Map.of(me, WIN, rival, LOSS)), game(Map.of(me, LOSS, rival, WIN)));
+
+    headToHead(me, rival, 0, 1, 0);
   }
 
   @Test
@@ -179,10 +216,12 @@ class ProfileRankingIntegrationTest extends IntegrationTestSupport {
 
   @Test
   void includesUnrankedMatchesOfEveryMonth() throws Exception {
-    record(RankingFixtures.unrankedMatch(entityManager, court, me, seoul("2026-10-05T20:00")),
-        seoul("2026-10-05T20:00"), game(Map.of(me, WIN, rival, LOSS)));
+    for (Instant confirmedAt : List.of(seoul("2026-10-05T20:00"), LAST_MONTH, YESTERDAY)) {
+      record(RankingFixtures.unrankedMatch(entityManager, court, me, confirmedAt), confirmedAt,
+          game(Map.of(me, WIN, rival, LOSS)));
+    }
 
-    headToHead(me, rival, 1, 0, 0);
+    headToHead(me, rival, 3, 0, 0);
     noBadge(rival);
     request("/api/v1/rankings/" + rival.getId(), me)
         .andExpect(jsonPath("$.result.rank").value(nullValue()));

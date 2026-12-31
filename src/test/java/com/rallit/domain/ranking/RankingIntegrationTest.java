@@ -311,23 +311,27 @@ class RankingIntegrationTest extends IntegrationTestSupport {
 		confirmed(YESTERDAY, Map.of(me, MatchOutcome.WIN, rival, MatchOutcome.LOSS, third, MatchOutcome.DRAW));
 		confirmed(TODAY, Map.of(rival, MatchOutcome.WIN, third, MatchOutcome.LOSS));
 
-		request(LIST + "?period=" + period, me).andExpect(users(rival, me, third));
-		for (int index = 0; index < 3; index++) {
-			User member = List.of(rival, me, third).get(index);
-			String row = "$.result.players.items[" + index + "]";
-			String table = body(LIST + "?period=" + period, me);
-			var summary = request(LIST + "/" + member.getId() + "?period=" + period, me).andExpect(status().isOk());
-			for (String field : List.of("rank", "rankChange", "points", "wins", "draws", "losses", "matchCount")) {
-				summary.andExpect(jsonPath("$.result." + field).value((Object) JsonPath.read(table, row + "." + field)));
-			}
-			assertThat(body(LIST + "/" + member.getId() + "?period=" + period, me))
-					.isEqualTo(body(MINE + "?period=" + period, member));
+		List<Map<String, Object>> table = result(LIST + "?period=" + period, me, ".players.items");
+		assertThat(table).hasSize(3);
+		for (Map<String, Object> row : table) {
+			Map<String, Object> summary = result(LIST + "/" + row.get("userId") + "?period=" + period, me, "");
+			summary.keySet().retainAll(row.keySet());
+			assertThat(summary).hasSize(7);
+			assertThat(row).containsAllEntriesOf(summary);
 		}
 		request(LIST + "/" + rival.getId() + "?period=" + period, me)
 				.andExpect(jsonPath("$.result.rank").value(1))
 				.andExpect(jsonPath("$.result.rankChange").value(2))
 				.andExpect(jsonPath("$.result.points").value(5))
 				.andExpect(jsonPath("$.result.winRate").value(50));
+	}
+
+	@Test
+	void showsMyRankByMyIdToo() throws Exception {
+		confirmed(YESTERDAY, Map.of(me, MatchOutcome.WIN, rival, MatchOutcome.DRAW));
+
+		assertThat(this.<Map<String, Object>>result(LIST + "/" + rival.getId(), rival, ""))
+				.isEqualTo(result(MINE, rival, ""));
 	}
 
 	@Test
@@ -518,8 +522,8 @@ class RankingIntegrationTest extends IntegrationTestSupport {
 				"Bearer " + sessions.login(user.getId(), LoginTarget.SERVICE).accessToken()));
 	}
 
-	private String body(String path, User user) throws Exception {
-		return request(path, user).andReturn().getResponse().getContentAsString();
+	private <T> T result(String path, User user, String field) throws Exception {
+		return JsonPath.read(request(path, user).andReturn().getResponse().getContentAsString(), "$.result" + field);
 	}
 
 	private static ResultMatcher users(User... users) {

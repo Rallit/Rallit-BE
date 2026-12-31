@@ -66,9 +66,8 @@ public class RankingService {
 	}
 
 	public RankingSummaryResponse player(Long userId, RankingPeriod period) {
-		if (users.findById(userId).filter(User::isOnboardingCompleted).isEmpty()) {
-			throw new GeneralException(UserErrorStatus.USER_NOT_FOUND);
-		}
+		users.findById(userId).filter(User::isOnboardingCompleted)
+				.orElseThrow(() -> new GeneralException(UserErrorStatus.USER_NOT_FOUND));
 		return summary(userId, period);
 	}
 

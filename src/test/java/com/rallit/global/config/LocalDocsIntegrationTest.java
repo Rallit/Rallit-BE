@@ -472,6 +472,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
     String profile = "$.components.schemas.PublicProfileResponse.properties";
     mvc.perform(get("/v3/api-docs"))
         .andExpect(status().isOk())
+        .andExpect(jsonPath("$.paths['/api/v1/users/{userId}/profile'].get.responses['400']").exists())
         .andExpect(jsonPath(profile + ".rankBadge.type[*]", containsInAnyOrder("object", "null")))
         .andExpect(jsonPath(profile + ".headToHead.type[*]", containsInAnyOrder("object", "null")))
         .andExpect(jsonPath("$.components.schemas.RankBadgeResponse.properties.month.type").value("string"))
