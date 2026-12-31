@@ -48,6 +48,7 @@ import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.match.service.MatchApplicationExpiry;
 import com.rallit.domain.match.service.MatchApplicationService;
 import com.rallit.domain.match.service.MatchCancellationService;
+import com.rallit.domain.match.service.MatchFinalDeadlineFollowUp;
 import com.rallit.domain.match.service.MatchFollowUpService;
 import com.rallit.domain.match.service.MatchPaymentService;
 import com.rallit.domain.user.entity.User;
@@ -111,6 +112,9 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 	@Autowired
 	private MatchFollowUpService matchFollowUpService;
+
+	@Autowired
+	private MatchFinalDeadlineFollowUp finalDeadlineFollowUp;
 
 	@Autowired
 	private MatchPaymentService matchPaymentService;
@@ -1209,7 +1213,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void extendRecruitmentIsClosedAfterDeadlineButConfirmIsAllowedUntilStart() throws Exception {
+	void followUpIsClosedAfterRecruitmentDeadline() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = underCapacityMatch(host, 1, 1);
 		confirmParticipant(host, match, apply(activeUser(Gender.FEMALE), match));
@@ -1218,13 +1222,14 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 		hostApplications(host, match)
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.result.recruitment.underCapacityFollowUpRequired").value(true));
+				.andExpect(jsonPath("$.result.recruitment.underCapacityFollowUpRequired").value(false));
 		extendRecruitment(host, match)
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("MATCH_RECRUITMENT_CLOSED"));
 		confirmMatch(host, match)
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.result.status").value("CONFIRMED"));
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("MATCH_RECRUITMENT_CLOSED"));
+		assertThat(matchStatus(match)).isEqualTo("RECRUITING");
 	}
 
 	@Test
@@ -1588,6 +1593,108 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		assertThat(applicationStatus(applicationId)).isEqualTo("CANCELED");
 	}
 
+	@Test
+	void hostConfirmWaitingOnFinalDeadlineFollowUpSeesConfirmedMatch() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 1);
+		confirmParticipant(host, match, apply(activeUser(Gender.FEMALE), match));
+		passFinalDeadline(match);
+
+		Throwable failure = runWaitingOn(() -> finalDeadlineFollowUp.process(match.getId()),
+				() -> matchFollowUpService.confirmWithCurrentPlayers(host.getId(), match.getId()));
+
+		assertThat(failure).isInstanceOfSatisfying(GeneralException.class,
+				exception -> assertThat(exception.getCode()).isEqualTo(MatchErrorStatus.MATCH_NOT_RECRUITING));
+		assertThat(matchStatus(match)).isEqualTo("CONFIRMED");
+		assertThat(hostNotificationCount(host, match)).isEqualTo(1);
+	}
+
+	@Test
+	void finalDeadlineFollowUpWaitingOnHostCancelLeavesTheCanceledMatch() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 1);
+		long applicationId = apply(activeUser(Gender.FEMALE), match);
+		confirmParticipant(host, match, applicationId);
+		passFinalDeadline(match);
+
+		Throwable failure = runWaitingOn(() -> matchCancellationService.cancelByHost(host.getId(), match.getId(),
+				new MatchCancelRequest(MatchCancelReason.WEATHER, null)),
+				() -> finalDeadlineFollowUp.process(match.getId()));
+
+		assertThat(failure).isNull();
+		assertThat(jdbcTemplate.queryForMap("SELECT status, cancel_reason FROM match WHERE id = ?", match.getId()))
+				.containsEntry("status", "CANCELED").containsEntry("cancel_reason", "WEATHER");
+		assertThat(applicationRow(applicationId).get("cancel_reason")).isEqualTo("MATCH_CANCELED");
+		assertThat(hostNotificationCount(host, match)).isZero();
+	}
+
+	@Test
+	void finalDeadlineFollowUpWaitingOnPaymentConfirmCountsTheNewParticipant() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 1);
+		long applicationId = apply(activeUser(Gender.FEMALE), match);
+		accept(host, match, applicationId).andExpect(status().isOk());
+		passFinalDeadline(match);
+
+		Throwable failure = runWaitingOn(() -> matchPaymentService.confirm(host.getId(), "127.0.0.1", applicationId),
+				() -> finalDeadlineFollowUp.process(match.getId()));
+
+		assertThat(failure).isNull();
+		assertThat(matchStatus(match)).isEqualTo("CONFIRMED");
+		assertThat(applicationStatus(applicationId)).isEqualTo("CONFIRMED");
+	}
+
+	@Test
+	void paymentConfirmWaitingOnFinalDeadlineCancelSeesCanceledApplication() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 1);
+		long applicationId = apply(activeUser(Gender.FEMALE), match);
+		accept(host, match, applicationId).andExpect(status().isOk());
+		passFinalDeadline(match);
+
+		Throwable failure = runWaitingOn(() -> finalDeadlineFollowUp.process(match.getId()),
+				() -> matchPaymentService.confirm(host.getId(), "127.0.0.1", applicationId));
+
+		assertThat(failure).isInstanceOfSatisfying(GeneralException.class, exception -> assertThat(exception.getCode())
+				.isEqualTo(MatchApplicationErrorStatus.PAYMENT_NOT_AWAITING));
+		assertThat(jdbcTemplate.queryForMap("SELECT status, cancel_reason FROM match WHERE id = ?", match.getId()))
+				.containsEntry("status", "CANCELED").containsEntry("cancel_reason", "NOT_ENOUGH_PLAYERS");
+		assertThat(applicationRow(applicationId).get("cancel_reason")).isEqualTo("MATCH_CANCELED");
+	}
+
+	@Test
+	void finalDeadlineFollowUpWaitingOnParticipantCancelCancelsTheMatch() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 1);
+		User participant = activeUser(Gender.FEMALE);
+		long applicationId = apply(participant, match);
+		confirmParticipant(host, match, applicationId);
+		passFinalDeadline(match);
+
+		Throwable failure = runWaitingOn(() -> matchApplicationService.cancel(participant.getId(), applicationId,
+				MatchApplicationCancelReason.CHANGE_OF_MIND), () -> finalDeadlineFollowUp.process(match.getId()));
+
+		assertThat(failure).isNull();
+		assertThat(jdbcTemplate.queryForMap("SELECT status, cancel_reason FROM match WHERE id = ?", match.getId()))
+				.containsEntry("status", "CANCELED").containsEntry("cancel_reason", "NOT_ENOUGH_PLAYERS");
+		assertThat(applicationRow(applicationId).get("cancel_reason")).isEqualTo("CHANGE_OF_MIND");
+	}
+
+	@Test
+	void finalDeadlineFollowUpRunsOnceWhenTwoServersProcessTheSameMatch() throws Exception {
+		User host = activeUser(Gender.MALE);
+		Match match = underCapacityMatch(host, 1, 1);
+		confirmParticipant(host, match, apply(activeUser(Gender.FEMALE), match));
+		passFinalDeadline(match);
+
+		Throwable failure = runWaitingOn(() -> finalDeadlineFollowUp.process(match.getId()),
+				() -> finalDeadlineFollowUp.process(match.getId()));
+
+		assertThat(failure).isNull();
+		assertThat(matchStatus(match)).isEqualTo("CONFIRMED");
+		assertThat(hostNotificationCount(host, match)).isEqualTo(1);
+	}
+
 	private ResultActions extendRecruitment(User user, Match match) throws Exception {
 		return followUp(user, match.getId(), "extend-recruitment");
 	}
@@ -1693,6 +1800,39 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.build());
 		matchIds.add(match.getId());
 		return match;
+	}
+
+	private void passFinalDeadline(Match match) {
+		Instant startsAt = clock.instant().plus(30, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.MICROS);
+		jdbcTemplate.update("""
+				UPDATE court_slot SET starts_at = ?, ends_at = ?
+				WHERE id = (SELECT court_slot_id FROM match WHERE id = ?)
+				""", Timestamp.from(startsAt), Timestamp.from(startsAt.plus(2, ChronoUnit.HOURS)), match.getId());
+	}
+
+	private int hostNotificationCount(User host, Match match) {
+		return jdbcTemplate.queryForObject("""
+				SELECT count(*) FROM notification
+				WHERE match_id = ? AND recipient_user_id = ? AND type IN ('MATCH_CONFIRMED', 'MATCH_CANCELED')
+				""", Integer.class, match.getId(), host.getId());
+	}
+
+	private Throwable runWaitingOn(Runnable first, Runnable second) throws Exception {
+		CountDownLatch done = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
+				status -> {
+					first.run();
+					done.countDown();
+					await(release);
+				}));
+		assertThat(done.await(30, TimeUnit.SECONDS)).isTrue();
+		Future<Throwable> waiting = executor.submit(() -> catchThrowable(second::run));
+		awaitBlockedOnLock();
+		assertThat(waiting).isNotDone();
+		release.countDown();
+		holder.get(30, TimeUnit.SECONDS);
+		return waiting.get(30, TimeUnit.SECONDS);
 	}
 
 	private void recruit(Match match) {

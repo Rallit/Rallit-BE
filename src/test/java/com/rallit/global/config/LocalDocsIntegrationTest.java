@@ -321,6 +321,8 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
             + ".examples['후속 조치 대상 아님'].value.code").value("MATCH_NOT_UNDER_CAPACITY"))
         .andExpect(jsonPath(confirm + ".responses['409'].content['application/json']"
             + ".examples['참가자 없음'].value.code").value("MATCH_NO_PARTICIPANTS"))
+        .andExpect(jsonPath(confirm + ".responses['409'].content['application/json']"
+            + ".examples['모집 마감'].value.code").value("MATCH_RECRUITMENT_CLOSED"))
         .andExpect(jsonPath(cancel + ".responses['409'].content['application/json']"
             + ".examples['취소할 수 없는 매치'].value.code").value("MATCH_NOT_CANCELABLE"))
         .andExpect(jsonPath(list + ".tags[0]").value("호스트 - 참가 신청자 관리"))
