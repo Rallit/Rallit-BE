@@ -1213,7 +1213,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void extendRecruitmentIsClosedAfterDeadlineButConfirmIsAllowedUntilStart() throws Exception {
+	void followUpIsClosedAfterRecruitmentDeadline() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = underCapacityMatch(host, 1, 1);
 		confirmParticipant(host, match, apply(activeUser(Gender.FEMALE), match));
@@ -1222,13 +1222,14 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 		hostApplications(host, match)
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.result.recruitment.underCapacityFollowUpRequired").value(true));
+				.andExpect(jsonPath("$.result.recruitment.underCapacityFollowUpRequired").value(false));
 		extendRecruitment(host, match)
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("MATCH_RECRUITMENT_CLOSED"));
 		confirmMatch(host, match)
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.result.status").value("CONFIRMED"));
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.code").value("MATCH_RECRUITMENT_CLOSED"));
+		assertThat(matchStatus(match)).isEqualTo("RECRUITING");
 	}
 
 	@Test
