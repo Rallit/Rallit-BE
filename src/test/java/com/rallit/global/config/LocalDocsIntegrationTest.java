@@ -36,7 +36,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
     mvc.perform(get("/v3/api-docs"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.tags[*].name",
-            containsInAnyOrder("인증", "회원", "플레이어", "홈 필터", "매치 조회", "코트", "이미지 업로드", "매치 추천", "매치 참가 신청", "호스트 - 참가 신청자 관리", "호스트 - 매치 관리", "운영자", "매치 개설", "경기 제안", "알림", "웹 푸시")))
+            containsInAnyOrder("인증", "회원", "플레이어", "홈 필터", "매치 조회", "코트", "이미지 업로드", "매치 추천", "매치 참가 신청", "호스트 - 참가 신청자 관리", "호스트 - 매치 관리", "운영자", "매치 개설", "경기 제안", "경기 결과", "랭킹", "알림", "웹 푸시")))
         .andExpect(jsonPath("$.paths['/api/v1/auth/kakao'].get.tags[0]").value("인증"))
         .andExpect(jsonPath("$.paths['/api/v1/auth/kakao'].get.responses['302']").exists())
         .andExpect(jsonPath("$.paths['/api/v1/auth/kakao'].get.parameters[*].name",
@@ -139,6 +139,67 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
+  void swaggerDocumentsRankings() throws Exception {
+    String list = "$.paths['/api/v1/rankings'].get";
+    String mine = "$.paths['/api/v1/rankings/me'].get";
+    String previous = "$.paths['/api/v1/rankings/previous'].get";
+    String player = "$.components.schemas.RankingPlayerResponse.properties";
+    var docs = mvc.perform(get("/v3/api-docs"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(list + ".parameters[*].name",
+            containsInAnyOrder("period", "sort", "page", "size")))
+        .andExpect(jsonPath(list + ".parameters[?(@.name == 'period')].schema.default").value("MONTH"))
+        .andExpect(jsonPath(list + ".parameters[?(@.name == 'sort')].schema.enum[*]",
+            containsInAnyOrder("POINTS", "MATCHES")))
+        .andExpect(jsonPath(list + ".parameters[?(@.name == 'size')].schema.maximum").value(50))
+        .andExpect(jsonPath(list + ".responses['200'].content['application/json'].examples['순위표'].value.result"
+            + ".players.items[1].rank").value(2))
+        .andExpect(jsonPath(mine + ".responses['200'].content['application/json'].examples['미참여']").exists())
+        .andExpect(jsonPath(previous + ".parameters[?(@.name == 'period')].schema.default").value("WEEK"))
+        .andExpect(jsonPath(previous + ".responses['200'].content['application/json'].examples['지난 순위 없음']")
+            .exists())
+        .andExpect(jsonPath(player + ".rankChange.type[*]", containsInAnyOrder("integer", "null")))
+        .andExpect(jsonPath(player + ".profileImageUrl.type[*]", containsInAnyOrder("string", "null")));
+    for (String operation : new String[] {list, mine, previous}) {
+      docs.andExpect(jsonPath(operation + ".tags[0]").value("랭킹"))
+          .andExpect(jsonPath(operation + ".security[0].bearerAuth").exists())
+          .andExpect(jsonPath(operation + ".responses['200'].content['application/json'].schema").exists())
+          .andExpect(jsonPath(operation + ".responses['400']").exists())
+          .andExpect(jsonPath(operation + ".responses['401']").exists())
+          .andExpect(jsonPath(operation + ".responses['403']").exists());
+    }
+  }
+
+  @Test
+  void swaggerDocumentsMatchResults() throws Exception {
+    String find = "$.paths['/api/v1/matches/{matchId}/result'].get";
+    String add = "$.paths['/api/v1/matches/{matchId}/result/games'].post";
+    String game = "$.paths['/api/v1/matches/{matchId}/result/games/{gameId}']";
+    String attendance = "$.paths['/api/v1/matches/{matchId}/result/attendances/{userId}']";
+    String report = "$.paths['/api/v1/matches/{matchId}/result/reports'].post";
+    mvc.perform(get("/v3/api-docs"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(find + ".tags[0]").value("경기 결과"))
+        .andExpect(jsonPath(find + ".security[0].bearerAuth").exists())
+        .andExpect(jsonPath(find + ".responses['200'].content['application/json'].examples['입력 중'].value.result"
+            + ".players[2].outcome").value("NO_SHOW"))
+        .andExpect(jsonPath(add + ".responses['201']").exists())
+        .andExpect(jsonPath(add + ".responses['200']").doesNotExist())
+        .andExpect(jsonPath(game + ".put.parameters[?(@.name == 'version')].required").value(true))
+        .andExpect(jsonPath(game + ".delete.parameters[?(@.name == 'version')].required").value(true))
+        .andExpect(jsonPath(game + ".put.responses['409'].content['application/json'].examples['먼저 수정됨'].value"
+            + ".code").value("GAME_ALREADY_MODIFIED"))
+        .andExpect(jsonPath(attendance + ".put.responses['403']").exists())
+        .andExpect(jsonPath(attendance + ".delete.responses['403']").exists())
+        .andExpect(jsonPath(report + ".responses['201']").exists())
+        .andExpect(jsonPath("$.components.schemas.MatchPlayerResultResponse.properties.points.type[*]",
+            containsInAnyOrder("integer", "null")))
+        .andExpect(jsonPath("$.components.schemas.MatchPlayerResultResponse.properties.outcome.type[*]",
+            containsInAnyOrder("string", "null")))
+        .andExpect(jsonPath("$.components.schemas.MatchGameRequest.properties.winnerScore.maximum").value(99));
+  }
+
+  @Test
   void swaggerDocumentsWebPush() throws Exception {
     String key = "$.paths['/api/v1/web-push/public-key'].get";
     String register = "$.paths['/api/v1/users/me/push-subscriptions'].put";
@@ -197,6 +258,11 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath(detailJson + ".examples['확정된 매치'].value.result.applicationBlockReason")
             .value("MATCH_RECRUITMENT_CLOSED"))
         .andExpect(jsonPath(detailJson + ".examples['확정된 매치'].value.result.myApplicationStatus").value("CONFIRMED"))
+        .andExpect(jsonPath(detailJson + ".examples['경기가 시작된 매치'].value.result.matchStatus").value("RECRUITING"))
+        .andExpect(jsonPath(detailJson + ".examples['경기가 시작된 매치'].value.result.recruitmentOpen").value(false))
+        .andExpect(jsonPath(detailJson + ".examples['경기가 시작된 매치'].value.result.applicationBlockReason")
+            .value("MATCH_RECRUITMENT_CLOSED"))
+        .andExpect(jsonPath(detailJson + ".examples['경기가 시작된 매치'].value.result.myApplicationStatus").value(nullValue()))
         .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.startsAt.format").value("date-time"))
         .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.sameGenderOnly.type").value("boolean"))
         .andExpect(jsonPath("$.components.schemas.MatchListItemResponse.properties.ranked.type").value("boolean"))
@@ -300,6 +366,8 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
       assertThat(applications.at("/items/items/$ref").asText())
           .isEqualTo("#/components/schemas/MyMatchApplicationListItemResponse");
     }
+    assertThat(openApi.at("/components/schemas/MyMatchApplicationListItemResponse/properties/ranked/type").asText())
+        .isEqualTo("boolean");
   }
 
   @Test

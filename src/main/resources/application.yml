@@ -102,3 +102,6 @@ rallit:
       redirect-uri: ${GOOGLE_REDIRECT_URI:}
 server:
   forward-headers-strategy: native
+logging:
+  level:
+    org.apache.coyote.http11.Http11Processor: warn

@@ -14,6 +14,8 @@ import com.rallit.domain.match.service.MatchApplicationExpiry;
 import com.rallit.domain.match.service.MatchApplicationExpiryJob;
 import com.rallit.domain.match.service.MatchFinalDeadlineFollowUp;
 import com.rallit.domain.match.service.MatchFinalDeadlineFollowUpJob;
+import com.rallit.domain.match.service.MatchResultConfirmation;
+import com.rallit.domain.match.service.MatchResultConfirmationJob;
 import com.rallit.domain.notification.client.WebPushClient;
 import com.rallit.domain.notification.entity.Notification;
 import com.rallit.domain.notification.entity.PushSubscription;
@@ -106,6 +108,15 @@ class SchedulingConfigTest {
 	void looksForMatchesPastTheFinalDeadlineEveryMinute() {
 		contexts.withBean(MatchFinalDeadlineFollowUp.class, () -> mock(MatchFinalDeadlineFollowUp.class))
 				.withBean(MatchFinalDeadlineFollowUpJob.class)
+				.run(context -> assertThat(context.getBean(ScheduledTaskHolder.class).getScheduledTasks()).singleElement()
+						.extracting(ScheduledTask::getTask).isInstanceOfSatisfying(CronTask.class,
+								task -> assertThat(task.getExpression()).isEqualTo("0 * * * * *")));
+	}
+
+	@Test
+	void looksForResultsToConfirmEveryMinute() {
+		contexts.withBean(MatchResultConfirmation.class, () -> mock(MatchResultConfirmation.class))
+				.withBean(MatchResultConfirmationJob.class)
 				.run(context -> assertThat(context.getBean(ScheduledTaskHolder.class).getScheduledTasks()).singleElement()
 						.extracting(ScheduledTask::getTask).isInstanceOfSatisfying(CronTask.class,
 								task -> assertThat(task.getExpression()).isEqualTo("0 * * * * *")));

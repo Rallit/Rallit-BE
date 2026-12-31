@@ -8,6 +8,7 @@ import com.rallit.global.security.authentication.UserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import org.springframework.http.ResponseEntity;
@@ -19,8 +20,11 @@ public interface AdminPaymentSwagger {
 			summary = "입금 확인 대기 목록",
 			description = "호스트가 수락해 입금을 기다리는 신청 목록입니다. 확인 대기(PAYMENT_REPORTED)가 [입금했어요]를 누른 순으로 먼저 나오고, "
 					+ "그 아래에 입금 대기(PAYMENT_PENDING)가 입금 기한이 빠른 순으로 나옵니다. "
-					+ "통장 내역의 보낸 분 이름과 금액을 depositorName, amount와 맞춰 봅니다.")
+					+ "통장 내역의 보낸 분 이름과 금액을 depositorName, amount와 맞춰 봅니다. "
+					+ "부를 때마다 운영자가 목록에 나온 신청자의 정보를 조회했다는 기록이 남습니다.")
 	ResponseEntity<ApiResponse<PageResponse<AdminPaymentResponse>>> awaiting(
+			@Parameter(hidden = true) UserDetails principal,
+			HttpServletRequest request,
 			@Min(0) @Max(10_000) int page,
 			@Min(1) @Max(50) int size);
 
@@ -34,6 +38,7 @@ public interface AdminPaymentSwagger {
 					+ "남녀 자리가 모두 차면 매치가 확정(CONFIRMED)되고 참가자에게 매치 확정 알림이 갑니다.")
 	ResponseEntity<ApiResponse<MatchApplicationPaymentResponse>> confirm(
 			@Parameter(hidden = true) UserDetails principal,
+			HttpServletRequest request,
 			@Parameter(description = "신청 ID") Long applicationId);
 
 	@Operation(
@@ -43,5 +48,7 @@ public interface AdminPaymentSwagger {
 					+ "확인 대기가 아니면 PAYMENT_NOT_REPORTED입니다. "
 					+ "경기가 시작됐으면 PAYMENT_REJECT_CLOSED이고, 확인 대기와 [입금했어요]를 누른 시각이 그대로 남습니다.")
 	ResponseEntity<ApiResponse<MatchApplicationPaymentResponse>> reject(
+			@Parameter(hidden = true) UserDetails principal,
+			HttpServletRequest request,
 			@Parameter(description = "신청 ID") Long applicationId);
 }

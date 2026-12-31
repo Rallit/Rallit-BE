@@ -128,7 +128,7 @@ class NotificationTransactionTest extends IntegrationTestSupport {
 	void sendsOneCancellationWhenTheHostAndAParticipantCancelTogether() throws Exception {
 		long applicationId = applications.apply(woman.getId(), matchId).applicationId();
 		applications.accept(host.getId(), matchId, applicationId);
-		payments.confirm(host.getId(), applicationId);
+		payments.confirm(host.getId(), "127.0.0.1", applicationId);
 
 		race(() -> applications.cancel(woman.getId(), applicationId, null),
 				() -> cancellation.cancelByHost(host.getId(), matchId, new MatchCancelRequest(MatchCancelReason.WEATHER, null)));

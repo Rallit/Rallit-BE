@@ -50,8 +50,6 @@ public class MatchDiscoveryService {
 	private static final Set<MatchStatus> HOST_LISTABLE_STATUSES =
 			EnumSet.of(MatchStatus.RECRUITING, MatchStatus.CONFIRMED);
 
-	private static final Set<MatchStatus> DETAIL_STATUSES = EnumSet.of(MatchStatus.RECRUITING, MatchStatus.CONFIRMED);
-
 	private final MatchRepository matches;
 	private final MatchApplicationRepository applications;
 	private final MatchApplicationEligibility eligibility;
@@ -126,11 +124,11 @@ public class MatchDiscoveryService {
 
 	public MatchDetailResponse detail(Long matchId, Long userId) {
 		var now = now();
-		var match = matches.findDiscoveryDetail(matchId, DETAIL_STATUSES, now)
+		var match = matches.findDiscoveryDetail(matchId)
 				.orElseThrow(() -> new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND));
 		var applicant = users.findById(userId).orElseThrow(() -> new GeneralException(ErrorStatus._UNAUTHORIZED));
 		var statuses = eligibility.reapplyBlockingStatuses(match, applicant);
-		requireDetailViewer(match, applicant, statuses);
+		requireDetailViewer(match, applicant, statuses, now);
 		boolean recruitmentOpen = MatchApplicationEligibility.closedReason(match, now).isEmpty();
 		var blockReason = recruitmentOpen ? eligibility.blockReason(match, applicant, now, statuses).orElse(null)
 				: MatchErrorStatus.MATCH_RECRUITMENT_CLOSED;
@@ -141,8 +139,9 @@ public class MatchDiscoveryService {
 				YearMonth.from(now.atZone(TimeConfig.SERVICE_ZONE)));
 	}
 
-	private void requireDetailViewer(Match match, User viewer, List<MatchApplicationStatus> viewerStatuses) {
-		if (match.getStatus() == MatchStatus.CONFIRMED && !match.getHost().getId().equals(viewer.getId())
+	private void requireDetailViewer(Match match, User viewer, List<MatchApplicationStatus> viewerStatuses,
+			Instant now) {
+		if (!match.isVisibleToEveryone(now) && !match.getHost().getId().equals(viewer.getId())
 				&& !viewerStatuses.contains(MatchApplicationStatus.CONFIRMED)) {
 			throw new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND);
 		}

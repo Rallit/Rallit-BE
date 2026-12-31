@@ -10,7 +10,7 @@ import com.rallit.global.config.TimeConfig;
 
 final class MatchNotificationText {
 
-	private static final DateTimeFormatter STARTS_AT = DateTimeFormatter.ofPattern("M.d(E) H'시'", Locale.KOREAN)
+	private static final DateTimeFormatter DATE_AND_HOUR = DateTimeFormatter.ofPattern("M.d(E) H'시'", Locale.KOREAN)
 			.withZone(TimeConfig.SERVICE_ZONE);
 
 	private static final DateTimeFormatter PAYMENT_DUE_AT = DateTimeFormatter.ofPattern("M.d(E) H:mm", Locale.KOREAN)
@@ -25,7 +25,11 @@ final class MatchNotificationText {
 
 	static String summary(Match match) {
 		var slot = match.getCourtSlot();
-		return STARTS_AT.format(slot.getStartsAt()) + " · " + slot.getCourt().getName();
+		return dateAndHour(slot.getStartsAt()) + " · " + slot.getCourt().getName();
+	}
+
+	static String dateAndHour(Instant instant) {
+		return DATE_AND_HOUR.format(instant);
 	}
 
 	static String dayAndHour(Instant startsAt, Instant now) {

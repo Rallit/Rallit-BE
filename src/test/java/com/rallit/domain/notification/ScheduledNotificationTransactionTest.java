@@ -27,6 +27,7 @@ import com.rallit.domain.court.entity.Court;
 import com.rallit.domain.court.repository.CourtRepository;
 import com.rallit.domain.court.repository.CourtSlotRepository;
 import com.rallit.domain.match.dto.request.MatchCancelRequest;
+import com.rallit.domain.match.dto.request.MatchGameRequest;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.entity.MatchProposal;
@@ -39,6 +40,7 @@ import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.match.service.MatchApplicationService;
 import com.rallit.domain.match.service.MatchCancellationService;
 import com.rallit.domain.match.service.MatchProposalService;
+import com.rallit.domain.match.service.MatchResultService;
 import com.rallit.domain.notification.repository.NotificationRepository;
 import com.rallit.domain.notification.repository.PushSubscriptionRepository;
 import com.rallit.domain.notification.service.ScheduledNotificationJob;
@@ -77,6 +79,7 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 	private static final Instant OPENED_AT = Instant.parse("2026-12-20T03:00:00Z");
 	private static final Instant EVENING_BEFORE = Instant.parse("2026-12-22T09:00:00Z");
 	private static final Instant STARTS_AT = Instant.parse("2026-12-23T05:00:00Z");
+	private static final Instant RESULT_CONFIRM_AT = STARTS_AT.plus(Duration.ofHours(2 + 72));
 
 	@Autowired private ScheduledNotificationJob job;
 	@Autowired private MatchCancellationService cancellation;
@@ -89,6 +92,7 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 	@Autowired private MatchApplicationRepository applications;
 	@Autowired private MatchProposalRepository matchProposals;
 	@Autowired private MatchProposalService proposals;
+	@Autowired private MatchResultService results;
 	@Autowired private EntityManager entityManager;
 	@Autowired private JdbcTemplate jdbc;
 	@Autowired private TransactionTemplate transaction;
@@ -121,6 +125,8 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 	@AfterEach
 	void tearDown() {
 		for (Long id : matchIds) {
+			jdbc.update("delete from match_game_player where match_game_id in (select id from match_game where match_id = ?)", id);
+			jdbc.update("delete from match_game where match_id = ?", id);
 			for (String table : List.of("notification", "match_proposal", "match_application")) {
 				jdbc.update("delete from " + table + " where match_id = ?", id);
 			}
@@ -285,6 +291,55 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 			assertThat(JsonPath.<Object>read(request.payload(), "$.applicationId")).isNull();
 			assertThat(JsonPath.<Object>read(request.payload(), "$.proposalId")).isNull();
 		}
+	}
+
+	@Test
+	void keepsTheResultReminderPushUntilTheResultIsConfirmed() throws Exception {
+		when(clock.instant()).thenReturn(RESULT_CONFIRM_AT.minus(Duration.ofHours(1)));
+		try (var push = new FakePushService()) {
+			subscriptions.save(push.subscription(member, "/phone"));
+
+			job.run();
+
+			var request = push.take();
+			assertThat(request.header("Ttl")).isEqualTo("3600");
+			assertThat(JsonPath.<String>read(request.payload(), "$.type")).isEqualTo("MATCH_RESULT_REMINDER");
+			assertThat(JsonPath.<Number>read(request.payload(), "$.matchId").longValue()).isEqualTo(matchId);
+			assertThat(JsonPath.<Object>read(request.payload(), "$.applicationId")).isNull();
+		}
+	}
+
+	@Test
+	void checksTheGamesAgainAfterWaitingForOneToBeRecorded() throws Exception {
+		when(clock.instant()).thenReturn(RESULT_CONFIRM_AT.minus(Duration.ofHours(24)));
+		try (var executor = Executors.newSingleThreadExecutor()) {
+			transaction.execute(status -> {
+				results.addGame(host.getId(), matchId, new MatchGameRequest(Set.of(host.getId()),
+						Set.of(member.getId()), Set.of(), null, null));
+				entityManager.flush();
+				var waiting = executor.submit(job::run);
+				assertThatThrownBy(() -> waiting.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+				return waiting;
+			}).get(10, TimeUnit.SECONDS);
+		}
+
+		assertThat(types(matchId)).isEmpty();
+	}
+
+	@Test
+	void neverRemindsWhenTheResultIsConfirmedWhileWaiting() throws Exception {
+		when(clock.instant()).thenReturn(RESULT_CONFIRM_AT.minusSeconds(1));
+		try (var executor = Executors.newSingleThreadExecutor()) {
+			transaction.execute(status -> {
+				matches.findByIdForUpdate(matchId);
+				var waiting = executor.submit(job::run);
+				assertThatThrownBy(() -> waiting.get(500, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+				when(clock.instant()).thenReturn(RESULT_CONFIRM_AT);
+				return waiting;
+			}).get(10, TimeUnit.SECONDS);
+		}
+
+		assertThat(types(matchId)).isEmpty();
 	}
 
 	@Test

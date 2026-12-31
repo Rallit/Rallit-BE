@@ -701,7 +701,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
 				status -> {
-					matchPaymentService.confirm(host.getId(), firstId);
+					matchPaymentService.confirm(host.getId(), "127.0.0.1", firstId);
 					confirmed.countDown();
 					await(release);
 				}));
@@ -1358,7 +1358,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(
 				status -> {
-					matchPaymentService.confirm(host.getId(), applicationId);
+					matchPaymentService.confirm(host.getId(), "127.0.0.1", applicationId);
 					paid.countDown();
 					await(release);
 				}));
@@ -1393,7 +1393,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 				}));
 		assertThat(confirmed.await(30, TimeUnit.SECONDS)).isTrue();
 		Future<Throwable> paying = executor.submit(
-				() -> catchThrowable(() -> matchPaymentService.confirm(host.getId(), awaitingId)));
+				() -> catchThrowable(() -> matchPaymentService.confirm(host.getId(), "127.0.0.1", awaitingId)));
 		awaitBlockedOnLock();
 		assertThat(paying).isNotDone();
 		release.countDown();
@@ -1635,7 +1635,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		accept(host, match, applicationId).andExpect(status().isOk());
 		passFinalDeadline(match);
 
-		Throwable failure = runWaitingOn(() -> matchPaymentService.confirm(host.getId(), applicationId),
+		Throwable failure = runWaitingOn(() -> matchPaymentService.confirm(host.getId(), "127.0.0.1", applicationId),
 				() -> finalDeadlineFollowUp.process(match.getId()));
 
 		assertThat(failure).isNull();
@@ -1652,7 +1652,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 		passFinalDeadline(match);
 
 		Throwable failure = runWaitingOn(() -> finalDeadlineFollowUp.process(match.getId()),
-				() -> matchPaymentService.confirm(host.getId(), applicationId));
+				() -> matchPaymentService.confirm(host.getId(), "127.0.0.1", applicationId));
 
 		assertThat(failure).isInstanceOfSatisfying(GeneralException.class, exception -> assertThat(exception.getCode())
 				.isEqualTo(MatchApplicationErrorStatus.PAYMENT_NOT_AWAITING));
@@ -1730,7 +1730,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 
 	private void confirmParticipant(User host, Match match, long applicationId) throws Exception {
 		accept(host, match, applicationId).andExpect(status().isOk());
-		matchPaymentService.confirm(host.getId(), applicationId);
+		matchPaymentService.confirm(host.getId(), "127.0.0.1", applicationId);
 	}
 
 	private ResultActions reject(User user, Match match, long applicationId) throws Exception {
