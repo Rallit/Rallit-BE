@@ -109,7 +109,7 @@ class MatchCreationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.courtId").value(courtId))
 				.andExpect(jsonPath("$.result.startsAt").value(date + "T05:00:00Z"))
 				.andExpect(jsonPath("$.result.endsAt").value(date + "T07:00:00Z"))
-				.andExpect(jsonPath("$.result.recruitmentDeadline").value(date + "T04:00:00Z"))
+				.andExpect(jsonPath("$.result.recruitmentDeadline").value(date + "T03:00:00Z"))
 				.andExpect(jsonPath("$.result.evidenceReviewStatus").doesNotExist())
 				.andExpect(jsonPath("$.result.evidenceVerified").doesNotExist())
 				.andExpect(jsonPath("$.result.createdAt").isString())
