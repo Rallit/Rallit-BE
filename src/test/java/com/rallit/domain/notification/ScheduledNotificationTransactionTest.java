@@ -39,6 +39,7 @@ import com.rallit.domain.match.repository.MatchProposalRepository;
 import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.match.service.MatchApplicationService;
 import com.rallit.domain.match.service.MatchCancellationService;
+import com.rallit.domain.match.service.MatchFinalDeadlineFollowUpJob;
 import com.rallit.domain.match.service.MatchProposalService;
 import com.rallit.domain.match.service.MatchResultService;
 import com.rallit.domain.notification.repository.NotificationRepository;
@@ -82,6 +83,7 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 	private static final Instant RESULT_CONFIRM_AT = STARTS_AT.plus(Duration.ofHours(2 + 72));
 
 	@Autowired private ScheduledNotificationJob job;
+	@Autowired private MatchFinalDeadlineFollowUpJob finalDeadlineJob;
 	@Autowired private MatchCancellationService cancellation;
 	@Autowired private MatchApplicationService participation;
 	@Autowired private PushSubscriptionRepository subscriptions;
@@ -359,6 +361,54 @@ class ScheduledNotificationTransactionTest extends IntegrationTestSupport {
 			assertThat(request.header("Ttl")).isEqualTo("3600");
 			assertThat(JsonPath.<String>read(request.payload(), "$.type")).isEqualTo("PROPOSAL_EXPIRED");
 			assertThat(JsonPath.<Number>read(request.payload(), "$.proposalId").longValue()).isEqualTo(proposalId);
+		}
+	}
+
+	@Test
+	void keepsTheFinalDeadlineConfirmationPushUntilTheStart() throws Exception {
+		when(clock.instant()).thenReturn(STARTS_AT.minus(Duration.ofHours(1)));
+		try (var push = new FakePushService()) {
+			subscriptions.save(push.subscription(host, "/host"));
+			subscriptions.save(push.subscription(member, "/phone"));
+
+			finalDeadlineJob.run();
+
+			var requests = List.of(push.take(), push.take());
+			assertThat(requests).extracting(FakePushService.Request::path).containsExactlyInAnyOrder("/host", "/phone");
+			assertThat(requests).allSatisfy(request -> {
+				assertThat(request.header("Ttl")).isEqualTo("3600");
+				assertThat(JsonPath.<String>read(request.payload(), "$.type")).isEqualTo("MATCH_CONFIRMED");
+			});
+		}
+	}
+
+	@Test
+	void keepsTheFinalDeadlineCancellationPushUntilTheStart() throws Exception {
+		jdbc.update("update match_application set status = 'CANCELED', closed_at = now() where match_id = ?", matchId);
+		when(clock.instant()).thenReturn(STARTS_AT.minus(Duration.ofMinutes(30)));
+		try (var push = new FakePushService()) {
+			subscriptions.save(push.subscription(host, "/host"));
+
+			finalDeadlineJob.run();
+
+			var request = push.take();
+			assertThat(request.header("Ttl")).isEqualTo("1800");
+			assertThat(JsonPath.<String>read(request.payload(), "$.type")).isEqualTo("MATCH_CANCELED");
+			assertThat(JsonPath.<Object>read(request.payload(), "$.applicationId")).isNull();
+		}
+	}
+
+	@Test
+	void neverPushesTheFinalDeadlineFollowUpAfterTheStart() throws Exception {
+		when(clock.instant()).thenReturn(STARTS_AT.plus(Duration.ofMinutes(30)));
+		try (var push = new FakePushService()) {
+			subscriptions.save(push.subscription(host, "/host"));
+			subscriptions.save(push.subscription(member, "/phone"));
+
+			finalDeadlineJob.run();
+
+			assertThat(types(matchId)).containsExactly("MATCH_CONFIRMED", "MATCH_CONFIRMED");
+			assertThat(push.takeWithin(500)).isNull();
 		}
 	}
 

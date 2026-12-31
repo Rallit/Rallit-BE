@@ -1,5 +1,6 @@
 package com.rallit.domain.notification.service;
 
+import java.time.Instant;
 import java.util.List;
 
 import com.rallit.domain.match.entity.Match;
@@ -86,26 +87,26 @@ public class MatchNotificationListener {
 
 	@EventListener
 	public void on(MatchEvent.MatchConfirmed event) {
-		notifyConfirmedParticipants(event.matchId());
+		notifyConfirmedParticipants(event.matchId(), null);
 	}
 
 	@EventListener
 	public void on(MatchEvent.MatchCanceled event) {
-		notifyCanceledApplicants(event.matchId());
+		notifyCanceledApplicants(event.matchId(), null);
 	}
 
 	@EventListener
 	public void on(MatchEvent.MatchConfirmedAtFinalDeadline event) {
-		notifyConfirmedParticipants(event.matchId());
-		notifyHost(NotificationType.MATCH_CONFIRMED, matches.getReferenceById(event.matchId()),
-				"경기 1시간 전이라 지금 인원으로 매치가 확정됐어요");
+		Match match = matches.getReferenceById(event.matchId());
+		notifyConfirmedParticipants(match.getId(), match.getCourtSlot().getStartsAt());
+		notifyHost(NotificationType.MATCH_CONFIRMED, match, "경기 1시간 전이라 지금 인원으로 매치가 확정됐어요");
 	}
 
 	@EventListener
 	public void on(MatchEvent.MatchCanceledAtFinalDeadline event) {
-		notifyCanceledApplicants(event.matchId());
-		notifyHost(NotificationType.MATCH_CANCELED, matches.getReferenceById(event.matchId()),
-				"경기 1시간 전까지 확정된 참가자가 없어 매치가 취소됐어요");
+		Match match = matches.getReferenceById(event.matchId());
+		notifyCanceledApplicants(match.getId(), match.getCourtSlot().getStartsAt());
+		notifyHost(NotificationType.MATCH_CANCELED, match, "경기 1시간 전까지 확정된 참가자가 없어 매치가 취소됐어요");
 	}
 
 	@EventListener
@@ -129,22 +130,24 @@ public class MatchNotificationListener {
 				Notification.dedupeKey(NotificationType.PROPOSAL_REJECTED, event.proposalId()));
 	}
 
-	private void notifyConfirmedParticipants(Long matchId) {
+	private void notifyConfirmedParticipants(Long matchId, Instant pushUntil) {
 		applications.findAllWithApplicantByMatchIdAndStatusIn(matchId, List.of(MatchApplicationStatus.CONFIRMED))
-				.forEach(application -> notifyApplicant(NotificationType.MATCH_CONFIRMED, application, "매치가 확정됐어요"));
+				.forEach(application -> notifyApplicant(NotificationType.MATCH_CONFIRMED, application, "매치가 확정됐어요",
+						pushUntil));
 	}
 
-	private void notifyCanceledApplicants(Long matchId) {
+	private void notifyCanceledApplicants(Long matchId, Instant pushUntil) {
 		applications.findAllWithApplicantByMatchIdAndStatusIn(matchId, List.of(MatchApplicationStatus.CANCELED))
 				.stream()
 				.filter(application -> application.getCancelReason() == MatchApplicationCancelReason.MATCH_CANCELED)
-				.forEach(application -> notifyApplicant(NotificationType.MATCH_CANCELED, application, "매치가 취소됐어요"));
+				.forEach(application -> notifyApplicant(NotificationType.MATCH_CANCELED, application, "매치가 취소됐어요",
+						pushUntil));
 	}
 
 	private void notifyHost(NotificationType type, Match match, String title) {
+		Instant startsAt = match.getCourtSlot().getStartsAt();
 		writer.save(Notification.of(type, match.getHost(), match, null, title, MatchNotificationText.summary(match),
-				Notification.dedupeKey(type.name(), match.getId(), match.getHost().getId(),
-						match.getCourtSlot().getStartsAt())));
+				Notification.dedupeKey(type.name(), match.getId(), match.getHost().getId(), startsAt)), startsAt);
 	}
 
 	private void notifyHost(NotificationType type, MatchApplication application, String title) {
@@ -153,7 +156,11 @@ public class MatchNotificationListener {
 	}
 
 	private void notifyApplicant(NotificationType type, MatchApplication application, String title) {
+		notifyApplicant(type, application, title, null);
+	}
+
+	private void notifyApplicant(NotificationType type, MatchApplication application, String title, Instant pushUntil) {
 		writer.save(Notification.of(type, application.getApplicant(), application, title,
-				MatchNotificationText.summary(application.getMatch())));
+				MatchNotificationText.summary(application.getMatch())), pushUntil);
 	}
 }
