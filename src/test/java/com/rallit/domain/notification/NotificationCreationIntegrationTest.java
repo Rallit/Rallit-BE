@@ -326,7 +326,7 @@ class NotificationCreationIntegrationTest extends IntegrationTestSupport {
 		entityManager.persist(slot);
 		var match = Match.builder().courtSlot(slot).host(host).matchTypes(Set.of(MatchType.DOUBLES))
 				.maleRecruitCount(2).femaleRecruitCount(1).participationFee(10000)
-				.recruitmentDeadline(startsAt.minus(Duration.ofHours(1))).build();
+				.recruitmentDeadline(startsAt.minus(Duration.ofHours(2))).build();
 		entityManager.persist(match);
 		entityManager.flush();
 		return match.getId();

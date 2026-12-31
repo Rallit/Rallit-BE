@@ -262,7 +262,7 @@ delete from notification where type in ('APPLICATION_EXPIRED', 'PAYMENT_DUE_SOON
 begin;
 lock table match_application;
 update match_application a
-set accept_due_at = least(a.created_at + interval '24 hours', s.starts_at - interval '1 hour')
+set accept_due_at = least(a.created_at + interval '24 hours', s.starts_at - interval '2 hours')
 from match m
 join court_slot s on s.id = m.court_slot_id
 where m.id = a.match_id and a.accept_due_at is null;

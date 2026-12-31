@@ -90,7 +90,7 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.matchId").value(matchId))
 				.andExpect(jsonPath("$.result.endsAt").value(date + "T03:00:00Z"))
-				.andExpect(jsonPath("$.result.recruitmentDeadline").value(date + "T00:00:00Z"))
+				.andExpect(jsonPath("$.result.recruitmentDeadline").value(date.minusDays(1) + "T23:00:00Z"))
 				.andExpect(jsonPath("$.result.canApply").value(true))
 				.andExpect(jsonPath("$.result.myApplicationStatus").value(nullValue()))
 				.andExpect(jsonPath("$.result.court.address").isString())
@@ -114,7 +114,7 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.match.startsAt").value(date + "T01:00:00Z"))
 				.andExpect(jsonPath("$.result.match.endsAt").value(date + "T03:00:00Z"))
-				.andExpect(jsonPath("$.result.match.recruitmentDeadline").value(date + "T00:00:00Z"));
+				.andExpect(jsonPath("$.result.match.recruitmentDeadline").value(date.minusDays(1) + "T23:00:00Z"));
 
 		assertThat(jdbc.queryForObject("select count(*) from match_application where match_id = ? and status = 'PENDING'",
 				Long.class, matchId)).isEqualTo(1L);
@@ -681,7 +681,7 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 				.minNtrp(new BigDecimal("2.5"))
 				.maxNtrp(new BigDecimal("3.5"))
 				.participationFee(3500)
-				.recruitmentDeadline(startsAt.minus(1, ChronoUnit.HOURS))
+				.recruitmentDeadline(startsAt.minus(2, ChronoUnit.HOURS))
 				.build();
 		entityManager.persist(match);
 		return match;

@@ -76,7 +76,7 @@ class MatchTimeZoneIntegrationTest extends IntegrationTestSupport {
 		mvc.perform(get("/api/v1/matches/{matchId}", seoulMorning).header("Authorization", auth))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.startsAt").value("2026-11-17T23:00:00Z"))
-				.andExpect(jsonPath("$.result.recruitmentDeadline").value("2026-11-17T22:00:00Z"));
+				.andExpect(jsonPath("$.result.recruitmentDeadline").value("2026-11-17T21:00:00Z"));
 	}
 
 	@Test
@@ -212,7 +212,7 @@ class MatchTimeZoneIntegrationTest extends IntegrationTestSupport {
 		entityManager.persist(slot);
 		var match = Match.builder().courtSlot(slot).host(host).matchTypes(Set.of(MatchType.SINGLES))
 				.maleRecruitCount(0).femaleRecruitCount(1).participationFee(10000)
-				.recruitmentDeadline(start.minus(Duration.ofHours(1))).build();
+				.recruitmentDeadline(start.minus(Duration.ofHours(2))).build();
 		entityManager.persist(match);
 		entityManager.flush();
 		entityManager.clear();

@@ -46,7 +46,7 @@ public final class RankingFixtures {
 		entityManager.persist(slot);
 		var match = Match.builder().courtSlot(slot).host(host).matchTypes(Set.of(MatchType.DOUBLES))
 				.maleRecruitCount(4).femaleRecruitCount(1).participationFee(10000).ranked(ranked)
-				.recruitmentDeadline(startsAt.minus(Duration.ofHours(1))).build();
+				.recruitmentDeadline(startsAt.minus(Duration.ofHours(2))).build();
 		entityManager.persist(match);
 		return match;
 	}

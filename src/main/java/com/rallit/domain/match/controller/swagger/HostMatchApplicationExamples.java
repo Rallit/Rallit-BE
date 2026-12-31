@@ -16,7 +16,7 @@ final class HostMatchApplicationExamples {
 			      "matchTypes": ["MIXED_DOUBLES"],
 			      "startsAt": "2026-11-14T05:00:00Z",
 			      "endsAt": "2026-11-14T07:00:00Z",
-			      "recruitmentDeadline": "2026-11-13T09:00:00Z",
+			      "recruitmentDeadline": "2026-11-14T03:00:00Z",
 			      "participationFee": 3500,
 			      "courtName": "장충테니스장",
 			      "courtNumber": "3",
@@ -292,7 +292,7 @@ final class HostMatchApplicationExamples {
 			  "result": {
 			    "matchId": 42,
 			    "status": "RECRUITING",
-			    "recruitmentDeadline": "2026-11-14T04:00:00Z",
+			    "recruitmentDeadline": "2026-11-14T03:00:00Z",
 			    "recruitmentExtendedAt": "2026-11-13T07:30:00Z"
 			  }
 			}

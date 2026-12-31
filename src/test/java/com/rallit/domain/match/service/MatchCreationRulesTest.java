@@ -24,12 +24,12 @@ class MatchCreationRulesTest {
 	private static final Instant NOW = Instant.parse("2026-11-20T03:00:00Z");
 
 	@Test
-	void derivesTheRecruitmentDeadlineOneHourBeforeStartAndSupportsMidnightEnd() {
+	void derivesTheRecruitmentDeadlineTwoHoursBeforeStartAndSupportsMidnightEnd() {
 		var schedule = MatchCreationRules.schedule(reservation("2026-11-21", "22:00", "24:00"), NOW);
 
 		assertThat(schedule.startsAt()).isEqualTo(Instant.parse("2026-11-21T13:00:00Z"));
 		assertThat(schedule.endsAt()).isEqualTo(Instant.parse("2026-11-21T15:00:00Z"));
-		assertThat(schedule.recruitmentDeadline()).isEqualTo(Instant.parse("2026-11-21T12:00:00Z"));
+		assertThat(schedule.recruitmentDeadline()).isEqualTo(Instant.parse("2026-11-21T11:00:00Z"));
 	}
 
 	@ParameterizedTest
@@ -40,7 +40,7 @@ class MatchCreationRulesTest {
 	}
 
 	@ParameterizedTest
-	@CsvSource({"2026-11-19, 14:00", "2026-11-20, 11:00", "2026-11-20, 13:00"})
+	@CsvSource({"2026-11-19, 14:00", "2026-11-20, 11:00", "2026-11-20, 14:00"})
 	void rejectsPastStartedOrTooSoonReservations(String date, String start) {
 		assertFails(() -> MatchCreationRules.schedule(reservation(date, start, "23:00"), NOW),
 				MatchErrorStatus.MATCH_START_TOO_SOON);
@@ -48,7 +48,7 @@ class MatchCreationRulesTest {
 
 	@Test
 	void acceptsAReservationThatStillLeavesRecruitmentTime() {
-		assertThatCode(() -> MatchCreationRules.schedule(reservation("2026-11-20", "14:00", "15:00"), NOW))
+		assertThatCode(() -> MatchCreationRules.schedule(reservation("2026-11-20", "15:00", "16:00"), NOW))
 				.doesNotThrowAnyException();
 	}
 

@@ -289,7 +289,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath(detailJson + ".examples['신청 가능'].value.result.court.facilities").doesNotExist())
         .andExpect(jsonPath(detailJson + ".examples['신청 가능'].value.result.court.kakaoPlaceId").value("8152837"))
         .andExpect(jsonPath(detailJson + ".examples['신청 가능'].value.result.recruitmentDeadline")
-            .value("2026-11-15T04:00:00Z"))
+            .value("2026-11-15T03:00:00Z"))
         .andExpect(jsonPath(detailJson + ".examples['확정된 매치'].value.result.matchStatus").value("CONFIRMED"))
         .andExpect(jsonPath(detailJson + ".examples['확정된 매치'].value.result.recruitmentOpen").value(false))
         .andExpect(jsonPath(detailJson + ".examples['확정된 매치'].value.result.applicationBlockReason")

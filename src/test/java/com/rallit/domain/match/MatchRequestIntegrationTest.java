@@ -236,7 +236,7 @@ class MatchRequestIntegrationTest extends IntegrationTestSupport {
 	void preservesMixedDatesAndSearchesOnlyMatchesStillOpenForApplications() throws Exception {
 		var today = LocalDate.ofInstant(clock.instant(), SEOUL);
 		var tomorrow = today.plusDays(1);
-		at(today.atTime(15, 30));
+		at(today.atTime(14, 30));
 		recruitMatch(today.atTime(14, 0), "11440", "37.560", "126.900", MatchType.SINGLES);
 		recruitMatch(today.atTime(16, 0), "11440", "37.560", "126.900", MatchType.SINGLES);
 		long todayExact = recruitMatch(today.atTime(17, 0), "11440", "37.560", "126.900", MatchType.SINGLES);
@@ -507,7 +507,7 @@ class MatchRequestIntegrationTest extends IntegrationTestSupport {
 		entityManager.persist(slot);
 		var match = Match.builder().courtSlot(slot).host(host).matchTypes(Set.of(type))
 				.maleRecruitCount(1).femaleRecruitCount(1).participationFee(10000)
-				.recruitmentDeadline(startsAt.minus(Duration.ofHours(1))).build();
+				.recruitmentDeadline(startsAt.minus(Duration.ofHours(2))).build();
 		entityManager.persist(match);
 		entityManager.flush();
 		jdbc.update("update match set status = 'RECRUITING' where id = ?", match.getId());

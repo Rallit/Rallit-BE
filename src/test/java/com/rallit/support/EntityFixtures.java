@@ -75,7 +75,7 @@ public final class EntityFixtures {
 
 	public static MatchApplication matchApplication(Match match, User applicant) {
 		return MatchApplication.create(match, applicant, MATCH_STARTS_AT.minus(Duration.ofDays(3)),
-				match.getCourtSlot().getStartsAt().minus(Duration.ofHours(1)));
+				match.getCourtSlot().getStartsAt().minus(Duration.ofHours(2)));
 	}
 
 	public static void confirm(MatchApplication application, Instant confirmedAt) {

@@ -18,13 +18,13 @@ class MatchReminderTimingTest {
 	@CsvSource({
 			"2026-12-22T17:59:59.999999, 2026-12-23T14:00, ",
 			"2026-12-22T18:00:00, 2026-12-23T14:00, DAY_BEFORE",
-			"2026-12-23T11:59:59.999999, 2026-12-23T14:00, DAY_BEFORE",
-			"2026-12-23T12:00:00, 2026-12-23T14:00, TWO_HOURS_BEFORE",
-			"2026-12-23T13:59:59.999999, 2026-12-23T14:00, TWO_HOURS_BEFORE",
+			"2026-12-23T10:59:59.999999, 2026-12-23T14:00, DAY_BEFORE",
+			"2026-12-23T11:00:00, 2026-12-23T14:00, THREE_HOURS_BEFORE",
+			"2026-12-23T13:59:59.999999, 2026-12-23T14:00, THREE_HOURS_BEFORE",
 			"2026-12-23T14:00:00, 2026-12-23T14:00, ",
 			"2026-12-22T17:59:59.999999, 2026-12-23T00:00, ",
 			"2026-12-22T18:00:00, 2026-12-23T00:00, DAY_BEFORE",
-			"2026-12-22T22:00:00, 2026-12-23T00:00, TWO_HOURS_BEFORE",
+			"2026-12-22T21:00:00, 2026-12-23T00:00, THREE_HOURS_BEFORE",
 			"2026-12-31T18:00:00, 2027-01-01T09:00, DAY_BEFORE"})
 	void picksTheReminderForTheMoment(LocalDateTime now, LocalDateTime startsAt, MatchReminderTiming expected) {
 		var timing = MatchReminderTiming.at(seoul(now), seoul(startsAt));
@@ -39,8 +39,8 @@ class MatchReminderTimingTest {
 
 		assertThat(MatchReminderTiming.DAY_BEFORE.covers(evening, startsAt)).isTrue();
 		assertThat(MatchReminderTiming.DAY_BEFORE.covers(evening.plusNanos(1000), startsAt)).isFalse();
-		assertThat(MatchReminderTiming.TWO_HOURS_BEFORE.covers(evening.plusNanos(1000), startsAt)).isTrue();
-		assertThat(MatchReminderTiming.TWO_HOURS_BEFORE.covers(null, startsAt)).isFalse();
+		assertThat(MatchReminderTiming.THREE_HOURS_BEFORE.covers(evening.plusNanos(1000), startsAt)).isTrue();
+		assertThat(MatchReminderTiming.THREE_HOURS_BEFORE.covers(null, startsAt)).isFalse();
 	}
 
 	@ParameterizedTest

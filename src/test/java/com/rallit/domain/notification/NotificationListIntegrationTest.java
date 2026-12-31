@@ -351,7 +351,7 @@ class NotificationListIntegrationTest extends IntegrationTestSupport {
 		entityManager.persist(slot);
 		var match = Match.builder().courtSlot(slot).host(host).matchTypes(Set.of(MatchType.DOUBLES))
 				.maleRecruitCount(2).femaleRecruitCount(1).participationFee(10000)
-				.recruitmentDeadline(STARTS_AT.minus(Duration.ofHours(1))).build();
+				.recruitmentDeadline(STARTS_AT.minus(Duration.ofHours(2))).build();
 		entityManager.persist(match);
 		return match;
 	}
