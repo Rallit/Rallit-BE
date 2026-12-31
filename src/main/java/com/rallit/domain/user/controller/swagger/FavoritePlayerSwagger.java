@@ -1,6 +1,8 @@
 package com.rallit.domain.user.controller.swagger;
 
+import com.rallit.domain.ranking.dto.FavoritePlayerResponse;
 import com.rallit.global.apiPayload.ApiResponse;
+import com.rallit.global.apiPayload.PageResponse;
 import com.rallit.global.security.authentication.UserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -9,6 +11,8 @@ import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
@@ -20,6 +24,64 @@ import org.springframework.http.ResponseEntity;
         schema = @Schema(implementation = ApiResponse.class),
         examples = @ExampleObject(value = UserSwagger.ONBOARDING_REQUIRED_EXAMPLE)))
 public interface FavoritePlayerSwagger {
+
+  @Operation(
+      summary = "관심 플레이어 목록 조회",
+      description = """
+          플레이어 랭킹(PLY-05-01) 위쪽의 관심 플레이어와 전체보기에서 씁니다. 내가 등록한 회원만 나옵니다.
+
+          - 순위, 변동, 포인트, 승률은 모두 이번 달 포인트순 기준이며 `GET /api/v1/rankings?period=MONTH`의 순위표와 같은 값입니다.
+          - 순위표의 순서로 나옵니다. 이번 달 순위가 없는 회원은 그 뒤에 최근에 등록한 순으로 나옵니다.
+          - 위쪽 카드의 한 줄은 다음 순서로 고르는 것을 추천합니다.
+            1. `winStreak`이 2 이상이면 "4연승"
+            2. `rankChange`가 양수면 "▲1", 음수면 "▼1"
+            3. `rank`가 있으면 "15위"
+            4. 모두 아니면 순위 없음 표시
+          - 전체보기의 인원수는 `totalElements`입니다. 0이면 관심 플레이어 추가하기(PLY-05-04)를 보여 줍니다.
+          - 탈퇴한 회원은 목록과 인원수에서 빠집니다.
+          - 등록하거나 해제하면 순서와 페이지가 밀리므로 첫 페이지부터 다시 부릅니다.
+          - 목록의 범위를 벗어난 `page`는 빈 `items`를 반환합니다. `page`는 10000까지 보낼 수 있고 그보다 크면 400입니다.
+          """)
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "200", description = "조회 성공", useReturnTypeSchema = true,
+      content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, examples = {
+          @ExampleObject(name = "관심 플레이어", value = """
+              {
+                "isSuccess": true,
+                "code": "COMMON200",
+                "message": "성공입니다.",
+                "result": {
+                  "items": [
+                    {"userId": 12, "nickname": "하린", "profileImageUrl": "/api/v1/users/12/profile-image", "rank": 1, "rankChange": 1, "points": 17, "winRate": 80, "winStreak": 4},
+                    {"userId": 7, "nickname": "도윤", "profileImageUrl": null, "rank": 5, "rankChange": -1, "points": 9, "winRate": 67, "winStreak": 0},
+                    {"userId": 27, "nickname": "서아", "profileImageUrl": null, "rank": null, "rankChange": null, "points": 0, "winRate": null, "winStreak": 0}
+                  ],
+                  "page": 0,
+                  "size": 20,
+                  "hasNext": false,
+                  "totalElements": 3
+                }
+              }
+              """),
+          @ExampleObject(name = "관심 플레이어 없음", value = """
+              {
+                "isSuccess": true,
+                "code": "COMMON200",
+                "message": "성공입니다.",
+                "result": {"items": [], "page": 0, "size": 20, "hasNext": false, "totalElements": 0}
+              }
+              """)
+      }))
+  @io.swagger.v3.oas.annotations.responses.ApiResponse(
+      responseCode = "400", description = "`page`, `size` 값 오류",
+      content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+          schema = @Schema(implementation = ApiResponse.class)))
+  ResponseEntity<ApiResponse<PageResponse<FavoritePlayerResponse>>> list(
+      @Parameter(hidden = true) UserDetails principal,
+      @Parameter(description = "0부터 시작하는 페이지")
+      @Min(0) @Max(10000) int page,
+      @Parameter(description = "페이지당 요청할 최대 항목 수")
+      @Min(1) @Max(50) int size);
 
   @Operation(
       summary = "관심 플레이어 등록",

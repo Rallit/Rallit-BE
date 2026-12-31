@@ -37,7 +37,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @SpringBootTest(properties = "RALLIT_ENV_FILE=.env.test-disabled")
 @AutoConfigureMockMvc
 class FavoritePlayerIntegrationTest extends IntegrationTestSupport {
-  private static final String FAVORITE = "/api/v1/users/me/favorite-players/{userId}";
+  private static final String FAVORITES = "/api/v1/users/me/favorite-players";
+  private static final String FAVORITE = FAVORITES + "/{userId}";
   private static final String PROFILE = "/api/v1/users/{userId}/profile";
 
   @Autowired MockMvc mvc;
@@ -218,7 +219,7 @@ class FavoritePlayerIntegrationTest extends IntegrationTestSupport {
   }
 
   private List<MockHttpServletRequestBuilder> requests() {
-    return List.of(put(FAVORITE, player.id()), delete(FAVORITE, player.id()));
+    return List.of(get(FAVORITES), put(FAVORITE, player.id()), delete(FAVORITE, player.id()));
   }
 
   private int statusAfterUnfinished(Runnable earlier) throws Exception {
