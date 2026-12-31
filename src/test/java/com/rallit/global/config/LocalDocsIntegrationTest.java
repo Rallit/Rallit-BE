@@ -142,6 +142,7 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
   void swaggerDocumentsRankings() throws Exception {
     String list = "$.paths['/api/v1/rankings'].get";
     String mine = "$.paths['/api/v1/rankings/me'].get";
+    String member = "$.paths['/api/v1/rankings/{userId}'].get";
     String previous = "$.paths['/api/v1/rankings/previous'].get";
     String player = "$.components.schemas.RankingPlayerResponse.properties";
     var docs = mvc.perform(get("/v3/api-docs"))
@@ -155,12 +156,16 @@ class LocalDocsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath(list + ".responses['200'].content['application/json'].examples['순위표'].value.result"
             + ".players.items[1].rank").value(2))
         .andExpect(jsonPath(mine + ".responses['200'].content['application/json'].examples['미참여']").exists())
+        .andExpect(jsonPath(member + ".parameters[*].name", containsInAnyOrder("userId", "period")))
+        .andExpect(jsonPath(member + ".parameters[?(@.name == 'period')].schema.default").value("MONTH"))
+        .andExpect(jsonPath(member + ".responses['200'].content['application/json'].examples['미참여']").exists())
+        .andExpect(jsonPath(member + ".responses['404']").exists())
         .andExpect(jsonPath(previous + ".parameters[?(@.name == 'period')].schema.default").value("WEEK"))
         .andExpect(jsonPath(previous + ".responses['200'].content['application/json'].examples['지난 순위 없음']")
             .exists())
         .andExpect(jsonPath(player + ".rankChange.type[*]", containsInAnyOrder("integer", "null")))
         .andExpect(jsonPath(player + ".profileImageUrl.type[*]", containsInAnyOrder("string", "null")));
-    for (String operation : new String[] {list, mine, previous}) {
+    for (String operation : new String[] {list, mine, member, previous}) {
       docs.andExpect(jsonPath(operation + ".tags[0]").value("랭킹"))
           .andExpect(jsonPath(operation + ".security[0].bearerAuth").exists())
           .andExpect(jsonPath(operation + ".responses['200'].content['application/json'].schema").exists())

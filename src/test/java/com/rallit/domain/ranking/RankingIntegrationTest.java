@@ -1,5 +1,6 @@
 package com.rallit.domain.ranking;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.when;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import com.jayway.jsonpath.JsonPath;
 import com.rallit.domain.auth.model.LoginTarget;
 import com.rallit.domain.auth.service.TokenSessionService;
 import com.rallit.domain.court.entity.Court;
@@ -303,6 +305,59 @@ class RankingIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.pointsToNextRank").value(3));
 	}
 
+	@ParameterizedTest
+	@EnumSource(RankingPeriod.class)
+	void showsAnotherMemberTheSameRankAsTheTable(RankingPeriod period) throws Exception {
+		confirmed(YESTERDAY, Map.of(me, MatchOutcome.WIN, rival, MatchOutcome.LOSS, third, MatchOutcome.DRAW));
+		confirmed(TODAY, Map.of(rival, MatchOutcome.WIN, third, MatchOutcome.LOSS));
+
+		request(LIST + "?period=" + period, me).andExpect(users(rival, me, third));
+		for (int index = 0; index < 3; index++) {
+			User member = List.of(rival, me, third).get(index);
+			String row = "$.result.players.items[" + index + "]";
+			String table = body(LIST + "?period=" + period, me);
+			var summary = request(LIST + "/" + member.getId() + "?period=" + period, me).andExpect(status().isOk());
+			for (String field : List.of("rank", "rankChange", "points", "wins", "draws", "losses", "matchCount")) {
+				summary.andExpect(jsonPath("$.result." + field).value((Object) JsonPath.read(table, row + "." + field)));
+			}
+			assertThat(body(LIST + "/" + member.getId() + "?period=" + period, me))
+					.isEqualTo(body(MINE + "?period=" + period, member));
+		}
+		request(LIST + "/" + rival.getId() + "?period=" + period, me)
+				.andExpect(jsonPath("$.result.rank").value(1))
+				.andExpect(jsonPath("$.result.rankChange").value(2))
+				.andExpect(jsonPath("$.result.points").value(5))
+				.andExpect(jsonPath("$.result.winRate").value(50));
+	}
+
+	@Test
+	void showsAnotherMembersRankOfTheChosenPeriod() throws Exception {
+		confirmed(seoul("2027-01-24T20:00"), Map.of(rival, MatchOutcome.WIN));
+
+		request(LIST + "/" + rival.getId(), me).andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.rank").value(1))
+				.andExpect(jsonPath("$.result.points").value(4));
+		request(LIST + "/" + rival.getId() + "?period=WEEK", me).andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.rank").value(nullValue()))
+				.andExpect(jsonPath("$.result.rankChange").value(nullValue()))
+				.andExpect(jsonPath("$.result.points").value(0))
+				.andExpect(jsonPath("$.result.winRate").value(nullValue()))
+				.andExpect(jsonPath("$.result.matchCount").value(0));
+	}
+
+	@Test
+	void hidesTheRankOfMembersWithoutAProfile() throws Exception {
+		confirmed(YESTERDAY, Map.of(rival, MatchOutcome.WIN));
+		jdbc.update("update users set status = 'WITHDRAWN' where id = ?", rival.getId());
+		User onboarding = User.signUp();
+		entityManager.persist(onboarding);
+
+		for (long id : new long[] {rival.getId(), onboarding.getId(), Long.MAX_VALUE}) {
+			request(LIST + "/" + id, me).andExpect(status().isNotFound())
+					.andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+		}
+	}
+
 	@Test
 	void showsAnEmptyRanking() throws Exception {
 		request(LIST + "?period=WEEK&size=3", me).andExpect(status().isOk())
@@ -417,7 +472,7 @@ class RankingIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {LIST, MINE, PREVIOUS})
+	@ValueSource(strings = {LIST, MINE, PREVIOUS, LIST + "/1"})
 	void isOnlyForMembersWhoFinishedOnboarding(String path) throws Exception {
 		mvc.perform(get(path)).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTH401"));
 		User onboarding = User.signUp();
@@ -429,7 +484,8 @@ class RankingIntegrationTest extends IntegrationTestSupport {
 
 	@ParameterizedTest
 	@ValueSource(strings = {LIST + "?period=YEAR", LIST + "?sort=WIN_RATE", LIST + "?page=-1", LIST + "?page=10001",
-			LIST + "?page=x", LIST + "?size=0", LIST + "?size=51", MINE + "?period=DAY", PREVIOUS + "?period=DAY"})
+			LIST + "?page=x", LIST + "?size=0", LIST + "?size=51", MINE + "?period=DAY", PREVIOUS + "?period=DAY",
+			LIST + "/x", LIST + "/1?period=DAY"})
 	void rejectsUnknownValues(String path) throws Exception {
 		request(path, me).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMON400"));
 	}
@@ -460,6 +516,10 @@ class RankingIntegrationTest extends IntegrationTestSupport {
 		entityManager.clear();
 		return mvc.perform(get(path).header("Authorization",
 				"Bearer " + sessions.login(user.getId(), LoginTarget.SERVICE).accessToken()));
+	}
+
+	private String body(String path, User user) throws Exception {
+		return request(path, user).andReturn().getResponse().getContentAsString();
 	}
 
 	private static ResultMatcher users(User... users) {
