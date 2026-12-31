@@ -21,10 +21,13 @@ import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.entity.MatchProposal;
 import com.rallit.domain.match.enums.MatchCancelReason;
+import com.rallit.domain.match.enums.MatchProposalStatus;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.match.service.MatchCancellationService;
 import com.rallit.domain.match.service.MatchFinalDeadlineFollowUp;
 import com.rallit.domain.match.service.MatchFinalDeadlineFollowUpJob;
+import com.rallit.domain.notification.service.ProposalExpiry;
+import com.rallit.domain.notification.service.ScheduledNotificationJob;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
 import com.rallit.global.config.TimeConfig;
@@ -50,6 +53,8 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 	@Autowired private MatchFinalDeadlineFollowUpJob job;
 	@Autowired private MatchFinalDeadlineFollowUp followUp;
 	@Autowired private MatchCancellationService cancellations;
+	@Autowired private ProposalExpiry proposalExpiry;
+	@Autowired private ScheduledNotificationJob notificationJob;
 	@Autowired private JdbcTemplate jdbc;
 	@Autowired private EntityManager entityManager;
 	@MockitoBean private Clock clock;
@@ -89,8 +94,7 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 		assertThat(applicationRow(confirmed)).containsEntry("status", "CONFIRMED");
 		assertThat(applicationRow(reported)).containsEntry("status", "EXPIRED");
 		assertThat(applicationRow(reported).get("payment_reported_at")).isNotNull();
-		assertThat(jdbc.queryForObject("select status from match_proposal where id = ?", String.class,
-				proposal.getId())).isEqualTo("EXPIRED");
+		assertThat(proposalStatus(proposal)).isEqualTo(MatchProposalStatus.EXPIRED);
 		assertThat(sent(match)).containsExactly(
 				new Row(payer, "APPLICATION_EXPIRED", "입금 확인 전에 매치가 지금 인원으로 확정돼 신청이 만료됐어요",
 						reported.getId()),
@@ -201,11 +205,29 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 		assertThat(instant(matchRow(match), "canceled_at")).isEqualTo(seoul("2026-12-23T14:00"));
 		assertThat(applicationRow(reported)).containsEntry("status", "EXPIRED").containsEntry("cancel_reason", null);
 		assertThat(applicationRow(reported).get("payment_reported_at")).isNotNull();
-		assertThat(jdbc.queryForObject("select status from match_proposal where id = ?", String.class,
-				proposal.getId())).isEqualTo("EXPIRED");
+		assertThat(proposalStatus(proposal)).isEqualTo(MatchProposalStatus.EXPIRED);
 		assertThat(sent(match)).containsExactly(
 				new Row(payer, "APPLICATION_EXPIRED", "경기 전까지 입금을 확인하지 못해 신청이 만료됐어요", reported.getId()),
 				new Row(host, "MATCH_CANCELED", "경기 1시간 전까지 확정된 참가자가 없어 매치가 취소됐어요", null));
+	}
+
+	@Test
+	void leavesTheOverdueProposalToTheProposalExpiryNotification() {
+		var match = open();
+		confirm(match, member(Gender.FEMALE));
+		var proposal = propose(match, member(Gender.MALE));
+
+		at("2026-12-23T13:00");
+		var due = proposalExpiry.findDueMatchIdsByDedupeKey();
+		job.run();
+		due.values().forEach(proposalExpiry::send);
+		notificationJob.run();
+
+		assertThat(jdbc.queryForObject("select status from match_proposal where id = ?", String.class,
+				proposal.getId())).isEqualTo("PENDING");
+		assertThat(proposalStatus(proposal)).isEqualTo(MatchProposalStatus.EXPIRED);
+		assertThat(sent(match)).filteredOn(row -> row.type().equals("PROPOSAL_EXPIRED"))
+				.containsExactly(new Row(host, "PROPOSAL_EXPIRED", "보낸 제안의 답장 기한이 지났어요", null));
 	}
 
 	private record Row(Long recipientId, String type, String title, String body, Long applicationId) {
@@ -230,6 +252,12 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 		now.set(seoul(time));
 		entityManager.flush();
 		entityManager.clear();
+	}
+
+	private MatchProposalStatus proposalStatus(MatchProposal proposal) {
+		entityManager.flush();
+		entityManager.clear();
+		return entityManager.find(MatchProposal.class, proposal.getId()).statusAt(now.get());
 	}
 
 	private Map<String, Object> matchRow(Match match) {

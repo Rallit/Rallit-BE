@@ -10,11 +10,9 @@ import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.enums.MatchApplicationCancelReason;
 import com.rallit.domain.match.enums.MatchApplicationExpireReason;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
-import com.rallit.domain.match.enums.MatchProposalStatus;
 import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.event.MatchEvent;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
-import com.rallit.domain.match.repository.MatchProposalRepository;
 import com.rallit.domain.match.repository.MatchRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -29,7 +27,6 @@ public class MatchFinalDeadlineFollowUp {
 
 	private final MatchRepository matches;
 	private final MatchApplicationRepository applications;
-	private final MatchProposalRepository proposals;
 	private final ApplicationEventPublisher events;
 	private final Clock clock;
 
@@ -68,7 +65,6 @@ public class MatchFinalDeadlineFollowUp {
 					});
 					events.publishEvent(new MatchEvent.ApplicationExpired(application.getId(), reason));
 				});
-		expireProposals(match, now);
 		events.publishEvent(new MatchEvent.MatchConfirmedAtFinalDeadline(match.getId()));
 	}
 
@@ -77,13 +73,7 @@ public class MatchFinalDeadlineFollowUp {
 		activeApplications.forEach(application -> application.expireIfOverdue(now).ifPresentOrElse(
 				reason -> events.publishEvent(new MatchEvent.ApplicationExpired(application.getId(), reason)),
 				() -> application.cancel(MatchApplicationCancelReason.MATCH_CANCELED, now)));
-		expireProposals(match, now);
 		events.publishEvent(new MatchEvent.MatchCanceledAtFinalDeadline(match.getId()));
-	}
-
-	private void expireProposals(Match match, Instant now) {
-		proposals.findAllByMatchIdAndStatusForUpdate(match.getId(), MatchProposalStatus.PENDING)
-				.forEach(proposal -> proposal.expire(now));
 	}
 
 	private Instant now() {
