@@ -1,6 +1,7 @@
 package com.rallit.domain.user.controller;
 
 import com.rallit.domain.user.controller.swagger.UserSwagger;
+import com.rallit.domain.user.dto.AccountResponse;
 import com.rallit.domain.user.dto.MatchPreferencesRequest;
 import com.rallit.domain.user.dto.NicknameAvailabilityResponse;
 import com.rallit.domain.user.dto.OnboardingRequest;
@@ -26,6 +27,13 @@ public class UserController implements UserSwagger {
   public ResponseEntity<ApiResponse<UserResponse>> me(
       @AuthenticationPrincipal UserDetails principal) {
     return ResponseEntity.ok(ApiResponse.onSuccess(users.getMe(principal.userId())));
+  }
+
+  @Override
+  @GetMapping("/me/account")
+  public ResponseEntity<ApiResponse<AccountResponse>> account(
+      @AuthenticationPrincipal UserDetails principal) {
+    return ResponseEntity.ok(ApiResponse.onSuccess(users.getAccount(principal.userId())));
   }
 
   @Override

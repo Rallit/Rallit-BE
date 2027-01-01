@@ -252,17 +252,18 @@ public class SecurityConfig {
                 .authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/users/me/favorite-areas",
                     "/api/v1/users/me/saved-times", "/api/v1/users/me/recent-conditions",
-                    "/api/v1/users/me/favorite-players")
+                    "/api/v1/users/me/favorite-players", "/api/v1/users/me/account",
+                    "/api/v1/users/me/refund-account")
                 .authenticated()
                 .requestMatchers(HttpMethod.PUT, "/api/v1/users/me/favorite-areas/{areaCode}",
                     "/api/v1/users/me/favorite-players/{userId}",
-                    "/api/v1/users/me/recent-conditions")
+                    "/api/v1/users/me/recent-conditions", "/api/v1/users/me/refund-account")
                 .authenticated()
                 .requestMatchers(HttpMethod.POST, "/api/v1/users/me/saved-times")
                 .authenticated()
                 .requestMatchers(HttpMethod.DELETE, "/api/v1/users/me/favorite-areas/{areaCode}",
                     "/api/v1/users/me/favorite-players/{userId}",
-                    "/api/v1/users/me/saved-times/{savedTimeId}")
+                    "/api/v1/users/me/saved-times/{savedTimeId}", "/api/v1/users/me/refund-account")
                 .authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/v1/cities", "/api/v1/cities/{cityCode}/areas")
                 .authenticated()

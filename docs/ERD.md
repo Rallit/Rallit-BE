@@ -11,6 +11,7 @@ erDiagram
     USERS ||--o{ USER_PREFERRED_MATCH_TYPE : prefers
     USERS ||--o{ USER_PREFERRED_TIME_SLOT : prefers
     USERS ||--o{ USER_ACTIVITY_AREAS : "active in"
+    USERS ||--o| USER_REFUND_ACCOUNT : "refunded to"
     USERS ||--o{ FAVORITE_PLAYER : registers
     USERS ||--o{ FAVORITE_PLAYER : "registered as"
     CITIES ||--o{ AREAS : contains
@@ -69,6 +70,12 @@ erDiagram
         varchar provider
         varchar provider_user_id
         varchar display_name
+    }
+    USER_REFUND_ACCOUNT {
+        bigint user_id PK,FK
+        varchar bank
+        varchar account_number
+        varchar account_holder
     }
     USER_PREFERRED_MATCH_TYPE {
         bigint user_id PK,FK
@@ -292,6 +299,7 @@ erDiagram
 - **참가 신청:** 신청 → 호스트 수락 → PG 결제 → 참가 확정 순서로 진행합니다. 성별 잔여석은 신청 시점의 성별 스냅샷(`applicant_gender`)으로 계산합니다.
 - **경기 제안:** 호스트가 회원에게 매치를 제안(`match_proposal`)하고, 회원이 수락하면 호스트의 추가 승인 없이 입금 대기 상태의 참가 신청이 생깁니다. 같은 매치에 수락 대기 중인 신청이 있으면 그 신청을 입금 대기로 바꿉니다. 제안을 수락해 생긴 신청은 환불 정책 동의를 결제 화면에서 받으므로 `refund_policy_agreed_at`이 비어 있습니다. 한 회원에게 같은 매치로 응답 대기나 거절 상태인 제안은 하나만 둘 수 있고, 수락한 제안은 다시 제안해도 수락으로 남습니다.
 - **경기 결과:** 경기가 끝난 뒤 72시간 동안 참가자가 함께 게임(`match_game`, `match_game_player`)을 적습니다. 그동안의 승패와 점수는 저장하지 않고 조회할 때 계산합니다. 72시간이 지나면 1분마다 도는 작업이 매치마다 `match_result`를, 회원마다 `match_result_player`를 저장합니다. 랭킹 매치가 아니면 게임에 이름이 있는 회원만 저장합니다. 게임 기록이 없거나 참가자의 3/4 이상이 신고하면(`match_result_report`) 무효 이유(`void_reason`)만 남기고 회원별 행은 두지 않습니다. 그래서 `match_result_player`의 행은 모두 유효한 결과입니다. `points`는 랭킹 매치에만 있습니다. 랭킹 매치에서 게임에 이름이 없는 사람은 노쇼이고, 다른 참가자가 참석으로 표시하면 `match_attendance`에 저장합니다.
+- **환불 계좌:** 회원마다 하나를 `user_refund_account`에 저장합니다. 계좌번호(`account_number`)는 AES-256-GCM으로 암호화하며, 키는 환경 변수 `DATA_ENCRYPTION_KEY`로 받습니다. 삭제하면 행을 지웁니다.
 - **관심 플레이어:** 회원이 등록한 다른 회원을 `favorite_player`에 저장합니다. 순위와 점수는 저장하지 않고 조회할 때 랭킹과 같은 방법으로 계산합니다. 등록된 회원이 탈퇴해도 행은 남고 조회에서 빠집니다.
 - **매칭 요청:** 사용자가 저장한 검색 조건을 `conditions`(JSONB)에 보관합니다. 만료 시각(`expires_at`)이 지나거나 삭제(`deleted_at`)되면 비활성 요청으로 봅니다.
 - **결제:** 결제 시도와 환불 이력을 분리하고, 결과 불명 상황을 위한 `UNKNOWN` 상태를 관리합니다.

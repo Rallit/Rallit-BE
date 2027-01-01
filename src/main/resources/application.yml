@@ -58,6 +58,8 @@ rallit:
   court:
     search:
       requests-per-minute: ${COURT_SEARCH_REQUESTS_PER_MINUTE:30}
+  encryption:
+    key: ${DATA_ENCRYPTION_KEY:}
   payment:
     account:
       bank-name: ${PAYMENT_ACCOUNT_BANK:}
