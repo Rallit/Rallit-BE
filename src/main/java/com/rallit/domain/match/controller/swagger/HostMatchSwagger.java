@@ -60,7 +60,7 @@ public interface HostMatchSwagger {
 
 					- 경기 시작 시각이 빠른 순이고, 같으면 매치 ID가 작은 순입니다. 하나도 없으면 빈 목록입니다.
 					- 항목은 홈의 매치 목록과 같은 형식입니다.
-					- `CONFIRMED`는 참가 확정 인원으로 자리가 모두 찬 매치이거나, 인원 미달 매치를 호스트가 지금 인원으로 확정했거나 경기 시작 2시간 전에 서버가 자동으로 확정한 매치입니다. 확정 뒤 참가자가 취소하면 모집 마감 전이면 다시 `RECRUITING`이 됩니다.
+					- `CONFIRMED`는 참가 확정 인원으로 자리가 모두 찬 매치이거나, 인원 미달 매치를 호스트가 지금 인원으로 확정했거나 경기 시작 2시간 전에 서버가 자동으로 확정한 매치입니다. 정원이 차서 확정된 매치에 빈자리가 생기거나 확정된 매치에 자리를 잡은 신청자(확인 대기·참가 확정)가 한 명도 남지 않으면, 모집 마감 전에는 다시 `RECRUITING`이 됩니다. 모집 마감 뒤에 한 명도 남지 않으면 `CANCELED`가 됩니다.
 					""")
 	@ApiResponses({
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공",
@@ -224,6 +224,8 @@ public interface HostMatchSwagger {
 					- 남은 새 신청(`PENDING`)과 입금 대기는 모두 만료(`EXPIRED`)됩니다. 거절이 아니므로 신청자의 재신청을 막지 않습니다.
 					  확인 대기는 지금 인원에 포함되고, 경기 시작 전까지 운영자가 입금을 확인하면 참가 확정됩니다.
 					- 응답 대기 중인 경기 제안도 모두 `EXPIRED`가 됩니다.
+					- 확정된 뒤 취소나 입금 안 됨으로 자리가 비면 호스트에게 알림이 갑니다. 자리를 잡은 신청자가 한 명도 남지 않으면
+					  모집 마감 전에는 다시 모집 중(`RECRUITING`)이 되고, 마감 뒤에는 매치가 취소(`NOT_ENOUGH_PLAYERS`)됩니다.
 					- 확정된 매치도 경기 시작 전까지 매치 취소 API로 취소할 수 있습니다.
 					""")
 	@ApiResponses({
@@ -247,7 +249,7 @@ public interface HostMatchSwagger {
 							examples = @ExampleObject(name = "매치 없음", value = HostMatchApplicationExamples.MATCH_NOT_FOUND))),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
 					description = "모집 중인 매치가 아니거나, 인원 미달 후속 조치를 고를 수 있는 상태가 아니거나, 모집 마감이 지났거나, "
-							+ "수락한 참가자가 없습니다.",
+							+ "자리를 잡은 신청자(확인 대기·참가 확정)가 없습니다.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ApiResponse.class), examples = {
 									@ExampleObject(name = "모집 중 아님", value = HostMatchApplicationExamples.MATCH_NOT_RECRUITING),

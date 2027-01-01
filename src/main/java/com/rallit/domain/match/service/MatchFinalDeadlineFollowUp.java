@@ -7,8 +7,6 @@ import java.util.List;
 
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchApplication;
-import com.rallit.domain.match.enums.MatchApplicationCancelReason;
-import com.rallit.domain.match.enums.MatchApplicationExpireReason;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.event.MatchEvent;
@@ -50,30 +48,12 @@ public class MatchFinalDeadlineFollowUp {
 				.filter(application -> MatchApplicationStatus.SEAT_OCCUPYING.contains(application.getStatus()))
 				.count();
 		if (occupiedCount == 0) {
-			cancel(match, activeApplications, now);
+			match.cancelWithoutParticipants(now);
+			events.publishEvent(new MatchEvent.MatchCanceledAtFinalDeadline(matchId));
 		} else {
-			confirm(match, occupiedCount, activeApplications, now);
+			match.confirmAtFinalDeadline(occupiedCount, now);
+			events.publishEvent(new MatchEvent.MatchConfirmedAtFinalDeadline(matchId));
 		}
-	}
-
-	private void confirm(Match match, int occupiedCount, List<MatchApplication> activeApplications, Instant now) {
-		match.confirmAtFinalDeadline(occupiedCount, now);
-		activeApplications.stream()
-				.filter(application -> MatchApplicationStatus.SEAT_WAITING.contains(application.getStatus()))
-				.forEach(application -> {
-					application.expire(now);
-					events.publishEvent(new MatchEvent.ApplicationExpired(application.getId(),
-							MatchApplicationExpireReason.CONFIRMED_AT_FINAL_DEADLINE));
-				});
-		events.publishEvent(new MatchEvent.MatchConfirmedAtFinalDeadline(match.getId()));
-	}
-
-	private void cancel(Match match, List<MatchApplication> activeApplications, Instant now) {
-		match.cancelAtFinalDeadline(now);
-		activeApplications.stream()
-				.filter(application -> MatchApplicationStatus.ACTIVE.contains(application.getStatus()))
-				.forEach(application -> application.cancel(MatchApplicationCancelReason.MATCH_CANCELED, now));
-		events.publishEvent(new MatchEvent.MatchCanceledAtFinalDeadline(match.getId()));
 	}
 
 	private Instant now() {

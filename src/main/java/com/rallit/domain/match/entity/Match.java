@@ -202,6 +202,10 @@ public class Match extends BaseEntity {
 		if (status != MatchStatus.CONFIRMED || confirmationType != MatchConfirmationType.FILLED) {
 			return;
 		}
+		reopen();
+	}
+
+	public void reopen() {
 		this.status = MatchStatus.RECRUITING;
 		this.confirmedAt = null;
 		this.confirmationType = null;
@@ -224,9 +228,9 @@ public class Match extends BaseEntity {
 		confirmCurrentPlayers(occupiedCount, confirmedAt);
 	}
 
-	public void cancelAtFinalDeadline(Instant canceledAt) {
-		if (status != MatchStatus.RECRUITING) {
-			throw new GeneralException(MatchErrorStatus.MATCH_NOT_RECRUITING);
+	public void cancelWithoutParticipants(Instant canceledAt) {
+		if (status != MatchStatus.RECRUITING && status != MatchStatus.CONFIRMED) {
+			throw new GeneralException(MatchErrorStatus.MATCH_NOT_CANCELABLE);
 		}
 		this.status = MatchStatus.CANCELED;
 		this.cancelReason = MatchCancelReason.NOT_ENOUGH_PLAYERS;

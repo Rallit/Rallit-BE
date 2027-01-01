@@ -75,6 +75,7 @@ public interface MatchApplicationSwagger {
 			summary = "참가 신청 취소",
 			description = "진행 중인 본인 신청(PENDING, PAYMENT_PENDING, PAYMENT_REPORTED, CONFIRMED)을 경기 시작 전까지 취소합니다. "
 					+ "확인 대기나 참가 확정인 신청을 취소하면 자리가 반환되고, 정원이 차서 확정된 매치는 모집 마감 전이면 다시 모집 중(RECRUITING)이 됩니다. "
+					+ "확정된 매치에 자리를 잡은 신청자가 한 명도 남지 않으면 모집 마감 전에는 다시 모집 중이 되고, 마감 뒤에는 매치가 취소(CANCELED)됩니다. "
 					+ "경기가 시작된 뒤에는 취소할 수 없습니다(APPLICATION_CANCEL_CLOSED). "
 					+ "이미 취소된 신청은 기존 취소 정보를 그대로 반환합니다. "
 					+ "MATCH_CANCELED는 매치 취소로 정리된 신청에만 쓰는 값이라 사유로 보낼 수 없습니다(INVALID_CANCEL_REASON).",

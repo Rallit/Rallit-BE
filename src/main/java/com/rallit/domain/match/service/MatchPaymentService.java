@@ -45,6 +45,8 @@ public class MatchPaymentService {
 	private final MatchProposalRepository proposals;
 	private final UserRepository users;
 	private final AdminAccessLogRepository accessLogs;
+	private final MatchApplicationEligibility eligibility;
+	private final MatchVacancyHandler vacancyHandler;
 	private final Clock clock;
 	private final ApplicationEventPublisher events;
 
@@ -70,12 +72,12 @@ public class MatchPaymentService {
 				.orElseThrow(() -> new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_FOUND));
 		MatchApplication application = lockOwnApplication(userId, applicationId);
 		Instant now = now();
-		if (hasOpenSeat(match, application.getApplicantGender())) {
+		if (eligibility.hasOpenSeat(match, application.getApplicantGender())) {
 			application.reportPayment(now);
 		} else {
 			application.reportPaymentWithoutSeat(now);
-			events.publishEvent(
-					new MatchEvent.ApplicationExpired(applicationId, MatchApplicationExpireReason.RECRUITMENT_FILLED));
+			events.publishEvent(new MatchEvent.ApplicationExpired(applicationId,
+					MatchApplicationExpireReason.RECRUITMENT_FILLED_AFTER_REPORT));
 		}
 		return MatchApplicationPaymentResponse.from(application);
 	}
@@ -105,13 +107,14 @@ public class MatchPaymentService {
 			throw new GeneralException(MatchApplicationErrorStatus.PAYMENT_CONFIRM_CLOSED);
 		}
 		Gender gender = application.getApplicantGender();
-		if (!MatchApplicationStatus.SEAT_OCCUPYING.contains(application.getStatus()) && !hasOpenSeat(match, gender)) {
+		if (!MatchApplicationStatus.SEAT_OCCUPYING.contains(application.getStatus())
+				&& !eligibility.hasOpenSeat(match, gender)) {
 			throw new GeneralException(MatchApplicationErrorStatus.SEAT_UNAVAILABLE);
 		}
 		application.confirmPayment(users.getReferenceById(adminId), now);
 		recordAccess(adminId, ipAddress, AdminAccessAction.PAYMENT_CONFIRM, application, now);
 		events.publishEvent(new MatchEvent.PaymentConfirmed(applicationId));
-		if (confirmedCount(match, gender) >= recruitCount(match, gender)) {
+		if (confirmedCount(match, gender) >= MatchApplicationEligibility.recruitCount(match, gender)) {
 			expireUnconfirmed(match, gender, now);
 		}
 		if (match.confirmIfFilled(confirmedCount(match, Gender.MALE), confirmedCount(match, Gender.FEMALE), now)) {
@@ -127,11 +130,16 @@ public class MatchPaymentService {
 		Match match = lockMatchOf(applicationId);
 		MatchApplication application = lockApplication(applicationId, match);
 		Instant now = now();
+		boolean matchConfirmed = match.getStatus() == MatchStatus.CONFIRMED;
 		application.rejectPaymentReport(now);
 		recordAccess(adminId, ipAddress, AdminAccessAction.PAYMENT_REJECT, application, now);
 		if (application.getStatus() == MatchApplicationStatus.EXPIRED) {
 			events.publishEvent(
 					new MatchEvent.ApplicationExpired(applicationId, MatchApplicationExpireReason.PAYMENT_NOT_RECEIVED));
+		}
+		if (matchConfirmed) {
+			events.publishEvent(new MatchEvent.ReportRejectedAfterMatchConfirmed(applicationId));
+			vacancyHandler.handle(match, now);
 		}
 		return MatchApplicationPaymentResponse.from(application);
 	}
@@ -165,18 +173,9 @@ public class MatchPaymentService {
 				});
 	}
 
-	private boolean hasOpenSeat(Match match, Gender gender) {
-		return applications.countByMatchIdAndApplicantGenderAndStatusIn(match.getId(), gender,
-				MatchApplicationStatus.SEAT_OCCUPYING) < recruitCount(match, gender);
-	}
-
 	private int confirmedCount(Match match, Gender gender) {
 		return (int) applications.countByMatchIdAndApplicantGenderAndStatusIn(match.getId(), gender,
 				List.of(MatchApplicationStatus.CONFIRMED));
-	}
-
-	private static int recruitCount(Match match, Gender gender) {
-		return gender == Gender.MALE ? match.getMaleRecruitCount() : match.getFemaleRecruitCount();
 	}
 
 	private Instant now() {

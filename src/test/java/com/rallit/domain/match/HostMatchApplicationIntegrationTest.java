@@ -1645,12 +1645,14 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void paymentConfirmWaitingOnFinalDeadlineCancelSeesCanceledApplication() throws Exception {
+	void paymentConfirmWaitingOnFinalDeadlineCancelSeesExpiredApplication() throws Exception {
 		User host = activeUser(Gender.MALE);
 		Match match = underCapacityMatch(host, 1, 1);
 		long applicationId = apply(activeUser(Gender.FEMALE), match);
 		accept(host, match, applicationId).andExpect(status().isOk());
 		passFinalDeadline(match);
+		jdbcTemplate.update("UPDATE match_application SET payment_due_at = ? WHERE id = ?",
+				Timestamp.from(clock.instant()), applicationId);
 
 		Throwable failure = runWaitingOn(() -> finalDeadlineFollowUp.process(match.getId()),
 				() -> matchPaymentService.confirm(host.getId(), "127.0.0.1", applicationId));
@@ -1659,7 +1661,7 @@ class HostMatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.isEqualTo(MatchApplicationErrorStatus.PAYMENT_NOT_AWAITING));
 		assertThat(jdbcTemplate.queryForMap("SELECT status, cancel_reason FROM match WHERE id = ?", match.getId()))
 				.containsEntry("status", "CANCELED").containsEntry("cancel_reason", "NOT_ENOUGH_PLAYERS");
-		assertThat(applicationRow(applicationId).get("cancel_reason")).isEqualTo("MATCH_CANCELED");
+		assertThat(applicationRow(applicationId)).containsEntry("status", "EXPIRED").containsEntry("cancel_reason", null);
 	}
 
 	@Test

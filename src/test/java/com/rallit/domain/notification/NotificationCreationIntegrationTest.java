@@ -142,8 +142,8 @@ class NotificationCreationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"PENDING", "PAYMENT_PENDING", "PAYMENT_REPORTED"})
-	void doesNotTellTheHostWhenAnUnconfirmedApplicationIsWithdrawn(String status) throws Exception {
+	@ValueSource(strings = {"PENDING", "PAYMENT_PENDING"})
+	void doesNotTellTheHostWhenAnApplicationWithoutASeatIsWithdrawn(String status) throws Exception {
 		long applicationId = apply(member, open(STARTS_AT));
 		entityManager.flush();
 		jdbc.update("update match_application set status = ? where id = ?", status, applicationId);

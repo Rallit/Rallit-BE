@@ -61,6 +61,8 @@ import com.zaxxer.hikari.HikariDataSource;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -680,7 +682,8 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 		assertThat(applicationStatus(seatedId)).isEqualTo("PAYMENT_REPORTED");
 		assertThat(applicationRow(lateId)).containsEntry("status", "EXPIRED")
 				.hasEntrySatisfying("closed_at", closedAt -> assertThat(closedAt).isNotNull());
-		assertThat(notificationTitles(late, "APPLICATION_EXPIRED")).containsExactly("모집 인원이 다 차서 신청이 만료됐어요");
+		assertThat(notificationTitles(late, "APPLICATION_EXPIRED")).containsExactly(
+				"자리가 먼저 차서 신청이 만료됐어요. 보낸 참가비는 환불해 드려요");
 	}
 
 	@Test
@@ -732,17 +735,10 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 		Match match = recruitingMatch(1, 3);
 		User paid = activeUser(Gender.FEMALE);
 		long paidId = reportedApplication(paid, match);
-		long missingId = reportedApplication(activeUser(Gender.FEMALE), match);
+		User missing = activeUser(Gender.FEMALE);
+		long missingId = reportedApplication(missing, match);
 		long unpaidId = acceptedApplication(activeUser(Gender.FEMALE), match);
-		Instant startsAt = clock.instant().plus(20, ChronoUnit.HOURS);
-		jdbcTemplate.update("""
-				UPDATE court_slot SET starts_at = ?, ends_at = ?
-				WHERE id = (SELECT court_slot_id FROM match WHERE id = ?)
-				""", Timestamp.from(startsAt), Timestamp.from(startsAt.plus(2, ChronoUnit.HOURS)), match.getId());
-		jdbcTemplate.update("UPDATE match SET recruitment_deadline = ? WHERE id = ?",
-				Timestamp.from(startsAt.minus(2, ChronoUnit.HOURS)), match.getId());
-
-		matchFollowUpService.confirmWithCurrentPlayers(host.getId(), match.getId());
+		confirmWithCurrentPlayers(match);
 		assertThat(matchStatus(match)).isEqualTo("CONFIRMED");
 		assertThat(applicationStatus(paidId)).isEqualTo("PAYMENT_REPORTED");
 		assertThat(applicationStatus(unpaidId)).isEqualTo("EXPIRED");
@@ -752,6 +748,75 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 
 		assertThat(matchStatus(match)).isEqualTo("CONFIRMED");
 		assertThat(notificationTypes(paid)).contains("PARTICIPATION_CONFIRMED");
+		assertThat(notificationTitles(host, "PARTICIPATION_CANCELED"))
+				.containsExactly(nicknameOf(missing) + "님의 입금이 확인되지 않아 자리가 비었어요");
+		assertThat(notificationTypes(host)).doesNotContain("MATCH_CANCELED");
+	}
+
+	@Test
+	void cancelingAReportReopensTheSeatAndTellsTheHost() throws Exception {
+		Match match = recruitingMatch(1, 1);
+		User waiting = activeUser(Gender.FEMALE);
+		long waitingId = paymentInfoSubmitted(waiting, match);
+		User leaving = activeUser(Gender.FEMALE);
+		long leavingId = reportedApplication(leaving, match);
+
+		cancel(leaving, leavingId).andExpect(status().isOk());
+
+		assertThat(notificationTitles(host, "PARTICIPATION_CANCELED"))
+				.containsExactly(nicknameOf(leaving) + "님이 참가를 취소했어요");
+		reportPayment(waiting, waitingId)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.status").value("PAYMENT_REPORTED"));
+		assertThat(matchStatus(match)).isEqualTo("RECRUITING");
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void confirmedMatchRecruitsAgainWhenEveryoneLeavesBeforeTheRecruitmentDeadline(boolean paid) throws Exception {
+		Match match = recruitingMatch(1, 2);
+		User canceling = activeUser(Gender.FEMALE);
+		long cancelingId = paid ? confirmedApplication(canceling, match) : reportedApplication(canceling, match);
+		long rejectedId = reportedApplication(activeUser(Gender.FEMALE), match);
+		confirmWithCurrentPlayers(match);
+
+		rejectReport(rejectedId).andExpect(status().isOk());
+		assertThat(matchStatus(match)).isEqualTo("CONFIRMED");
+		cancel(canceling, cancelingId).andExpect(status().isOk());
+
+		assertThat(jdbcTemplate.queryForMap("SELECT status, confirmed_at, confirmation_type FROM match WHERE id = ?",
+				match.getId()))
+				.containsEntry("status", "RECRUITING").containsEntry("confirmed_at", null)
+				.containsEntry("confirmation_type", null);
+		assertThat(notificationTitles(host, "PARTICIPATION_CANCELED")).hasSize(2);
+		assertThat(notificationTypes(host)).doesNotContain("MATCH_CANCELED");
+		apply(activeUser(Gender.FEMALE), match);
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {true, false})
+	void confirmedMatchIsCanceledWhenEveryoneLeavesAfterTheRecruitmentDeadline(boolean rejectedLast) throws Exception {
+		Match match = recruitingMatch(1, 2);
+		User canceling = activeUser(Gender.FEMALE);
+		long cancelingId = reportedApplication(canceling, match);
+		long rejectedId = reportedApplication(activeUser(Gender.FEMALE), match);
+		confirmWithCurrentPlayers(match);
+		startsAt(match, clock.instant().plus(1, ChronoUnit.HOURS));
+
+		if (rejectedLast) {
+			cancel(canceling, cancelingId).andExpect(status().isOk());
+			assertThat(matchStatus(match)).isEqualTo("CONFIRMED");
+			rejectReport(rejectedId).andExpect(status().isOk());
+		} else {
+			rejectReport(rejectedId).andExpect(status().isOk());
+			assertThat(matchStatus(match)).isEqualTo("CONFIRMED");
+			cancel(canceling, cancelingId).andExpect(status().isOk());
+		}
+
+		assertThat(jdbcTemplate.queryForMap("SELECT status, cancel_reason FROM match WHERE id = ?", match.getId()))
+				.containsEntry("status", "CANCELED").containsEntry("cancel_reason", "NOT_ENOUGH_PLAYERS");
+		assertThat(notificationTitles(host, "PARTICIPATION_CANCELED")).hasSize(2);
+		assertThat(notificationTitles(host, "MATCH_CANCELED")).containsExactly("남은 참가자가 없어 매치가 취소됐어요");
 	}
 
 	@Test
@@ -870,6 +935,20 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.recruitment.currentParticipantCount").value(2))
 				.andExpect(jsonPath("$.result.participants[1].applicationId").value(applicationId));
+	}
+
+	private void confirmWithCurrentPlayers(Match match) {
+		startsAt(match, clock.instant().plus(20, ChronoUnit.HOURS));
+		matchFollowUpService.confirmWithCurrentPlayers(host.getId(), match.getId());
+	}
+
+	private void startsAt(Match match, Instant startsAt) {
+		jdbcTemplate.update("""
+				UPDATE court_slot SET starts_at = ?, ends_at = ?
+				WHERE id = (SELECT court_slot_id FROM match WHERE id = ?)
+				""", Timestamp.from(startsAt), Timestamp.from(startsAt.plus(2, ChronoUnit.HOURS)), match.getId());
+		jdbcTemplate.update("UPDATE match SET recruitment_deadline = ? WHERE id = ?",
+				Timestamp.from(startsAt.minus(2, ChronoUnit.HOURS)), match.getId());
 	}
 
 	private long apply(User applicant, Match match) {
@@ -1003,6 +1082,10 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 		return jdbcTemplate.queryForList(
 				"SELECT title FROM notification WHERE recipient_user_id = ? AND type = ? ORDER BY id", String.class,
 				recipient.getId(), type);
+	}
+
+	private String nicknameOf(User user) {
+		return jdbcTemplate.queryForObject("SELECT nickname FROM users WHERE id = ?", String.class, user.getId());
 	}
 
 	private static void await(CountDownLatch latch) {
