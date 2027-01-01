@@ -198,6 +198,46 @@ class NotificationListIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void hidesAReceivedProposalOnceItsReplyIsDue() throws Exception {
+		long application = add(NotificationType.APPLICATION_ACCEPTED, me, application(open(other), me), NOW.minusSeconds(1));
+		var proposal = proposal(open(other), me);
+		long received = add(NotificationType.PROPOSAL_RECEIVED, me, proposal, NOW);
+
+		now.set(proposal.getReplyDueAt().minusMillis(1));
+		expectIds(list(me), received, application);
+		now.set(proposal.getReplyDueAt());
+		expectIds(list(me), application);
+		list(me, "size", "1").andExpect(jsonPath("$.result.items[*].notificationId", ids(application)))
+				.andExpect(jsonPath("$.result.hasNext").value(false))
+				.andExpect(jsonPath("$.result.totalElements").value(1));
+	}
+
+	@Test
+	void hidesAReceivedProposalExpiredBeforeItsReplyWasDue() throws Exception {
+		var proposal = proposal(open(other), me);
+		add(NotificationType.PROPOSAL_RECEIVED, me, proposal, NOW);
+		proposal.expire(NOW);
+
+		expectIds(list(me));
+	}
+
+	@Test
+	void keepsAnsweredProposalsAndTheHostsExpiryNoticeAfterTheReplyIsDue() throws Exception {
+		var accepted = proposal(open(other), me);
+		var rejected = proposal(open(other), me);
+		long acceptedId = add(NotificationType.PROPOSAL_RECEIVED, me, accepted, NOW.minusSeconds(1));
+		long rejectedId = add(NotificationType.PROPOSAL_RECEIVED, me, rejected, NOW);
+		accepted.accept(NOW);
+		rejected.reject(NOW);
+		var unanswered = proposal(open(other), me);
+		long expiredId = add(NotificationType.PROPOSAL_EXPIRED, other, unanswered, unanswered.getReplyDueAt());
+
+		now.set(unanswered.getReplyDueAt());
+		expectIds(list(me), rejectedId, acceptedId);
+		expectIds(list(other), expiredId);
+	}
+
+	@Test
 	void pagesFromTheLatestAndBreaksTiesById() throws Exception {
 		long first = add(NotificationType.APPLICATION_ACCEPTED, me, application(open(other), me), NOW);
 		long second = add(NotificationType.APPLICATION_ACCEPTED, me, application(open(other), me), NOW);
