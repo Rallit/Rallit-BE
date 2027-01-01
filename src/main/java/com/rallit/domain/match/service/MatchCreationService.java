@@ -35,7 +35,8 @@ public class MatchCreationService {
 
 	@Transactional
 	public MatchCreateResponse create(Long userId, MatchCreateRequest request) {
-		return MatchCreateResponse.from(open(userId, request.reservation(), request.recruitment(), false));
+		return MatchCreateResponse.from(open(userId, request.reservation(), request.recruitment(),
+				Boolean.TRUE.equals(request.ranked())));
 	}
 
 	@Transactional

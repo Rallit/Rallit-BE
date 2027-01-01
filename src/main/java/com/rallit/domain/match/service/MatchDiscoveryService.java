@@ -142,7 +142,8 @@ public class MatchDiscoveryService {
 	private void requireDetailViewer(Match match, User viewer, List<MatchApplicationStatus> viewerStatuses,
 			Instant now) {
 		if (!match.isVisibleToEveryone(now) && !match.getHost().getId().equals(viewer.getId())
-				&& viewerStatuses.stream().noneMatch(MatchApplicationStatus.SEAT_OCCUPYING::contains)) {
+				&& viewerStatuses.stream().noneMatch(MatchApplicationStatus.SEAT_OCCUPYING::contains)
+				&& !applications.existsExpiredOrClosedByMatchCancellation(match.getId(), viewer.getId())) {
 			throw new GeneralException(MatchErrorStatus.MATCH_NOT_FOUND);
 		}
 	}

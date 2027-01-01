@@ -344,6 +344,46 @@ class MatchProposalAcceptanceIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void showsWhenIWasProposedToOnAnApplicationCreatedByAccepting() throws Exception {
+		long proposalId = propose(open(startsAt));
+		Instant proposedAt = proposedAt(proposalId);
+		pass(Duration.ofHours(1));
+
+		long applicationId = longAt(accept(recipient, proposalId), "$.result.applicationId");
+
+		applicationDetail(applicationId)
+				.andExpect(jsonPath("$.result.proposedAt").value(proposedAt.toString()))
+				.andExpect(jsonPath("$.result.acceptedAt").value(now.get().toString()));
+	}
+
+	@Test
+	void showsWhenIWasProposedToOnMyOwnApplicationAfterAccepting() throws Exception {
+		long matchId = open(startsAt);
+		long applicationId = apply(matchId);
+		long proposalId = saveProposal(matchId);
+		applicationDetail(applicationId).andExpect(jsonPath("$.result.proposedAt").doesNotExist());
+
+		accept(recipient, proposalId).andExpect(status().isOk());
+
+		applicationDetail(applicationId)
+				.andExpect(jsonPath("$.result.proposedAt").value(proposedAt(proposalId).toString()));
+	}
+
+	@Test
+	void omitsTheProposedTimeWhenTheHostAcceptsMyApplication() throws Exception {
+		long matchId = open(startsAt);
+		long proposalId = propose(matchId);
+		long applicationId = apply(matchId);
+
+		answer(matchId, applicationId, "accept").andExpect(status().isOk());
+
+		assertThat(proposal(proposalId)).containsEntry("status", "ACCEPTED");
+		applicationDetail(applicationId)
+				.andExpect(jsonPath("$.result.status").value("PAYMENT_PENDING"))
+				.andExpect(jsonPath("$.result.proposedAt").doesNotExist());
+	}
+
+	@Test
 	void acceptsWithMyPendingApplicationPastItsOwnDeadline() throws Exception {
 		long matchId = open(startsAt);
 		long applicationId = apply(matchId);
@@ -543,6 +583,17 @@ class MatchProposalAcceptanceIntegrationTest extends IntegrationTestSupport {
 
 		proposals(list).andExpect(jsonPath("$.result.items[0].proposalId").value(proposalId))
 				.andExpect(jsonPath("$.result.items[0].proposalStatus").value("ACCEPTED"));
+	}
+
+	private ResultActions applicationDetail(long applicationId) throws Exception {
+		entityManager.flush();
+		entityManager.clear();
+		return mvc.perform(get("/api/v1/applications/{applicationId}", applicationId)
+				.header("Authorization", bearer(recipient))).andExpect(status().isOk());
+	}
+
+	private Instant proposedAt(long proposalId) {
+		return ((Timestamp) proposal(proposalId).get("created_at")).toInstant();
 	}
 
 	private ResultActions proposals(String list) throws Exception {

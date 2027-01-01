@@ -28,11 +28,11 @@ public record MatchDetailResponse(Long matchId, MatchStatus matchStatus, List<Ma
 		@Schema(description = "랭킹 매치 여부") boolean ranked,
 		Instant recruitmentDeadline,
 		@Schema(description = "모집 중이고 모집 마감과 최종 마감(경기 시작 2시간 전)이 모두 지나지 않았는지 여부. "
-				+ "확정된 매치는 마감 전이어도 false입니다.") boolean recruitmentOpen,
+				+ "확정되거나 취소된 매치는 마감 전이어도 false입니다.") boolean recruitmentOpen,
 		@Schema(description = "조회 시점에 현재 로그인 회원이 신청 가능한지 여부") boolean canApply,
 		@Schema(description = "신청 가능하면 null. 신청 불가 사유는 MATCH_RECRUITMENT_CLOSED, HOST_NOT_ALLOWED, "
 				+ "GENDER_NOT_RECRUITED, RECRUITMENT_FULL, APPLICATION_DUPLICATED, APPLICATION_REJECTED 중 하나입니다. "
-				+ "확정됐거나 경기가 시작된 매치는 MATCH_RECRUITMENT_CLOSED입니다.",
+				+ "확정·취소됐거나 경기가 시작된 매치는 MATCH_RECRUITMENT_CLOSED입니다.",
 				types = {"string", "null"}) String applicationBlockReason,
 		@Schema(description = "현재 로그인 회원의 진행 중인 신청 상태. PENDING 수락 대기, PAYMENT_PENDING 입금 대기, "
 				+ "PAYMENT_REPORTED 확인 대기, CONFIRMED 참가 확정. 신청하지 않았거나 거절, 취소, 만료된 신청만 있으면 null입니다.",

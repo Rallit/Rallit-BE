@@ -212,7 +212,7 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			join fetch s.court c
 			left join fetch c.area
 			join fetch m.host
-			where m.id = :id and m.status <> com.rallit.domain.match.enums.MatchStatus.CANCELED
+			where m.id = :id
 			""")
 	Optional<Match> findDiscoveryDetail(Long id);
 
