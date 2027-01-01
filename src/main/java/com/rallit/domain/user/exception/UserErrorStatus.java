@@ -7,6 +7,8 @@ import org.springframework.http.HttpStatus;
 
 @RequiredArgsConstructor
 public enum UserErrorStatus implements BaseErrorCode {
+  GENDER_CHANGE_NOT_ALLOWED(HttpStatus.CONFLICT, "GENDER_CHANGE_NOT_ALLOWED",
+      "진행 중인 매치나 참가 신청이 있어 성별을 바꿀 수 없습니다."),
   INVALID_ACTIVITY_AREA(HttpStatus.BAD_REQUEST, "COMMON400", "활동 지역을 확인해 주세요."),
   INVALID_FAVORITE_AREA(HttpStatus.BAD_REQUEST, "COMMON400", "즐겨찾기할 지역을 확인해 주세요."),
   INVALID_MATCH_PREFERENCES(HttpStatus.BAD_REQUEST, "COMMON400", "동성만 매칭과 혼합복식은 함께 선택할 수 없습니다."),

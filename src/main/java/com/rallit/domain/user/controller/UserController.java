@@ -4,6 +4,7 @@ import com.rallit.domain.user.controller.swagger.UserSwagger;
 import com.rallit.domain.user.dto.MatchPreferencesRequest;
 import com.rallit.domain.user.dto.NicknameAvailabilityResponse;
 import com.rallit.domain.user.dto.OnboardingRequest;
+import com.rallit.domain.user.dto.ProfileUpdateRequest;
 import com.rallit.domain.user.dto.ProposalSettingRequest;
 import com.rallit.domain.user.dto.UserResponse;
 import com.rallit.domain.user.service.UserService;
@@ -32,6 +33,15 @@ public class UserController implements UserSwagger {
   public ResponseEntity<ApiResponse<UserResponse>> completeOnboarding(
       @AuthenticationPrincipal UserDetails principal, @RequestBody OnboardingRequest request) {
     return ResponseEntity.ok(ApiResponse.onSuccess(users.completeOnboarding(principal.userId(), request)));
+  }
+
+  @Override
+  @PutMapping("/me/profile")
+  public ResponseEntity<ApiResponse<UserResponse>> updateProfile(
+      @AuthenticationPrincipal UserDetails principal,
+      @RequestBody ProfileUpdateRequest request) {
+    return ResponseEntity.ok(
+        ApiResponse.onSuccess(users.updateProfile(principal.userId(), request)));
   }
 
   @Override

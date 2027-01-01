@@ -69,7 +69,7 @@ public class MatchApplicationService {
 
 	@Transactional
 	public MatchApplicationCreateResponse apply(Long userId, Long matchId) {
-		User applicant = userRepository.findById(userId)
+		User applicant = userRepository.findByIdForUpdate(userId)
 				.orElseThrow(() -> new GeneralException(ErrorStatus._UNAUTHORIZED));
 		if (!applicant.isOnboardingCompleted()) {
 			throw new GeneralException(MatchApplicationErrorStatus.ONBOARDING_REQUIRED);
