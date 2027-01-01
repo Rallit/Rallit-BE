@@ -93,7 +93,7 @@ class ReservationScanImagesTest {
 	private static ReservationScanImages images(int maxImages) {
 		return new ReservationScanImages(new ReservationScanProperties(true, "test", URI.create("https://example.test"),
 				"claude-haiku-5-5", "low", 4096, Duration.ofSeconds(15), 0, 5, MAX_LONG_EDGE, MAX_IMAGE_TOKENS, maxImages,
-				new BigDecimal("0.10"), new BigDecimal("0.50")));
+				new BigDecimal("0.11"), new BigDecimal("0.55")));
 	}
 
 	private static int visualTokens(BufferedImage image) {

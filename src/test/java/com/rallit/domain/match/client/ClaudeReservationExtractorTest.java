@@ -151,6 +151,6 @@ class ClaudeReservationExtractorTest {
 	private ReservationScanProperties properties(String key) {
 		return new ReservationScanProperties(true, key,
 				URI.create("http://127.0.0.1:" + (server == null ? 1 : server.getAddress().getPort())), "claude-haiku-5-5",
-				"low", 4096, Duration.ofSeconds(5), 0, 5, 2576, 4784, 4, new BigDecimal("0.10"), new BigDecimal("0.50"));
+				"low", 4096, Duration.ofSeconds(5), 0, 5, 2576, 4784, 4, new BigDecimal("0.11"), new BigDecimal("0.55"));
 	}
 }
