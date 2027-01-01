@@ -1,6 +1,7 @@
 package com.rallit.domain.user.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -39,6 +40,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(properties = "RALLIT_ENV_FILE=.env.test-disabled")
 @AutoConfigureMockMvc
@@ -78,6 +81,7 @@ class ProfileSettingsIntegrationTest extends IntegrationTestSupport {
   @Autowired CourtSlotRepository courtSlots;
   @Autowired MatchRepository matches;
   @Autowired MatchApplicationService applications;
+  @Autowired PlatformTransactionManager transactions;
 
   private final List<Match> createdMatches = new ArrayList<>();
 
@@ -114,8 +118,9 @@ class ProfileSettingsIntegrationTest extends IntegrationTestSupport {
   }
 
   @Test
-  void keepsNtrpAndProposalSettingWhenProfileOmitsThem() throws Exception {
+  void keepsNtrpAndProposalSettingAndClearsPreferencesWhenProfileOmitsThem() throws Exception {
     var member = onboardedMember();
+    send(member, PREFERENCES, PREFERENCES_PAYLOAD).andExpect(status().isOk());
     send(member, PROPOSAL_SETTING, "{\"proposalEnabled\": false}").andExpect(status().isOk());
 
     send(member, PROFILE, """
@@ -125,6 +130,7 @@ class ProfileSettingsIntegrationTest extends IntegrationTestSupport {
         .andExpect(jsonPath("$.result.nickname").value(member.nickname()))
         .andExpect(jsonPath("$.result.proposalEnabled").value(false))
         .andExpect(jsonPath("$.result.profile.ntrp").value("4.0+"));
+    assertThat(storedSelectionCounts(member)).containsExactly(0L, 0L, 0L);
   }
 
   @Test
@@ -183,6 +189,29 @@ class ProfileSettingsIntegrationTest extends IntegrationTestSupport {
 
     applications.cancel(applicant.id(), applicationId, null);
     changeGender(applicant, "MALE").andExpect(status().isOk());
+  }
+
+  @Test
+  void blocksGenderChangeThatArrivesWhileAnApplicationIsBeingSaved() throws Exception {
+    var applicant = onboardedMember();
+    Match match = recruitingMatch(onboardedMember());
+    try (var executor = Executors.newSingleThreadExecutor()) {
+      var change = new TransactionTemplate(transactions).execute(status -> {
+        applications.apply(applicant.id(), match.getId());
+        var pending = executor.submit(() -> changeGender(applicant, "MALE"));
+        await().alias("gender change waits for the application").pollInSameThread().atMost(10, TimeUnit.SECONDS)
+            .until(() -> Boolean.TRUE.equals(jdbc.queryForObject("""
+                select exists (
+                    select 1 from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))
+                )
+                """, Boolean.class)));
+        return pending;
+      });
+      change.get(15, TimeUnit.SECONDS).andExpect(status().isConflict())
+          .andExpect(jsonPath("$.code").value("GENDER_CHANGE_NOT_ALLOWED"));
+    }
+    mvc.perform(get(ME).header("Authorization", applicant.bearer()))
+        .andExpect(jsonPath("$.result.profile.gender").value("FEMALE"));
   }
 
   @Test
@@ -414,6 +443,9 @@ class ProfileSettingsIntegrationTest extends IntegrationTestSupport {
     assertThat(storedProposalEnabled(pending)).isTrue();
 
     mvc.perform(put(PREFERENCES).contentType("application/json").content(PREFERENCES_PAYLOAD))
+        .andExpect(status().isUnauthorized());
+    mvc.perform(put(PROFILE).contentType("application/json")
+            .content(PROFILE_PAYLOAD.formatted(nickname(), "MALE")))
         .andExpect(status().isUnauthorized());
     mvc.perform(put(PROPOSAL_SETTING).contentType("application/json")
             .content("{\"proposalEnabled\": true}"))
