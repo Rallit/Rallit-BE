@@ -244,6 +244,18 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			Instant endsAt, MatchStatus excludedStatus);
 
 	@Query("""
+			select count(m) > 0 from Match m
+			join m.courtSlot s
+			where m.status in (com.rallit.domain.match.enums.MatchStatus.RECRUITING,
+				com.rallit.domain.match.enums.MatchStatus.CONFIRMED) and s.endsAt > :now
+			and (m.host.id = :userId or exists (
+				select a.id from MatchApplication a
+				where a.match.id = m.id and a.applicant.id = :userId and a.status in :applicationStatuses
+			))
+			""")
+	boolean existsOngoingByUserId(Long userId, Collection<MatchApplicationStatus> applicationStatuses, Instant now);
+
+	@Query("""
 			select m from Match m
 			join fetch m.host
 			left join fetch m.matchTypes

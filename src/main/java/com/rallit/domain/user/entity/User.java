@@ -175,6 +175,16 @@ public class User extends BaseEntity {
 				&& preferredTimeSlots.equals(profile.preferredTimeSlots());
 	}
 
+	public void updateProfile(String nickname, Gender gender, AgeGroup ageGroup, BigDecimal ntrp,
+			MatchPreferences preferences) {
+		requireActive();
+		this.nickname = nickname;
+		this.gender = gender;
+		this.ageGroup = ageGroup;
+		this.ntrp = ntrp;
+		applyMatchPreferences(preferences);
+	}
+
 	public void updateMatchPreferences(MatchPreferences preferences) {
 		requireActive();
 		applyMatchPreferences(preferences);

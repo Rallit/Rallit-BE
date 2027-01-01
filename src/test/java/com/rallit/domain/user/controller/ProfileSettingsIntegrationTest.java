@@ -11,10 +11,27 @@ import com.rallit.domain.auth.dto.internal.SocialIdentity;
 import com.rallit.domain.auth.model.LoginTarget;
 import com.rallit.domain.auth.model.OAuthProvider;
 import com.rallit.domain.auth.service.TokenSessionService;
+import com.rallit.domain.court.entity.Court;
+import com.rallit.domain.court.repository.CourtRepository;
+import com.rallit.domain.court.repository.CourtSlotRepository;
+import com.rallit.domain.match.entity.Match;
+import com.rallit.domain.match.repository.MatchRepository;
+import com.rallit.domain.match.service.MatchApplicationService;
+import com.rallit.domain.user.repository.UserRepository;
 import com.rallit.domain.user.service.UserRegistrationService;
+import com.rallit.support.EntityFixtures;
 import com.rallit.support.IntegrationTestSupport;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -29,6 +46,20 @@ class ProfileSettingsIntegrationTest extends IntegrationTestSupport {
   private static final String ME = "/api/v1/users/me";
   private static final String PREFERENCES = "/api/v1/users/me/preferences";
   private static final String PROPOSAL_SETTING = "/api/v1/users/me/proposal-setting";
+  private static final String PROFILE = "/api/v1/users/me/profile";
+  private static final String PROFILE_PAYLOAD = """
+      {
+        "nickname": "%s",
+        "gender": "%s",
+        "ageGroup": "THIRTIES",
+        "ntrp": "2.5",
+        "sameGenderOnly": false,
+        "preferredMatchTypes": ["DOUBLES", "RALLY"],
+        "activityAreaCodes": ["11440", "11410"],
+        "preferredTimeSlots": ["WEEKEND_MORNING"],
+        "proposalEnabled": false
+      }
+      """;
   private static final String PREFERENCES_PAYLOAD = """
       {
         "sameGenderOnly": false,
@@ -42,6 +73,137 @@ class ProfileSettingsIntegrationTest extends IntegrationTestSupport {
   @Autowired UserRegistrationService users;
   @Autowired TokenSessionService sessions;
   @Autowired JdbcTemplate jdbc;
+  @Autowired UserRepository userRepository;
+  @Autowired CourtRepository courts;
+  @Autowired CourtSlotRepository courtSlots;
+  @Autowired MatchRepository matches;
+  @Autowired MatchApplicationService applications;
+
+  private final List<Match> createdMatches = new ArrayList<>();
+
+  @AfterEach
+  void removeMatches() {
+    for (Match match : createdMatches) {
+      jdbc.update("DELETE FROM notification WHERE match_id = ?", match.getId());
+      jdbc.update("DELETE FROM match_application WHERE match_id = ?", match.getId());
+      jdbc.update("DELETE FROM match WHERE id = ?", match.getId());
+      jdbc.update("DELETE FROM court_slot WHERE id = ?", match.getCourtSlot().getId());
+      jdbc.update("DELETE FROM court WHERE id = ?", match.getCourtSlot().getCourt().getId());
+    }
+  }
+
+  @Test
+  void updatesProfileAndPreferencesTogether() throws Exception {
+    var member = onboardedMember();
+    String nickname = nickname();
+
+    send(member, PROFILE, PROFILE_PAYLOAD.formatted(nickname, "MALE"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result.nickname").value(nickname))
+        .andExpect(jsonPath("$.result.proposalEnabled").value(false));
+
+    mvc.perform(get(ME).header("Authorization", member.bearer()))
+        .andExpect(jsonPath("$.result.nickname").value(nickname))
+        .andExpect(jsonPath("$.result.proposalEnabled").value(false))
+        .andExpect(jsonPath("$.result.profile.gender").value("MALE"))
+        .andExpect(jsonPath("$.result.profile.ageGroup").value("THIRTIES"))
+        .andExpect(jsonPath("$.result.profile.ntrp").value("2.5"))
+        .andExpect(jsonPath("$.result.profile.tennisStartedOn").value("2024-11"))
+        .andExpect(jsonPath("$.result.profile.preferredMatchTypes.length()").value(2));
+    assertThat(storedSelectionCounts(member)).containsExactly(2L, 2L, 1L);
+  }
+
+  @Test
+  void keepsNtrpAndProposalSettingWhenProfileOmitsThem() throws Exception {
+    var member = onboardedMember();
+    send(member, PROPOSAL_SETTING, "{\"proposalEnabled\": false}").andExpect(status().isOk());
+
+    send(member, PROFILE, """
+        {"nickname": "%s", "gender": "FEMALE", "ageGroup": "TWENTIES"}
+        """.formatted(member.nickname()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result.nickname").value(member.nickname()))
+        .andExpect(jsonPath("$.result.proposalEnabled").value(false))
+        .andExpect(jsonPath("$.result.profile.ntrp").value("4.0+"));
+  }
+
+  @Test
+  void savesNothingWhenProfileIsInvalidOrNicknameIsTaken() throws Exception {
+    var member = onboardedMember();
+    var other = onboardedMember();
+    String valid = PROFILE_PAYLOAD.formatted(nickname(), "MALE");
+
+    send(member, PROFILE, PROFILE_PAYLOAD.formatted(other.nickname(), "MALE"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("NICKNAME_CONFLICT"));
+    send(member, PROFILE, PROFILE_PAYLOAD.formatted("한", "MALE")).andExpect(status().isBadRequest());
+    send(member, PROFILE, valid.replace("\"MALE\"", "null")).andExpect(status().isBadRequest());
+    send(member, PROFILE, valid.replace("\"THIRTIES\"", "null")).andExpect(status().isBadRequest());
+    send(member, PROFILE, valid.replace("2.5", "2.7")).andExpect(status().isBadRequest());
+    send(member, PROFILE, valid.replace("11440", "99999")).andExpect(status().isBadRequest());
+    send(member, PROFILE, valid.replace("\"sameGenderOnly\": false", "\"sameGenderOnly\": true")
+        .replace("DOUBLES", "MIXED_DOUBLES")).andExpect(status().isBadRequest());
+
+    mvc.perform(get(ME).header("Authorization", member.bearer()))
+        .andExpect(jsonPath("$.result.nickname").value(member.nickname()))
+        .andExpect(jsonPath("$.result.proposalEnabled").value(true))
+        .andExpect(jsonPath("$.result.profile.gender").value("FEMALE"))
+        .andExpect(jsonPath("$.result.profile.ageGroup").value("TWENTIES"))
+        .andExpect(jsonPath("$.result.profile.ntrp").value("4.0+"));
+    assertThat(storedSelectionCounts(member)).containsExactly(0L, 0L, 0L);
+  }
+
+  @Test
+  void givesANicknameToOnlyOneOfTheMembersChangingToItAtTheSameTime() throws Exception {
+    var members = List.of(onboardedMember(), onboardedMember());
+    String body = PROFILE_PAYLOAD.formatted(nickname(), "FEMALE");
+    var barrier = new CyclicBarrier(members.size());
+    List<Integer> statuses = new ArrayList<>();
+    try (var executor = Executors.newFixedThreadPool(members.size())) {
+      var results = members.stream().map(member -> executor.submit((Callable<Integer>) () -> {
+        barrier.await(10, TimeUnit.SECONDS);
+        return send(member, PROFILE, body).andReturn().getResponse().getStatus();
+      })).toList();
+      for (var result : results) {
+        statuses.add(result.get(30, TimeUnit.SECONDS));
+      }
+    }
+    assertThat(statuses).containsExactlyInAnyOrder(200, 409);
+  }
+
+  @Test
+  void blocksGenderChangeWhileAnApplicationIsOngoing() throws Exception {
+    var applicant = onboardedMember();
+    Match match = recruitingMatch(onboardedMember());
+    long applicationId = applications.apply(applicant.id(), match.getId()).applicationId();
+
+    changeGender(applicant, "MALE").andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("GENDER_CHANGE_NOT_ALLOWED"));
+    changeGender(applicant, "FEMALE").andExpect(status().isOk());
+
+    applications.cancel(applicant.id(), applicationId, null);
+    changeGender(applicant, "MALE").andExpect(status().isOk());
+  }
+
+  @Test
+  void blocksGenderChangeUntilTheHostedMatchEndsOrIsCanceled() throws Exception {
+    var host = onboardedMember();
+    Match ended = recruitingMatch(host);
+    changeGender(host, "MALE").andExpect(status().isConflict());
+    jdbc.update("UPDATE match SET status = 'CONFIRMED', confirmed_at = now(), confirmation_type = 'FILLED' WHERE id = ?",
+        ended.getId());
+    changeGender(host, "MALE").andExpect(status().isConflict());
+
+    Instant endsAt = Instant.now().minus(1, ChronoUnit.MINUTES);
+    jdbc.update("UPDATE court_slot SET starts_at = ?, ends_at = ? WHERE id = ?",
+        Timestamp.from(endsAt.minus(2, ChronoUnit.HOURS)), Timestamp.from(endsAt), ended.getCourtSlot().getId());
+    changeGender(host, "MALE").andExpect(status().isOk());
+
+    Match canceled = recruitingMatch(host);
+    changeGender(host, "FEMALE").andExpect(status().isConflict());
+    jdbc.update("UPDATE match SET status = 'CANCELED' WHERE id = ?", canceled.getId());
+    changeGender(host, "FEMALE").andExpect(status().isOk());
+  }
 
   @Test
   void savesMatchPreferencesLeftEmptyAtOnboarding() throws Exception {
@@ -242,6 +404,9 @@ class ProfileSettingsIntegrationTest extends IntegrationTestSupport {
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("COMMON403"))
         .andExpect(jsonPath("$.message").value("온보딩을 완료한 회원만 이용할 수 있습니다."));
+    send(pending, PROFILE, PROFILE_PAYLOAD.formatted(nickname(), "MALE"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("COMMON403"));
     send(pending, PROPOSAL_SETTING, "{\"proposalEnabled\": false}")
         .andExpect(status().isForbidden())
         .andExpect(jsonPath("$.code").value("COMMON403"));
@@ -253,6 +418,26 @@ class ProfileSettingsIntegrationTest extends IntegrationTestSupport {
     mvc.perform(put(PROPOSAL_SETTING).contentType("application/json")
             .content("{\"proposalEnabled\": true}"))
         .andExpect(status().isUnauthorized());
+  }
+
+  private ResultActions changeGender(Member member, String gender) throws Exception {
+    return send(member, PROFILE, PROFILE_PAYLOAD.formatted(member.nickname(), gender));
+  }
+
+  private Match recruitingMatch(Member member) {
+    var host = userRepository.findById(member.id()).orElseThrow();
+    Court court = courts.save(EntityFixtures.court());
+    Instant startsAt = Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.HOURS);
+    Match match = matches.save(EntityFixtures.match(
+        courtSlots.save(EntityFixtures.courtSlot(court, host, "1", startsAt)), host));
+    createdMatches.add(match);
+    jdbc.update("UPDATE match SET status = 'RECRUITING', recruitment_deadline = ? WHERE id = ?",
+        Timestamp.from(startsAt.minus(1, ChronoUnit.DAYS)), match.getId());
+    return match;
+  }
+
+  private static String nickname() {
+    return "p" + UUID.randomUUID().toString().replace("-", "").substring(0, 11);
   }
 
   private List<Long> storedSelectionCounts(Member member) {

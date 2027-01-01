@@ -1,10 +1,13 @@
 package com.rallit.domain.user.service;
 
+import com.rallit.domain.match.enums.MatchApplicationStatus;
+import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.region.entity.Area;
 import com.rallit.domain.region.repository.AreaRepository;
 import com.rallit.domain.user.dto.MatchPreferencesRequest;
 import com.rallit.domain.user.dto.NicknameAvailabilityResponse;
 import com.rallit.domain.user.dto.OnboardingRequest;
+import com.rallit.domain.user.dto.ProfileUpdateRequest;
 import com.rallit.domain.user.dto.ProposalSettingRequest;
 import com.rallit.domain.user.dto.UserResponse;
 import com.rallit.domain.user.entity.MatchPreferences;
@@ -36,6 +39,7 @@ public class UserService {
   private final UserRepository users;
   private final AreaRepository areas;
   private final SocialAccountRepository accounts;
+  private final MatchRepository matches;
   private final Clock clock;
 
   @Transactional(readOnly = true)
@@ -62,7 +66,28 @@ public class UserService {
       throw new GeneralException(UserErrorStatus.NICKNAME_CONFLICT);
     }
     user.completeOnboarding(profile);
-    flushOnboarding();
+    flushNickname();
+    return response(user);
+  }
+
+  @Transactional
+  public UserResponse updateProfile(Long userId, ProfileUpdateRequest request) {
+    User user = findActiveUserForUpdate(userId);
+    Set<Area> selectedAreas = resolveActivityAreas(request.activityAreaCodes());
+    MatchPreferences preferences = validated(() -> request.toPreferences(selectedAreas));
+    if (user.getGender() != request.gender()
+        && matches.existsOngoingByUserId(userId, MatchApplicationStatus.ACTIVE, clock.instant())) {
+      throw new GeneralException(UserErrorStatus.GENDER_CHANGE_NOT_ALLOWED);
+    }
+    if (users.isNicknameTakenByAnotherUser(request.nickname(), userId)) {
+      throw new GeneralException(UserErrorStatus.NICKNAME_CONFLICT);
+    }
+    user.updateProfile(request.nickname(), request.gender(), request.ageGroup(),
+        request.ntrpOr(user.getNtrp()), preferences);
+    if (request.proposalEnabled() != null) {
+      user.changeProposalEnabled(request.proposalEnabled());
+    }
+    flushNickname();
     return response(user);
   }
 
@@ -125,7 +150,7 @@ public class UserService {
     }
   }
 
-  private void flushOnboarding() {
+  private void flushNickname() {
     try {
       users.flush();
     } catch (DataIntegrityViolationException failure) {
