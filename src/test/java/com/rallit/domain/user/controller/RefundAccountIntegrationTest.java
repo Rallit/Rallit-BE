@@ -124,7 +124,9 @@ class RefundAccountIntegrationTest extends IntegrationTestSupport {
       "{\"bank\": \"SHINHAN\", \"accountNumber\": \"12345678901234567\", \"accountHolder\": \"정은수\"}",
       "{\"bank\": \"SHINHAN\", \"accountNumber\": \"110--123456789\", \"accountHolder\": \"정은수\"}",
       "{\"bank\": \"SHINHAN\", \"accountNumber\": \"11012345678a\", \"accountHolder\": \"정은수\"}",
-      "{\"bank\": \"SHINHAN\", \"accountNumber\": \"110123456789\", \"accountHolder\": \"  \"}"
+      "{\"bank\": \"SHINHAN\", \"accountNumber\": \"110123456789\", \"accountHolder\": \"  \"}",
+      "{\"bank\": \"SHINHAN\", \"accountNumber\": \"110123456789\", \"accountHolder\": \"정\\u0000은수\"}",
+      "{\"bank\": \"SHINHAN\", \"accountNumber\": \"110123456789\", \"accountHolder\": \"정\\n은수\"}"
   })
   void rejectsInvalidAccountsWithoutChangingTheSavedOne(String body) throws Exception {
     var member = onboardedMember();

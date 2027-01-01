@@ -103,7 +103,7 @@ chmod 600 .env
 | `REDIS_PASSWORD`, `REDIS_DATABASE` | Redis 인증 비밀번호와 논리 DB 번호. 앱 접속 주소는 Compose의 `redis:6379`로 고정 |
 | `REDIS_MEM_LIMIT`, `REDIS_MAXMEMORY` | 컨테이너 한도와 Redis 데이터 상한 |
 | `JWT_SERVICE_KEY`, `JWT_ADMIN_KEY` | 일반·운영자 인증용 독립된 서명 키 |
-| `DATA_ENCRYPTION_KEY` | 회원 계좌번호 암호화 키. Base64로 인코딩한 32바이트이며 비어 있거나 길이가 다르면 앱이 시작되지 않음. **바꾸거나 잃어버리면 저장된 계좌번호를 읽을 수 없으므로 서버 밖에도 안전하게 보관하고, 재배포할 때 새로 만들지 않음** |
+| `DATA_ENCRYPTION_KEY` | 회원 계좌번호 암호화 키. Base64로 인코딩한 32바이트이며 비어 있거나 길이가 다르면 앱이 시작되지 않음. **바꾸거나 잃어버리면 저장된 계좌번호를 읽을 수 없으므로 서버 밖에도 안전하게 보관하고, 재배포할 때 새로 만들지 않음**. 키를 잃어버리면 계좌 재등록과 삭제도 실패하므로 `user_refund_account`의 행을 모두 지우고 새 키로 배포한 뒤 회원에게 재등록을 안내함 |
 | `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URI` | 카카오 앱의 키 및 BE 콜백. Client Secret 활성화 앱은 해당 값 필수. 코트 검색(카카오 로컬)도 같은 REST API 키를 사용하며, 카카오 개발자 콘솔에서 카카오맵 사용을 활성화해야 함 |
 | `KAKAO_LOCAL_REST_API_KEY` | 선택. 코트 검색에 별도 키를 쓸 때 지정. 비워 두면 `KAKAO_REST_API_KEY`를 사용 |
 | `COURT_SEARCH_REQUESTS_PER_MINUTE` | 선택. 회원별 분당 코트 검색 한도(기본 30) |
