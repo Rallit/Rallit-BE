@@ -73,6 +73,44 @@ final class MatchDiscoveryExamples {
 			}
 			""";
 
+	static final String PAST_LIST = """
+			{
+			  "isSuccess": true,
+			  "code": "COMMON200",
+			  "message": "성공입니다.",
+			  "result": {
+			    "items": [{
+			      "result": "COMPLETED",
+			      "hosted": false,
+			      "applicationId": 31,
+			      "match": {
+			        "matchId": 42,
+			        "matchStatus": "CONFIRMED",
+			        "matchTypes": ["SINGLES"],
+			        "startsAt": "2026-11-15T05:00:00Z",
+			        "endsAt": "2026-11-15T07:00:00Z",
+			        "courtName": "랠릿 데모 마포 코트",
+			        "areaCode": "11440",
+			        "areaName": "마포구",
+			        "courtThumbnailUrl": "/api/v1/courts/1/thumbnail",
+			        "participationFee": 8000,
+			        "minNtrp": 2.5,
+			        "maxNtrp": 3.5,
+			        "currentParticipantCount": 2,
+			        "capacity": 2,
+			        "sameGenderOnly": true,
+			        "hostGender": "FEMALE",
+			        "ranked": false
+			      }
+			    }],
+			    "page": 0,
+			    "size": 20,
+			    "hasNext": false,
+			    "totalElements": 1
+			  }
+			}
+			""";
+
 	static final String EMPTY_LIST = """
 			{
 			  "isSuccess": true,

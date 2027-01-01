@@ -309,7 +309,7 @@ public class SecurityConfig {
                     "/api/v1/host/matches/*/applications",
                     "/api/v1/users/me/applications",
                     "/api/v1/users/me/applications/closed",
-                    "/api/v1/users/me/matches/finished",
+                    "/api/v1/users/me/matches/finished", "/api/v1/users/me/matches/past",
                     "/api/v1/users/me/proposals/received",
                     "/api/v1/users/me/proposals/sent",
                     "/api/v1/users/me/notifications", "/api/v1/web-push/public-key",
