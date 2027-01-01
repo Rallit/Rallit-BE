@@ -111,7 +111,9 @@ public class MatchApplicationService {
 				? matchApplicationRepository.findAllWithApplicantByMatchIdAndStatusIn(application.getMatch().getId(),
 						List.of(MatchApplicationStatus.CONFIRMED))
 				: List.of();
-		return MatchApplicationDetailResponse.of(application, confirmedApplications, paymentAccount);
+		Boolean seatAvailable = application.getStatus() == MatchApplicationStatus.PAYMENT_PENDING
+				? hasOpenSeat(application.getMatch(), application.getApplicantGender()) : null;
+		return MatchApplicationDetailResponse.of(application, confirmedApplications, seatAvailable, paymentAccount);
 	}
 
 	@Transactional
@@ -242,12 +244,15 @@ public class MatchApplicationService {
 	}
 
 	private void validateSeatAvailable(Match match, MatchApplication application) {
-		Gender gender = application.getApplicantGender();
-		int recruitCount = gender == Gender.MALE ? match.getMaleRecruitCount() : match.getFemaleRecruitCount();
-		if (matchApplicationRepository.countByMatchIdAndApplicantGenderAndStatusIn(match.getId(), gender,
-				MatchApplicationStatus.SEAT_OCCUPYING) >= recruitCount) {
+		if (!hasOpenSeat(match, application.getApplicantGender())) {
 			throw new GeneralException(MatchApplicationErrorStatus.SEAT_UNAVAILABLE);
 		}
+	}
+
+	private boolean hasOpenSeat(Match match, Gender gender) {
+		int recruitCount = gender == Gender.MALE ? match.getMaleRecruitCount() : match.getFemaleRecruitCount();
+		return matchApplicationRepository.countByMatchIdAndApplicantGenderAndStatusIn(match.getId(), gender,
+				MatchApplicationStatus.SEAT_OCCUPYING) < recruitCount;
 	}
 
 	private PageResponse<MyMatchApplicationListItemResponse> listResponse(Page<MatchApplication> applications) {

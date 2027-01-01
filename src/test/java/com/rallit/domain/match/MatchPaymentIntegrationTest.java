@@ -684,6 +684,25 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void applicationDetailTellsPendingApplicantsWhetherASeatIsLeft() throws Exception {
+		Match match = recruitingMatch(1, 1);
+		User waiting = activeUser(Gender.FEMALE);
+		long waitingId = paymentInfoSubmitted(waiting, match);
+		reportedApplication(activeUser(Gender.MALE), match);
+		applicationDetail(waiting, waitingId).andExpect(jsonPath("$.result.payment.seatAvailable").value(true));
+
+		User seated = activeUser(Gender.FEMALE);
+		long seatedId = reportedApplication(seated, match);
+
+		applicationDetail(waiting, waitingId).andExpect(jsonPath("$.result.payment.seatAvailable").value(false));
+		applicationDetail(seated, seatedId).andExpect(jsonPath("$.result.payment.seatAvailable").doesNotExist());
+
+		rejectReport(seatedId).andExpect(status().isOk());
+
+		applicationDetail(waiting, waitingId).andExpect(jsonPath("$.result.payment.seatAvailable").value(true));
+	}
+
+	@Test
 	void seatsHeldByReportsKeepTheMatchRecruitingAndReopenWhenAReportIsRejected() throws Exception {
 		Match match = recruitingMatch(1, 1);
 		User waiting = activeUser(Gender.FEMALE);
@@ -905,6 +924,11 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 
 	private ResultActions detail(User user, Match match) throws Exception {
 		return mvc.perform(get("/api/v1/matches/{matchId}", match.getId()).header("Authorization", bearer(user)));
+	}
+
+	private ResultActions applicationDetail(User user, long applicationId) throws Exception {
+		return mvc.perform(get("/api/v1/applications/{applicationId}", applicationId)
+				.header("Authorization", bearer(user))).andExpect(status().isOk());
 	}
 
 	private ResultActions confirmPayment(long applicationId) throws Exception {
