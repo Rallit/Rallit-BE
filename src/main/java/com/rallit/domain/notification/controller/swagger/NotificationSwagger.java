@@ -42,16 +42,16 @@ public interface NotificationSwagger {
 					| `type` | 받는 사람 | 누르면 이동할 화면 | 쓰는 값 |
 					| --- | --- | --- | --- |
 					| `APPLICATION_RECEIVED` 신청 도착 | 호스트 | 신청자 관리(MCH-02-01) | `matchId` |
-					| `PARTICIPATION_CANCELED` 참가 취소 | 호스트 | 신청자 관리(MCH-02-01) | `matchId` |
+					| `PARTICIPATION_CANCELED` 참가 취소(확인 대기·참가 확정), 확정된 매치의 입금 안 됨 | 호스트 | 신청자 관리(MCH-02-01) | `matchId` |
 					| `APPLICATION_ACCEPTED` 신청 수락 | 신청자 | 신청 상세(MCH-03-02) | `applicationId` |
 					| `APPLICATION_REJECTED` 신청 거절 | 신청자 | 신청 상세 | `applicationId` |
-					| `APPLICATION_EXPIRED` 신청 만료(수락·입금 기한 지남, 경기 시작 전 입금 미확인, 입금 안 됨, 자리 마감, 지금 인원으로 진행, 경기 2시간 전 자동 진행) | 신청자 | 신청 상세 | `applicationId` |
-					| `PAYMENT_DUE_SOON` 입금 기한 3시간 전(수락할 때 3시간 이하로 남았으면 보내지 않음) | 입금 대기 신청자 | 입금 안내(MCH-03-08) | `applicationId` |
+					| `APPLICATION_EXPIRED` 신청 만료(수락·입금 기한 지남, 경기 시작 전 입금 미확인, 입금 안 됨, 자리 마감, 지금 인원으로 진행) | 신청자 | 신청 상세 | `applicationId` |
+					| `PAYMENT_DUE_SOON` 입금 기한 3시간 전(수락할 때 3시간 이하로 남았거나 자리가 찼으면 보내지 않음) | 입금 대기 신청자 | 입금 안내(MCH-03-08) | `applicationId` |
 					| `PARTICIPATION_CONFIRMED` 입금 확인(참가 확정) | 신청자 | 참가 확정(MCH-03-05) | `applicationId` |
 					| `MATCH_CONFIRMED` 매치 확정 | 확정된 참가자 | 신청 상세 | `applicationId` |
 					| `MATCH_CONFIRMED` 경기 2시간 전 자동 진행 | 호스트(`category`가 `HOSTING`) | 신청자 관리(MCH-02-01) | `matchId` |
 					| `MATCH_CANCELED` 매치 취소 | 확정된 참가자, 수락을 기다리던 신청자 | 취소된 매치의 신청 상세(MCH-04-05) | `applicationId` |
-					| `MATCH_CANCELED` 경기 2시간 전 자동 종료 | 호스트(`category`가 `HOSTING`) | 신청자 관리(MCH-02-01) | `matchId` |
+					| `MATCH_CANCELED` 경기 2시간 전 자동 종료, 모집 마감 뒤 남은 참가자 없음 | 호스트(`category`가 `HOSTING`) | 신청자 관리(MCH-02-01) | `matchId` |
 					| `MATCH_REMINDER` 경기 예정(전날 18시, 시작 3시간 전) | 확정된 참가자(`category`가 `PARTICIPATING`) | 참가 확정(MCH-03-05) | `applicationId` |
 					| `MATCH_REMINDER` 경기 예정(전날 18시, 시작 3시간 전) | 호스트(`category`가 `HOSTING`) | 신청자 관리(MCH-02-01) | `matchId` |
 					| `MATCH_UNDER_CAPACITY` 인원 미달(시작 4시간 전) | 호스트 | 신청자 관리. `recruitment.underCapacityFollowUpRequired`가 `true`면 인원 미달(MCH-02-06), 모집을 연장했으면 `false`라 MCH-02-01 | `matchId` |

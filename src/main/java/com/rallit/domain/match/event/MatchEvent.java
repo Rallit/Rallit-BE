@@ -22,6 +22,9 @@ public interface MatchEvent {
 	record ParticipationCanceled(Long applicationId) implements MatchEvent {
 	}
 
+	record ReportRejectedAfterMatchConfirmed(Long applicationId) implements MatchEvent {
+	}
+
 	record ApplicationExpired(Long applicationId, MatchApplicationExpireReason reason) implements MatchEvent {
 	}
 
@@ -35,6 +38,9 @@ public interface MatchEvent {
 	}
 
 	record MatchCanceledAtFinalDeadline(Long matchId) implements MatchEvent {
+	}
+
+	record MatchCanceledWithoutParticipants(Long matchId) implements MatchEvent {
 	}
 
 	record ProposalReceived(Long proposalId) implements MatchEvent {

@@ -50,7 +50,7 @@ public class MatchFollowUpService {
 		match.confirmWithCurrentPlayers(occupiedCount(activeApplications, Gender.MALE),
 				occupiedCount(activeApplications, Gender.FEMALE), now);
 		activeApplications.stream()
-				.filter(application -> MatchApplicationStatus.UNCONFIRMED.contains(application.getStatus()))
+				.filter(application -> MatchApplicationStatus.SEAT_WAITING.contains(application.getStatus()))
 				.forEach(application -> {
 					application.expire(now);
 					events.publishEvent(new MatchEvent.ApplicationExpired(application.getId(),

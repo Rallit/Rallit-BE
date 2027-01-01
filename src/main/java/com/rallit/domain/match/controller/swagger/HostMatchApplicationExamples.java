@@ -314,5 +314,5 @@ final class HostMatchApplicationExamples {
 	static final String MATCH_NOT_UNDER_CAPACITY =
 			"{\"isSuccess\":false,\"code\":\"MATCH_NOT_UNDER_CAPACITY\",\"message\":\"인원 미달 후속 조치를 선택할 수 있는 매치가 아닙니다.\"}";
 	static final String MATCH_NO_PARTICIPANTS =
-			"{\"isSuccess\":false,\"code\":\"MATCH_NO_PARTICIPANTS\",\"message\":\"수락한 참가자가 없어 지금 인원으로 진행할 수 없습니다.\"}";
+			"{\"isSuccess\":false,\"code\":\"MATCH_NO_PARTICIPANTS\",\"message\":\"자리를 잡은 참가자가 없어 지금 인원으로 진행할 수 없습니다.\"}";
 }

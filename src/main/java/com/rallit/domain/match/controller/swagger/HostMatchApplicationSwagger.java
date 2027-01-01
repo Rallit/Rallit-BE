@@ -37,16 +37,16 @@ public interface HostMatchApplicationSwagger {
 			description = """
 					'내가 연 매치' 화면 데이터를 조회합니다.
 
-					- 모집 현황 `2/4` — `recruitment.currentParticipantCount` / `recruitment.capacity`. 운영자가 입금을 확인한 참가 확정 인원만 셉니다.
+					- 모집 현황 `2/4` — `recruitment.currentParticipantCount` / `recruitment.capacity`. 호스트와 자리를 잡은 인원(확인 대기·참가 확정)을 셉니다.
 					- 새 신청 — `pendingApplications`
 					- 참가자 — `participants` (첫 항목이 `host: true`인 호스트 본인). 수락한 신청이 모두 들어갑니다.
 					- 참가자 배지 — `status`가 `PAYMENT_PENDING`(입금 대기), `PAYMENT_REPORTED`(확인 대기), `CONFIRMED`(참가 확정)입니다.
-					  입금 대기·확인 대기는 자리를 잡지 않아서, 같은 성별 참가 확정 인원이 정원보다 적으면 더 수락할 수 있습니다.
+					  게스트가 [입금했어요]를 누르면 확인 대기가 되면서 자리를 잡습니다. 입금 대기는 자리를 잡지 않아서, 같은 성별 자리가 남았으면 더 수락할 수 있습니다.
 					- 인원 미달 화면(MCH-02-06) — `recruitment.underCapacityFollowUpRequired`가 `true`이면 후속 조치 팝업을 띄웁니다.
 					  모집 중이고 경기 시작 24시간 전이 지났는데 자리가 남았고 후속 조치를 아직 고르지 않은 경우입니다.
 					  이 화면에서도 새 신청 수락·거절은 모집 마감(경기 시작 2시간 전)까지 그대로 할 수 있습니다.
 					- 취소된 매치(MCH-02-08) — `match.cancellation`에 취소 사유와 시각이 있고, `participants`에는
-					  취소 시점의 참가 확정자가 `CANCELED`로 표시됩니다. 새 신청은 비어 있습니다.
+					  취소 시점에 자리를 잡은 신청자(확인 대기·참가 확정)가 `CANCELED`로 표시됩니다. 새 신청은 비어 있습니다.
 					""")
 	@ApiResponses({
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공",
@@ -64,9 +64,9 @@ public interface HostMatchApplicationSwagger {
 	@Operation(summary = "새 신청 수락",
 			description = """
 					새 신청을 수락합니다. 수락하면 입금 대기(`PAYMENT_PENDING`)가 되고 참가자 목록에 표시됩니다.
-					게스트가 랠릿 계좌로 참가비를 보내고 운영자가 입금을 확인하면 참가 확정(`CONFIRMED`)됩니다.
+					게스트가 랠릿 계좌로 참가비를 보내고 [입금했어요]를 누르면 자리를 잡고(`PAYMENT_REPORTED`), 운영자가 입금을 확인하면 참가 확정(`CONFIRMED`)됩니다.
 					입금 기한(`paymentDueAt`)은 수락 후 24시간과 경기 시작 2시간 전 중 빠른 시각입니다.
-					입금 대기는 자리를 잡지 않아서, 같은 성별 참가 확정 인원이 정원보다 적으면 수락할 수 있습니다.
+					입금 대기는 자리를 잡지 않아서, 같은 성별 자리가 남았으면 수락할 수 있습니다.
 					모집 마감이나 최종 마감(경기 시작 2시간 전)이 지나면 수락할 수 없습니다.
 					수락 기한(신청 후 24시간과 경기 시작 2시간 전 중 빠른 시각)이 지난 신청은 수락할 수 없고(`ACCEPT_DUE_PASSED`), 서버가 1분 안에 만료합니다.
 					이 회원에게 같은 매치로 보낸 제안이 응답 대기 중이면 그 제안도 수락(`ACCEPTED`)이 됩니다.
@@ -143,7 +143,7 @@ public interface HostMatchApplicationSwagger {
 					- 거절한 신청을 새 신청(`PENDING`)으로 되돌리고, 신청자 알림 목록의 거절 알림을 지웁니다.
 					- 이미 보낸 거절 푸시 알림은 회수되지 않습니다.
 					- 매치가 모집 중이고 모집 마감과 최종 마감(경기 시작 2시간 전) 전일 때만 되돌릴 수 있습니다.
-					- 그 성별의 참가 확정 인원이 이미 정원만큼 찼으면 되돌릴 수 없습니다(`SEAT_UNAVAILABLE`).
+					- 그 성별의 자리(확인 대기·참가 확정)가 이미 찼으면 되돌릴 수 없습니다(`SEAT_UNAVAILABLE`).
 					- 수락 기한이 지난 신청은 되돌릴 수 없습니다(`ACCEPT_DUE_PASSED`).
 					- 거절한 뒤 다시 제안해서 그 회원이 수락했으면 되돌릴 수 없습니다(`APPLICATION_DUPLICATED`).
 					- 거절할 때 만료된 제안은 응답 대기로 돌아가지 않습니다.

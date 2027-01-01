@@ -217,20 +217,20 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("MATCH_PAGE_OUT_OF_RANGE"));
 
-		for (String awaitingStatus : List.of("PAYMENT_PENDING", "PAYMENT_REPORTED")) {
-			jdbc.update("update match_application set status = ? where match_id = ?", awaitingStatus, doublesId);
-			mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
-							.param("applicableOnly", "true"))
-					.andExpect(status().isOk())
-					.andExpect(jsonPath("$.result.totalElements").value(1))
-					.andExpect(jsonPath("$.result.items[0].matchId").value(doublesId));
-		}
-		jdbc.update("update match_application set status = 'CONFIRMED' where match_id = ?", doublesId);
+		jdbc.update("update match_application set status = 'PAYMENT_PENDING' where match_id = ?", doublesId);
 		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
 						.param("applicableOnly", "true"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.result.totalElements").value(0))
-				.andExpect(jsonPath("$.result.items", hasSize(0)));
+				.andExpect(jsonPath("$.result.totalElements").value(1))
+				.andExpect(jsonPath("$.result.items[0].matchId").value(doublesId));
+		for (String occupying : List.of("PAYMENT_REPORTED", "CONFIRMED")) {
+			jdbc.update("update match_application set status = ? where match_id = ?", occupying, doublesId);
+			mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString())
+							.param("applicableOnly", "true"))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.result.totalElements").value(0))
+					.andExpect(jsonPath("$.result.items", hasSize(0)));
+		}
 	}
 
 	@Test
@@ -467,6 +467,19 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.myApplicationStatus").value(nullValue()));
 	}
 
+	@Test
+	void confirmedMatchDetailIsOpenToAnApplicantWaitingForPaymentConfirmation() throws Exception {
+		User reporter = activeUser();
+		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).singlesId();
+		saveApplication(matchId, reporter, MatchApplicationStatus.PAYMENT_REPORTED);
+		confirmMatch(matchId, MatchConfirmationType.CURRENT_PLAYERS);
+
+		detail(matchId, reporter)
+				.andExpect(jsonPath("$.result.matchStatus").value("CONFIRMED"))
+				.andExpect(jsonPath("$.result.currentParticipantCount").value(2))
+				.andExpect(jsonPath("$.result.myApplicationStatus").value("PAYMENT_REPORTED"));
+	}
+
 	@ParameterizedTest
 	@EnumSource(MatchConfirmationType.class)
 	void confirmedMatchDetailStaysHiddenFromEveryoneElse(MatchConfirmationType type) throws Exception {
@@ -534,8 +547,9 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@ParameterizedTest
-	@EnumSource(value = MatchApplicationStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "CONFIRMED")
-	void startedMatchDetailIsHiddenFromUnconfirmedApplicants(MatchApplicationStatus status) throws Exception {
+	@EnumSource(value = MatchApplicationStatus.class, mode = EnumSource.Mode.EXCLUDE,
+			names = {"PAYMENT_REPORTED", "CONFIRMED"})
+	void startedMatchDetailIsHiddenFromApplicantsWithoutASeat(MatchApplicationStatus status) throws Exception {
 		User applicant = activeUser();
 		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).singlesId();
 		saveApplication(matchId, applicant, status);

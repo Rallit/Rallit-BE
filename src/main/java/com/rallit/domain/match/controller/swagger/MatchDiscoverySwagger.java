@@ -111,7 +111,7 @@ public interface MatchDiscoverySwagger {
 			boolean sameGenderOnly,
 			@Parameter(description = "true이면 본인 개설, 진행 중이거나 거절된 신청, 모집 성별과 남은 자리를 확인해 "
 					+ "내가 신청할 수 있는 매치만 목록과 전체 건수에 포함합니다. "
-					+ "자리는 참가 확정 인원만 세고 입금 대기와 확인 대기 인원은 세지 않습니다.")
+					+ "자리는 확인 대기와 참가 확정 인원을 세고 입금 대기 인원은 세지 않습니다.")
 			boolean applicableOnly,
 			@Parameter(description = "true이면 랭킹 매치만 조회합니다.")
 			boolean rankedOnly,
@@ -129,7 +129,7 @@ public interface MatchDiscoverySwagger {
 					**조회할 수 있는 회원**
 
 					- 모집 중(`RECRUITING`)인 매치는 경기 시작 전까지 모든 회원이 조회할 수 있습니다. 모집이 마감돼도 같습니다.
-					- 확정됐거나(`CONFIRMED`) 경기가 시작된 매치는 호스트와 참가 확정자만 조회할 수 있습니다. 참가를 취소한 회원은 조회할 수 없습니다.
+					- 확정됐거나(`CONFIRMED`) 경기가 시작된 매치는 호스트와 자리를 잡은 신청자(확인 대기·참가 확정)만 조회할 수 있습니다. 참가를 취소한 회원은 조회할 수 없습니다.
 					- 경기가 끝난 뒤에도 호스트와 참가 확정자는 계속 조회할 수 있습니다.
 					- 취소된 매치는 호스트와 참가 확정자도 조회할 수 없습니다.
 					- 조회할 수 없는 매치는 모두 `404 MATCH_NOT_FOUND`로 응답합니다.
@@ -162,7 +162,7 @@ public interface MatchDiscoverySwagger {
 							examples = @ExampleObject(name = "잘못된 입력", value = MatchDiscoveryExamples.BAD_REQUEST))),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
 					description = "매치가 없거나 취소됐습니다. "
-							+ "확정됐거나 경기가 시작된 매치를 호스트나 참가 확정자가 아닌 회원이 조회해도 같습니다.",
+							+ "확정됐거나 경기가 시작된 매치를 호스트나 자리를 잡은 신청자(확인 대기·참가 확정)가 아닌 회원이 조회해도 같습니다.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = ApiResponse.class),
 							examples = @ExampleObject(name = "조회 불가", value = MatchDiscoveryExamples.MATCH_NOT_FOUND)))

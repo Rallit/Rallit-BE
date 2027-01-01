@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
-class MatchApplicationEligibility {
+public class MatchApplicationEligibility {
 
 	private static final Duration FINAL_DEADLINE_BEFORE_START = Duration.ofHours(2);
 	private static final Duration PAYMENT_PERIOD = Duration.ofHours(24);
@@ -53,7 +53,7 @@ class MatchApplicationEligibility {
 		if (statuses.contains(MatchApplicationStatus.REJECTED)) {
 			return Optional.of(MatchApplicationErrorStatus.APPLICATION_REJECTED);
 		}
-		if (isFull(match, applicant.getGender())) {
+		if (!hasOpenSeat(match, applicant.getGender())) {
 			return Optional.of(MatchApplicationErrorStatus.RECRUITMENT_FULL);
 		}
 		return Optional.empty();
@@ -91,9 +91,9 @@ class MatchApplicationEligibility {
 		return now.isBefore(match.getRecruitmentDeadline()) && now.isBefore(finalDeadline(match));
 	}
 
-	private boolean isFull(Match match, Gender gender) {
+	public boolean hasOpenSeat(Match match, Gender gender) {
 		return applications.countByMatchIdAndApplicantGenderAndStatusIn(match.getId(), gender,
-				MatchApplicationStatus.SEAT_OCCUPYING) >= recruitCount(match, gender);
+				MatchApplicationStatus.SEAT_OCCUPYING) < recruitCount(match, gender);
 	}
 
 	static boolean recruitsGender(Match match, Gender gender) {

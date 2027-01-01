@@ -3,6 +3,7 @@ package com.rallit.domain.match.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 
 import com.rallit.domain.admin.entity.AdminAccessLog;
 import com.rallit.domain.admin.enums.AdminAccessAction;
@@ -44,6 +45,8 @@ public class MatchPaymentService {
 	private final MatchProposalRepository proposals;
 	private final UserRepository users;
 	private final AdminAccessLogRepository accessLogs;
+	private final MatchApplicationEligibility eligibility;
+	private final MatchVacancyHandler vacancyHandler;
 	private final Clock clock;
 	private final ApplicationEventPublisher events;
 
@@ -65,8 +68,17 @@ public class MatchPaymentService {
 
 	@Transactional
 	public MatchApplicationPaymentResponse report(Long userId, Long applicationId) {
+		Match match = applications.findMatchIdByIdAndApplicantId(applicationId, userId).flatMap(matches::findByIdForUpdate)
+				.orElseThrow(() -> new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_FOUND));
 		MatchApplication application = lockOwnApplication(userId, applicationId);
-		application.reportPayment(now());
+		Instant now = now();
+		if (eligibility.hasOpenSeat(match, application.getApplicantGender())) {
+			application.reportPayment(now);
+		} else {
+			application.reportPaymentWithoutSeat(now);
+			events.publishEvent(new MatchEvent.ApplicationExpired(applicationId,
+					MatchApplicationExpireReason.RECRUITMENT_FILLED_AFTER_REPORT));
+		}
 		return MatchApplicationPaymentResponse.from(application);
 	}
 
@@ -88,20 +100,21 @@ public class MatchPaymentService {
 			throw new MatchApplicationPaymentNotAwaitingException();
 		}
 		Instant now = now();
-		if (match.getStatus() != MatchStatus.RECRUITING) {
+		if (match.getStatus() != MatchStatus.RECRUITING && match.getStatus() != MatchStatus.CONFIRMED) {
 			throw new GeneralException(MatchErrorStatus.MATCH_NOT_RECRUITING);
 		}
 		if (!now.isBefore(match.getCourtSlot().getStartsAt())) {
 			throw new GeneralException(MatchApplicationErrorStatus.PAYMENT_CONFIRM_CLOSED);
 		}
 		Gender gender = application.getApplicantGender();
-		if (confirmedCount(match, gender) >= recruitCount(match, gender)) {
+		if (!MatchApplicationStatus.SEAT_OCCUPYING.contains(application.getStatus())
+				&& !eligibility.hasOpenSeat(match, gender)) {
 			throw new GeneralException(MatchApplicationErrorStatus.SEAT_UNAVAILABLE);
 		}
 		application.confirmPayment(users.getReferenceById(adminId), now);
 		recordAccess(adminId, ipAddress, AdminAccessAction.PAYMENT_CONFIRM, application, now);
 		events.publishEvent(new MatchEvent.PaymentConfirmed(applicationId));
-		if (confirmedCount(match, gender) >= recruitCount(match, gender)) {
+		if (confirmedCount(match, gender) >= MatchApplicationEligibility.recruitCount(match, gender)) {
 			expireUnconfirmed(match, gender, now);
 		}
 		if (match.confirmIfFilled(confirmedCount(match, Gender.MALE), confirmedCount(match, Gender.FEMALE), now)) {
@@ -117,11 +130,16 @@ public class MatchPaymentService {
 		Match match = lockMatchOf(applicationId);
 		MatchApplication application = lockApplication(applicationId, match);
 		Instant now = now();
+		boolean matchConfirmed = match.getStatus() == MatchStatus.CONFIRMED;
 		application.rejectPaymentReport(now);
 		recordAccess(adminId, ipAddress, AdminAccessAction.PAYMENT_REJECT, application, now);
 		if (application.getStatus() == MatchApplicationStatus.EXPIRED) {
 			events.publishEvent(
 					new MatchEvent.ApplicationExpired(applicationId, MatchApplicationExpireReason.PAYMENT_NOT_RECEIVED));
+		}
+		if (matchConfirmed) {
+			events.publishEvent(new MatchEvent.ReportRejectedAfterMatchConfirmed(applicationId));
+			vacancyHandler.handle(match, now);
 		}
 		return MatchApplicationPaymentResponse.from(application);
 	}
@@ -157,11 +175,7 @@ public class MatchPaymentService {
 
 	private int confirmedCount(Match match, Gender gender) {
 		return (int) applications.countByMatchIdAndApplicantGenderAndStatusIn(match.getId(), gender,
-				MatchApplicationStatus.SEAT_OCCUPYING);
-	}
-
-	private static int recruitCount(Match match, Gender gender) {
-		return gender == Gender.MALE ? match.getMaleRecruitCount() : match.getFemaleRecruitCount();
+				List.of(MatchApplicationStatus.CONFIRMED));
 	}
 
 	private Instant now() {

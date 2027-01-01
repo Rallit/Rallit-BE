@@ -601,6 +601,23 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void holdsThePaymentReminderWhileTheSeatIsTaken() {
+		var match = open(STARTS_AT);
+		var waiting = awaitPayment(match, member(Gender.MALE), OPENED_AT, seoul("2026-12-21T12:00"));
+		var seated = awaitPayment(match, member(Gender.MALE), OPENED_AT, seoul("2026-12-22T12:00"));
+		seated.submitPaymentInfo("홍길동", "01012345678", OPENED_AT);
+		seated.reportPayment(OPENED_AT);
+
+		runAt("2026-12-21T09:00");
+		assertThat(sent(match, "PAYMENT_DUE_SOON")).isEmpty();
+
+		entityManager.find(MatchApplication.class, seated.getId()).rejectPaymentReport(seoul("2026-12-21T10:00"));
+		runAt("2026-12-21T10:00");
+
+		assertThat(sent(match, "PAYMENT_DUE_SOON")).extracting(Row::applicationId).containsExactly(waiting.getId());
+	}
+
+	@Test
 	void remindsEveryoneTwentyFourHoursBeforeTheResultIsConfirmedOnlyOnce() {
 		var match = open(STARTS_AT);
 		accept(match, member, OPENED_AT);

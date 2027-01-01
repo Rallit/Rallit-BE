@@ -30,7 +30,7 @@ public enum MatchErrorStatus implements BaseErrorCode {
 	MATCH_NOT_CANCELABLE(HttpStatus.CONFLICT, "이미 취소됐거나 끝난 매치는 취소할 수 없습니다."),
 	MATCH_CANCEL_CLOSED(HttpStatus.CONFLICT, "경기가 시작된 뒤에는 매치를 취소할 수 없습니다."),
 	MATCH_NOT_UNDER_CAPACITY(HttpStatus.CONFLICT, "인원 미달 후속 조치를 선택할 수 있는 매치가 아닙니다."),
-	MATCH_NO_PARTICIPANTS(HttpStatus.CONFLICT, "수락한 참가자가 없어 지금 인원으로 진행할 수 없습니다."),
+	MATCH_NO_PARTICIPANTS(HttpStatus.CONFLICT, "자리를 잡은 참가자가 없어 지금 인원으로 진행할 수 없습니다."),
 	MATCH_CANCEL_DETAIL_REQUIRED(HttpStatus.BAD_REQUEST, "기타를 선택하면 취소 사유를 직접 입력해 주세요."),
 	MATCH_CREATE_ONBOARDING_REQUIRED(MATCH_ONBOARDING_REQUIRED, "온보딩을 완료해야 매치를 개설할 수 있습니다."),
 	MATCH_PROPOSAL_ONBOARDING_REQUIRED(MATCH_ONBOARDING_REQUIRED, "온보딩을 완료해야 경기를 제안할 수 있습니다."),

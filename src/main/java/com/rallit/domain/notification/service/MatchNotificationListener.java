@@ -67,8 +67,8 @@ public class MatchNotificationListener {
 					case PAYMENT_NOT_RECEIVED -> "입금이 확인되지 않아 신청이 만료됐어요";
 					case MATCH_STARTED -> "경기 전까지 입금을 확인하지 못해 신청이 만료됐어요";
 					case RECRUITMENT_FILLED -> "모집 인원이 다 차서 신청이 만료됐어요";
+					case RECRUITMENT_FILLED_AFTER_REPORT -> "자리가 먼저 차서 신청이 만료됐어요. 보낸 참가비는 환불해 드려요";
 					case CONFIRMED_WITH_CURRENT_PLAYERS -> "호스트가 지금 인원으로 매치를 확정해 신청이 만료됐어요";
-					case CONFIRMED_AT_FINAL_DEADLINE -> "입금 확인 전에 매치가 지금 인원으로 확정돼 신청이 만료됐어요";
 				});
 	}
 
@@ -86,13 +86,20 @@ public class MatchNotificationListener {
 	}
 
 	@EventListener
+	public void on(MatchEvent.ReportRejectedAfterMatchConfirmed event) {
+		MatchApplication application = applications.getReferenceById(event.applicationId());
+		notifyHost(NotificationType.PARTICIPATION_CANCELED, application,
+				application.getApplicant().getNickname() + "님의 입금이 확인되지 않아 자리가 비었어요");
+	}
+
+	@EventListener
 	public void on(MatchEvent.MatchConfirmed event) {
 		notifyConfirmedParticipants(event.matchId(), null);
 	}
 
 	@EventListener
 	public void on(MatchEvent.MatchCanceled event) {
-		notifyCanceledApplicants(event.matchId(), null);
+		notifyCanceledApplicants(event.matchId());
 	}
 
 	@EventListener
@@ -104,9 +111,14 @@ public class MatchNotificationListener {
 
 	@EventListener
 	public void on(MatchEvent.MatchCanceledAtFinalDeadline event) {
-		Match match = matches.getReferenceById(event.matchId());
-		notifyCanceledApplicants(match.getId(), match.getCourtSlot().getStartsAt());
-		notifyHost(NotificationType.MATCH_CANCELED, match, "경기 2시간 전까지 확정된 참가자가 없어 매치가 취소됐어요");
+		notifyHost(NotificationType.MATCH_CANCELED, matches.getReferenceById(event.matchId()),
+				"경기 2시간 전까지 확정된 참가자가 없어 매치가 취소됐어요");
+	}
+
+	@EventListener
+	public void on(MatchEvent.MatchCanceledWithoutParticipants event) {
+		notifyHost(NotificationType.MATCH_CANCELED, matches.getReferenceById(event.matchId()),
+				"남은 참가자가 없어 매치가 취소됐어요");
 	}
 
 	@EventListener
@@ -145,12 +157,11 @@ public class MatchNotificationListener {
 						pushUntil));
 	}
 
-	private void notifyCanceledApplicants(Long matchId, Instant pushUntil) {
+	private void notifyCanceledApplicants(Long matchId) {
 		applications.findAllWithApplicantByMatchIdAndStatusIn(matchId, List.of(MatchApplicationStatus.CANCELED))
 				.stream()
 				.filter(application -> application.getCancelReason() == MatchApplicationCancelReason.MATCH_CANCELED)
-				.forEach(application -> notifyApplicant(NotificationType.MATCH_CANCELED, application, "매치가 취소됐어요",
-						pushUntil));
+				.forEach(application -> notifyApplicant(NotificationType.MATCH_CANCELED, application, "매치가 취소됐어요"));
 	}
 
 	private void notifyHost(NotificationType type, Match match, String title) {

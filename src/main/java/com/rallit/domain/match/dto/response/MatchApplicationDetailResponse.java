@@ -31,14 +31,15 @@ public record MatchApplicationDetailResponse(Long applicationId, MatchApplicatio
 		CancellationInfo cancellation) {
 
 	public static MatchApplicationDetailResponse of(MatchApplication application,
-			List<MatchApplication> confirmedApplications, PaymentAccountProperties paymentAccount) {
+			List<MatchApplication> confirmedApplications, Boolean seatAvailable,
+			PaymentAccountProperties paymentAccount) {
 		Match match = application.getMatch();
 		MatchApplicationStatus status = application.getStatus();
 		return new MatchApplicationDetailResponse(application.getId(), status, application.getCreatedAt(),
 				application.getRefundPolicyAgreedAt(), application.getAcceptedAt(), application.getPaymentConfirmedAt(),
 				MatchInfo.from(match), HostInfo.from(match.getHost()),
-				MatchApplicationStatus.AWAITING_PAYMENT.contains(status) ? PaymentInfo.of(application, paymentAccount)
-						: null,
+				MatchApplicationStatus.AWAITING_PAYMENT.contains(status)
+						? PaymentInfo.of(application, seatAvailable, paymentAccount) : null,
 				status == MatchApplicationStatus.CONFIRMED ? participants(match.getHost(), confirmedApplications) : null,
 				status == MatchApplicationStatus.CANCELED ? CancellationInfo.from(application) : null);
 	}
@@ -101,13 +102,18 @@ public record MatchApplicationDetailResponse(Long applicationId, MatchApplicatio
 			@Schema(description = "받는 계좌번호", example = "3333-01-1234567") String accountNumber,
 			@Schema(description = "예금주", example = "랠릿") String accountHolder,
 			@Schema(description = "[입금했어요]를 누른 시각. 확인 대기(PAYMENT_REPORTED)일 때만 있습니다.")
-			Instant paymentReportedAt) {
+			Instant paymentReportedAt,
+			@Schema(description = "지금 [입금했어요]를 누르면 자리를 잡을 수 있는지. 입금 대기(PAYMENT_PENDING)일 때만 있습니다. "
+					+ "false면 자리가 찬 상태라 송금하지 않도록 안내해야 합니다. "
+					+ "조회한 뒤에도 자리가 찰 수 있으므로 최종 결과는 [입금했어요] 응답의 status로 확인합니다.")
+			Boolean seatAvailable) {
 
-		private static PaymentInfo of(MatchApplication application, PaymentAccountProperties account) {
+		private static PaymentInfo of(MatchApplication application, Boolean seatAvailable,
+				PaymentAccountProperties account) {
 			return new PaymentInfo(application.getMatch().getParticipationFee(), application.getPaymentDueAt(),
 					application.getPayerName(), application.getPayerPhone(), application.getDepositorName(),
 					account.bankName(), account.accountNumber(), account.accountHolder(),
-					application.getPaymentReportedAt());
+					application.getPaymentReportedAt(), seatAvailable);
 		}
 	}
 

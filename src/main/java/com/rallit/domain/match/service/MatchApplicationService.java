@@ -35,7 +35,6 @@ import com.rallit.domain.match.repository.MatchApplicationRepository.MatchApplic
 import com.rallit.domain.match.repository.MatchProposalRepository;
 import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.user.entity.User;
-import com.rallit.domain.user.enums.Gender;
 import com.rallit.domain.user.repository.UserRepository;
 import com.rallit.global.apiPayload.PageResponse;
 import com.rallit.global.apiPayload.code.status.ErrorStatus;
@@ -64,6 +63,7 @@ public class MatchApplicationService {
 	private final UserRepository userRepository;
 	private final Clock clock;
 	private final MatchApplicationEligibility eligibility;
+	private final MatchVacancyHandler vacancyHandler;
 	private final ApplicationEventPublisher events;
 	private final PaymentAccountProperties paymentAccount;
 
@@ -111,7 +111,9 @@ public class MatchApplicationService {
 				? matchApplicationRepository.findAllWithApplicantByMatchIdAndStatusIn(application.getMatch().getId(),
 						List.of(MatchApplicationStatus.CONFIRMED))
 				: List.of();
-		return MatchApplicationDetailResponse.of(application, confirmedApplications, paymentAccount);
+		Boolean seatAvailable = application.getStatus() == MatchApplicationStatus.PAYMENT_PENDING
+				? eligibility.hasOpenSeat(application.getMatch(), application.getApplicantGender()) : null;
+		return MatchApplicationDetailResponse.of(application, confirmedApplications, seatAvailable, paymentAccount);
 	}
 
 	@Transactional
@@ -124,18 +126,16 @@ public class MatchApplicationService {
 				.orElseThrow(() -> new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_FOUND));
 		MatchApplication application = matchApplicationRepository.findByIdAndApplicantIdForUpdate(applicationId, userId)
 				.orElseThrow(() -> new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_FOUND));
-		boolean confirmed = application.getStatus() == MatchApplicationStatus.CONFIRMED;
+		boolean seated = MatchApplicationStatus.SEAT_OCCUPYING.contains(application.getStatus());
 		Instant now = now();
 		try {
 			application.cancel(reason, now);
 		} catch (MatchApplicationNotCancelableException failure) {
 			throw new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_CANCELABLE, failure);
 		}
-		if (confirmed) {
-			if (MatchApplicationEligibility.isWithinRecruitmentWindow(match, now)) {
-				match.reopenIfFilled();
-			}
+		if (seated) {
 			events.publishEvent(new MatchEvent.ParticipationCanceled(applicationId));
+			vacancyHandler.handle(match, now);
 		}
 		return MatchApplicationCancelResponse.from(application);
 	}
@@ -242,10 +242,7 @@ public class MatchApplicationService {
 	}
 
 	private void validateSeatAvailable(Match match, MatchApplication application) {
-		Gender gender = application.getApplicantGender();
-		int recruitCount = gender == Gender.MALE ? match.getMaleRecruitCount() : match.getFemaleRecruitCount();
-		if (matchApplicationRepository.countByMatchIdAndApplicantGenderAndStatusIn(match.getId(), gender,
-				MatchApplicationStatus.SEAT_OCCUPYING) >= recruitCount) {
+		if (!eligibility.hasOpenSeat(match, application.getApplicantGender())) {
 			throw new GeneralException(MatchApplicationErrorStatus.SEAT_UNAVAILABLE);
 		}
 	}
