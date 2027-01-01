@@ -261,6 +261,53 @@ final class MatchDiscoveryExamples {
 			}
 			""";
 
+	static final String CANCELED_DETAIL = """
+			{
+			  "isSuccess": true,
+			  "code": "COMMON200",
+			  "message": "성공입니다.",
+			  "result": {
+			    "matchId": 42,
+			    "matchStatus": "CANCELED",
+			    "matchTypes": ["SINGLES"],
+			    "startsAt": "2026-11-15T05:00:00Z",
+			    "endsAt": "2026-11-15T07:00:00Z",
+			    "participationFee": 8000,
+			    "minNtrp": 2.5,
+			    "maxNtrp": 3.5,
+			    "currentParticipantCount": 1,
+			    "capacity": 2,
+			    "sameGenderOnly": true,
+			    "hostGender": "FEMALE",
+			    "ranked": false,
+			    "recruitmentDeadline": "2026-11-15T03:00:00Z",
+			    "recruitmentOpen": false,
+			    "canApply": false,
+			    "applicationBlockReason": "MATCH_RECRUITMENT_CLOSED",
+			    "myApplicationStatus": null,
+			    "maleRecruitCount": 0,
+			    "femaleRecruitCount": 1,
+			    "preferredAgeGroups": [],
+			    "court": {
+			      "courtId": 1,
+			      "name": "랠릿 데모 마포 코트",
+			      "address": "서울특별시 마포구 (가상 코트)",
+			      "courtNumber": "1",
+			      "latitude": 37.555000,
+			      "longitude": 126.910000,
+			      "thumbnailUrl": "/api/v1/courts/1/thumbnail",
+			      "kakaoPlaceId": "8152837"
+			    },
+			    "host": {
+			      "userId": 7,
+			      "nickname": "랠릿조회데모호스트",
+			      "experienceYears": 2,
+			      "profileImageUrl": null
+			    }
+			  }
+			}
+			""";
+
 	static final String BAD_REQUEST =
 			"{\"isSuccess\":false,\"code\":\"COMMON400\",\"message\":\"잘못된 요청입니다.\"}";
 	static final String INVALID_TIME_RANGE =

@@ -130,7 +130,7 @@ public interface MatchDiscoverySwagger {
 
 					- 모집 중(`RECRUITING`)인 매치는 경기 시작 전까지 모든 회원이 조회할 수 있습니다. 모집이 마감돼도 같습니다.
 					- 확정됐거나(`CONFIRMED`) 경기가 시작된 매치는 호스트, 자리를 잡은 신청자(확인 대기·참가 확정), 신청이 만료된 회원만 조회할 수 있습니다. 스스로 참가를 취소한 회원은 조회할 수 없습니다.
-					- 경기가 끝난 뒤에도 호스트와 참가 확정자는 계속 조회할 수 있습니다.
+					- 경기가 끝난 뒤에도 호스트, 참가 확정자, 신청이 만료된 회원은 계속 조회할 수 있습니다.
 					- 취소된 매치(`CANCELED`)는 호스트, 매치 취소로 신청이 취소된 회원, 매치가 취소되기 전에 신청이 만료된 회원만 조회할 수 있습니다.
 					- 조회할 수 없는 매치는 모두 `404 MATCH_NOT_FOUND`로 응답합니다.
 
@@ -153,7 +153,9 @@ public interface MatchDiscoverySwagger {
 											value = MatchDiscoveryExamples.CONFIRMED_DETAIL),
 									@ExampleObject(name = "경기가 시작된 매치",
 											summary = "호스트가 조회한, 모집 중으로 남은 채 경기가 시작된 매치",
-											value = MatchDiscoveryExamples.STARTED_DETAIL)
+											value = MatchDiscoveryExamples.STARTED_DETAIL),
+									@ExampleObject(name = "취소된 매치", summary = "호스트가 조회한 취소된 매치",
+											value = MatchDiscoveryExamples.CANCELED_DETAIL)
 							})),
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
 					description = "매치 ID는 양의 정수여야 합니다.",
