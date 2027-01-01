@@ -74,7 +74,7 @@ public interface MatchApplicationSwagger {
 	@Operation(
 			summary = "참가 신청 취소",
 			description = "진행 중인 본인 신청(PENDING, PAYMENT_PENDING, PAYMENT_REPORTED, CONFIRMED)을 경기 시작 전까지 취소합니다. "
-					+ "참가 확정된 신청을 취소하면 자리가 반환되고, 정원이 차서 확정된 매치는 모집 마감 전이면 다시 모집 중(RECRUITING)이 됩니다. "
+					+ "확인 대기나 참가 확정인 신청을 취소하면 자리가 반환되고, 정원이 차서 확정된 매치는 모집 마감 전이면 다시 모집 중(RECRUITING)이 됩니다. "
 					+ "경기가 시작된 뒤에는 취소할 수 없습니다(APPLICATION_CANCEL_CLOSED). "
 					+ "이미 취소된 신청은 기존 취소 정보를 그대로 반환합니다. "
 					+ "MATCH_CANCELED는 매치 취소로 정리된 신청에만 쓰는 값이라 사유로 보낼 수 없습니다(INVALID_CANCEL_REASON).",
@@ -109,7 +109,9 @@ public interface MatchApplicationSwagger {
 
 	@Operation(
 			summary = "입금했어요 (MCH-03-08)",
-			description = "입금 대기(PAYMENT_PENDING)인 본인 신청을 송금 후 확인 대기(PAYMENT_REPORTED)로 바꿉니다. 요청 본문은 없습니다. "
+			description = "입금 대기(PAYMENT_PENDING)인 본인 신청을 송금 후 확인 대기(PAYMENT_REPORTED)로 바꾸고 누른 순서대로 자리를 잡습니다. 요청 본문은 없습니다. "
+					+ "해당 성별 자리가 이미 찼으면 자리를 잡지 못하고 만료(EXPIRED)됩니다. 이때도 200이므로 status로 구분하고, "
+					+ "paymentReportedAt이 남아 전액 환불 대상이 됩니다. "
 					+ "입금 기한 전에만 할 수 있습니다(PAYMENT_DUE_PASSED). 입금 대기가 아니면 PAYMENT_NOT_PENDING, "
 					+ "결제 정보를 입력하기 전이면 PAYMENT_INFO_REQUIRED입니다. "
 					+ "확인 대기는 입금 기한이 지나도 만료되지 않고 운영자 확인을 기다리며, 확인되면 참가 확정(CONFIRMED)됩니다. "

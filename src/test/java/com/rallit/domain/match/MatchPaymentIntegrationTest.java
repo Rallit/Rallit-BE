@@ -47,6 +47,7 @@ import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.match.service.MatchApplicationExpiry;
 import com.rallit.domain.match.service.MatchApplicationService;
 import com.rallit.domain.match.service.MatchCancellationService;
+import com.rallit.domain.match.service.MatchFollowUpService;
 import com.rallit.domain.match.service.MatchPaymentService;
 import com.rallit.domain.match.service.MatchProposalService;
 import com.rallit.domain.user.entity.User;
@@ -109,6 +110,9 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 
 	@Autowired
 	private MatchCancellationService matchCancellationService;
+
+	@Autowired
+	private MatchFollowUpService matchFollowUpService;
 
 	@Autowired
 	private MatchProposalService matchProposalService;
@@ -340,9 +344,9 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 	@Test
 	void confirmingPaymentConfirmsParticipantAndExpiresTheRestOfTheFilledGender() throws Exception {
 		Match match = recruitingMatch(1, 2);
-		long maleId = reportedApplication(activeUser(Gender.MALE), match);
-		long reportedMaleId = reportedApplication(activeUser(Gender.MALE), match);
+		long unpaidMaleId = acceptedApplication(activeUser(Gender.MALE), match);
 		long pendingMaleId = apply(activeUser(Gender.MALE), match);
+		long maleId = reportedApplication(activeUser(Gender.MALE), match);
 		User female = activeUser(Gender.FEMALE);
 		long femaleId = reportedApplication(female, match);
 		long otherFemaleId = acceptedApplication(activeUser(Gender.FEMALE), match);
@@ -358,11 +362,10 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 		Map<String, Object> confirmed = applicationRow(maleId);
 		assertThat(((Timestamp) confirmed.get("payment_confirmed_at")).toInstant()).isAfterOrEqualTo(before);
 		assertThat(confirmed.get("payment_confirmed_by_user_id")).isEqualTo(admin.getId());
-		for (long expiredId : List.of(reportedMaleId, pendingMaleId)) {
+		for (long expiredId : List.of(unpaidMaleId, pendingMaleId)) {
 			assertThat(applicationRow(expiredId)).containsEntry("status", "EXPIRED")
 					.hasEntrySatisfying("closed_at", closedAt -> assertThat(closedAt).isNotNull());
 		}
-		assertThat(applicationRow(reportedMaleId).get("payment_reported_at")).isNotNull();
 		assertThat(applicationStatus(otherFemaleId)).isEqualTo("PAYMENT_PENDING");
 		assertThat(matchStatus(match)).isEqualTo("RECRUITING");
 		mvc.perform(get("/api/v1/applications/{id}", femaleId).header("Authorization", bearer(female)))
@@ -370,7 +373,7 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.status").value("CONFIRMED"))
 				.andExpect(jsonPath("$.result.paymentConfirmedAt").isString())
 				.andExpect(jsonPath("$.result.payment").doesNotExist());
-		for (long applicationId : List.of(maleId, reportedMaleId)) {
+		for (long applicationId : List.of(maleId, unpaidMaleId)) {
 			confirmPayment(applicationId)
 					.andExpect(status().isConflict())
 					.andExpect(jsonPath("$.code").value("PAYMENT_NOT_AWAITING"));
@@ -385,10 +388,11 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 		Match match = recruitingMatch(1, 1);
 		User male = activeUser(Gender.MALE);
 		long maleId = acceptedApplication(male, match);
+		User refunded = activeUser(Gender.FEMALE);
+		long refundedId = paymentInfoSubmitted(refunded, match);
 		User female = activeUser(Gender.FEMALE);
 		long femaleId = reportedApplication(female, match);
-		User refunded = activeUser(Gender.FEMALE);
-		long refundedId = reportedApplication(refunded, match);
+		matchPaymentService.report(refunded.getId(), refundedId);
 		long proposalId = matchProposalService.propose(host.getId(),
 				new MatchProposalCreateRequest(activeUser(Gender.MALE).getId(), match.getId(), null, null)).proposalId();
 
@@ -429,7 +433,7 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 				WHERE id = (SELECT court_slot_id FROM match WHERE id = ?)
 				""", Timestamp.from(startsAt), Timestamp.from(startsAt.plus(2, ChronoUnit.HOURS)), started.getId());
 		Match full = recruitingMatch(1, 1);
-		long fullId = reportedApplication(activeUser(Gender.FEMALE), full);
+		long fullId = acceptedApplication(activeUser(Gender.FEMALE), full);
 		long takenId = apply(activeUser(Gender.FEMALE), full);
 		jdbcTemplate.update("UPDATE match_application SET status = 'CONFIRMED' WHERE id = ?", takenId);
 
@@ -443,9 +447,10 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.code").value("SEAT_UNAVAILABLE"));
 
-		for (long applicationId : List.of(canceledId, startedId, fullId)) {
+		for (long applicationId : List.of(canceledId, startedId)) {
 			assertThat(applicationStatus(applicationId)).isEqualTo("PAYMENT_REPORTED");
 		}
+		assertThat(applicationStatus(fullId)).isEqualTo("PAYMENT_PENDING");
 	}
 
 	@Test
@@ -480,7 +485,7 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 	void expiredApplicantsAreToldWhyTheirApplicationExpired() throws Exception {
 		Match match = recruitingMatch(1, 2);
 		User filledOut = activeUser(Gender.MALE);
-		long filledOutId = reportedApplication(filledOut, match);
+		long filledOutId = acceptedApplication(filledOut, match);
 		User unpaid = activeUser(Gender.FEMALE);
 		long unpaidId = reportedApplication(unpaid, match);
 		jdbcTemplate.update("UPDATE match_application SET payment_due_at = ? WHERE id = ?",
@@ -602,7 +607,7 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 		Match match = recruitingMatch(1, 1);
 		List<Long> applicationIds = new ArrayList<>();
 		for (int i = 0; i < 4; i++) {
-			applicationIds.add(reportedApplication(activeUser(Gender.FEMALE), match));
+			applicationIds.add(acceptedApplication(activeUser(Gender.FEMALE), match));
 		}
 		CountDownLatch start = new CountDownLatch(1);
 		List<Future<Throwable>> results = new ArrayList<>();
@@ -630,11 +635,112 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void concurrentReportsForTheLastSeatGiveItToOnlyOneAndKeepTheOthersReport() throws Exception {
+		Match match = recruitingMatch(1, 1);
+		List<User> applicants = new ArrayList<>();
+		List<Long> applicationIds = new ArrayList<>();
+		for (int i = 0; i < 4; i++) {
+			User applicant = activeUser(Gender.FEMALE);
+			applicants.add(applicant);
+			applicationIds.add(paymentInfoSubmitted(applicant, match));
+		}
+		CountDownLatch start = new CountDownLatch(1);
+		List<Future<?>> results = new ArrayList<>();
+		for (int i = 0; i < 4; i++) {
+			long applicantId = applicants.get(i).getId();
+			long applicationId = applicationIds.get(i);
+			results.add(executor.submit(() -> {
+				start.await();
+				return matchPaymentService.report(applicantId, applicationId);
+			}));
+		}
+		start.countDown();
+		for (Future<?> result : results) {
+			result.get(30, TimeUnit.SECONDS);
+		}
+
+		assertThat(applicationIds.stream().map(this::applicationStatus).toList())
+				.containsExactlyInAnyOrder("PAYMENT_REPORTED", "EXPIRED", "EXPIRED", "EXPIRED");
+		assertThat(applicationIds).allSatisfy(applicationId ->
+				assertThat(applicationRow(applicationId).get("payment_reported_at")).isNotNull());
+	}
+
+	@Test
+	void reportAfterTheSeatIsTakenExpiresTheApplicationAndTellsTheApplicant() throws Exception {
+		Match match = recruitingMatch(1, 1);
+		User late = activeUser(Gender.FEMALE);
+		long lateId = paymentInfoSubmitted(late, match);
+		long seatedId = reportedApplication(activeUser(Gender.FEMALE), match);
+
+		reportPayment(late, lateId)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.status").value("EXPIRED"))
+				.andExpect(jsonPath("$.result.paymentReportedAt").isString());
+
+		assertThat(applicationStatus(seatedId)).isEqualTo("PAYMENT_REPORTED");
+		assertThat(applicationRow(lateId)).containsEntry("status", "EXPIRED")
+				.hasEntrySatisfying("closed_at", closedAt -> assertThat(closedAt).isNotNull());
+		assertThat(notificationTitles(late, "APPLICATION_EXPIRED")).containsExactly("모집 인원이 다 차서 신청이 만료됐어요");
+	}
+
+	@Test
+	void seatsHeldByReportsKeepTheMatchRecruitingAndReopenWhenAReportIsRejected() throws Exception {
+		Match match = recruitingMatch(1, 1);
+		User waiting = activeUser(Gender.FEMALE);
+		long waitingId = paymentInfoSubmitted(waiting, match);
+		long femaleId = reportedApplication(activeUser(Gender.FEMALE), match);
+		long maleId = reportedApplication(activeUser(Gender.MALE), match);
+
+		confirmPayment(maleId).andExpect(status().isOk());
+		assertThat(matchStatus(match)).isEqualTo("RECRUITING");
+		assertThat(applicationStatus(waitingId)).isEqualTo("PAYMENT_PENDING");
+		assertThat(catchThrowable(() -> apply(activeUser(Gender.FEMALE), match)))
+				.isInstanceOfSatisfying(GeneralException.class, exception -> assertThat(exception.getCode())
+						.isEqualTo(MatchApplicationErrorStatus.RECRUITMENT_FULL));
+
+		rejectReport(femaleId).andExpect(status().isOk());
+		reportPayment(waiting, waitingId)
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.status").value("PAYMENT_REPORTED"));
+		confirmPayment(waitingId).andExpect(status().isOk());
+
+		assertThat(matchStatus(match)).isEqualTo("CONFIRMED");
+		assertThat(applicationStatus(femaleId)).isEqualTo("EXPIRED");
+	}
+
+	@Test
+	void reportsAreConfirmedOrExpiredAfterTheMatchIsConfirmedWithCurrentPlayers() throws Exception {
+		Match match = recruitingMatch(1, 3);
+		User paid = activeUser(Gender.FEMALE);
+		long paidId = reportedApplication(paid, match);
+		long missingId = reportedApplication(activeUser(Gender.FEMALE), match);
+		long unpaidId = acceptedApplication(activeUser(Gender.FEMALE), match);
+		Instant startsAt = clock.instant().plus(20, ChronoUnit.HOURS);
+		jdbcTemplate.update("""
+				UPDATE court_slot SET starts_at = ?, ends_at = ?
+				WHERE id = (SELECT court_slot_id FROM match WHERE id = ?)
+				""", Timestamp.from(startsAt), Timestamp.from(startsAt.plus(2, ChronoUnit.HOURS)), match.getId());
+		jdbcTemplate.update("UPDATE match SET recruitment_deadline = ? WHERE id = ?",
+				Timestamp.from(startsAt.minus(2, ChronoUnit.HOURS)), match.getId());
+
+		matchFollowUpService.confirmWithCurrentPlayers(host.getId(), match.getId());
+		assertThat(matchStatus(match)).isEqualTo("CONFIRMED");
+		assertThat(applicationStatus(paidId)).isEqualTo("PAYMENT_REPORTED");
+		assertThat(applicationStatus(unpaidId)).isEqualTo("EXPIRED");
+
+		confirmPayment(paidId).andExpect(status().isOk()).andExpect(jsonPath("$.result.status").value("CONFIRMED"));
+		rejectReport(missingId).andExpect(status().isOk()).andExpect(jsonPath("$.result.status").value("EXPIRED"));
+
+		assertThat(matchStatus(match)).isEqualTo("CONFIRMED");
+		assertThat(notificationTypes(paid)).contains("PARTICIPATION_CONFIRMED");
+	}
+
+	@Test
 	void reportWaitingOnConfirmOfTheLastSeatSeesExpiredApplication() throws Exception {
 		Match match = recruitingMatch(1, 1);
-		long confirmingId = reportedApplication(activeUser(Gender.FEMALE), match);
 		User applicant = activeUser(Gender.FEMALE);
 		long applicationId = paymentInfoSubmitted(applicant, match);
+		long confirmingId = reportedApplication(activeUser(Gender.FEMALE), match);
 		CountDownLatch confirmed = new CountDownLatch(1);
 		CountDownLatch release = new CountDownLatch(1);
 
@@ -661,7 +767,7 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 	@Test
 	void confirmWaitingOnApplyExpiresTheNewApplicationOfTheFilledGender() throws Exception {
 		Match match = recruitingMatch(1, 1);
-		long confirmingId = reportedApplication(activeUser(Gender.FEMALE), match);
+		long confirmingId = acceptedApplication(activeUser(Gender.FEMALE), match);
 		User lateApplicant = activeUser(Gender.FEMALE);
 		List<Long> applied = new ArrayList<>();
 		CountDownLatch appliedLatch = new CountDownLatch(1);
@@ -740,6 +846,11 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 				exception -> assertThat(exception.getCode()).isEqualTo(MatchApplicationErrorStatus.PAYMENT_NOT_AWAITING));
 		assertThat(applicationRow(applicationId)).containsEntry("status", "CANCELED")
 				.containsEntry("cancel_reason", "MATCH_CANCELED");
+		mvc.perform(get("/api/v1/host/matches/{matchId}/applications", match.getId())
+						.header("Authorization", bearer(host)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.recruitment.currentParticipantCount").value(2))
+				.andExpect(jsonPath("$.result.participants[1].applicationId").value(applicationId));
 	}
 
 	private long apply(User applicant, Match match) {

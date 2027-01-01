@@ -3,6 +3,7 @@ package com.rallit.domain.match.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 
 import com.rallit.domain.admin.entity.AdminAccessLog;
 import com.rallit.domain.admin.enums.AdminAccessAction;
@@ -65,8 +66,17 @@ public class MatchPaymentService {
 
 	@Transactional
 	public MatchApplicationPaymentResponse report(Long userId, Long applicationId) {
+		Match match = applications.findMatchIdByIdAndApplicantId(applicationId, userId).flatMap(matches::findByIdForUpdate)
+				.orElseThrow(() -> new GeneralException(MatchApplicationErrorStatus.APPLICATION_NOT_FOUND));
 		MatchApplication application = lockOwnApplication(userId, applicationId);
-		application.reportPayment(now());
+		Instant now = now();
+		if (hasOpenSeat(match, application.getApplicantGender())) {
+			application.reportPayment(now);
+		} else {
+			application.reportPaymentWithoutSeat(now);
+			events.publishEvent(
+					new MatchEvent.ApplicationExpired(applicationId, MatchApplicationExpireReason.RECRUITMENT_FILLED));
+		}
 		return MatchApplicationPaymentResponse.from(application);
 	}
 
@@ -88,14 +98,14 @@ public class MatchPaymentService {
 			throw new MatchApplicationPaymentNotAwaitingException();
 		}
 		Instant now = now();
-		if (match.getStatus() != MatchStatus.RECRUITING) {
+		if (match.getStatus() != MatchStatus.RECRUITING && match.getStatus() != MatchStatus.CONFIRMED) {
 			throw new GeneralException(MatchErrorStatus.MATCH_NOT_RECRUITING);
 		}
 		if (!now.isBefore(match.getCourtSlot().getStartsAt())) {
 			throw new GeneralException(MatchApplicationErrorStatus.PAYMENT_CONFIRM_CLOSED);
 		}
 		Gender gender = application.getApplicantGender();
-		if (confirmedCount(match, gender) >= recruitCount(match, gender)) {
+		if (!MatchApplicationStatus.SEAT_OCCUPYING.contains(application.getStatus()) && !hasOpenSeat(match, gender)) {
 			throw new GeneralException(MatchApplicationErrorStatus.SEAT_UNAVAILABLE);
 		}
 		application.confirmPayment(users.getReferenceById(adminId), now);
@@ -155,9 +165,14 @@ public class MatchPaymentService {
 				});
 	}
 
+	private boolean hasOpenSeat(Match match, Gender gender) {
+		return applications.countByMatchIdAndApplicantGenderAndStatusIn(match.getId(), gender,
+				MatchApplicationStatus.SEAT_OCCUPYING) < recruitCount(match, gender);
+	}
+
 	private int confirmedCount(Match match, Gender gender) {
 		return (int) applications.countByMatchIdAndApplicantGenderAndStatusIn(match.getId(), gender,
-				MatchApplicationStatus.SEAT_OCCUPYING);
+				List.of(MatchApplicationStatus.CONFIRMED));
 	}
 
 	private static int recruitCount(Match match, Gender gender) {

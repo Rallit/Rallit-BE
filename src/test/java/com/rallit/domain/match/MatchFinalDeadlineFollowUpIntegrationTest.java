@@ -77,8 +77,7 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 		var match = open();
 		var participant = member(Gender.FEMALE);
 		var confirmed = confirm(match, participant);
-		var payer = member(Gender.MALE);
-		var reported = reportPayment(match, payer);
+		var reported = reportPayment(match, member(Gender.MALE));
 		var proposal = propose(match, member(Gender.FEMALE));
 
 		runAt("2026-12-23T11:59:59.999999");
@@ -92,21 +91,33 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 				.containsEntry("confirmation_type", "CURRENT_PLAYERS");
 		assertThat(instant(matchRow(match), "confirmed_at")).isEqualTo(seoul("2026-12-23T12:00"));
 		assertThat(applicationRow(confirmed)).containsEntry("status", "CONFIRMED");
-		assertThat(applicationRow(reported)).containsEntry("status", "EXPIRED");
-		assertThat(applicationRow(reported).get("payment_reported_at")).isNotNull();
+		assertThat(applicationRow(reported)).containsEntry("status", "PAYMENT_REPORTED");
 		assertThat(proposalStatus(proposal)).isEqualTo(MatchProposalStatus.EXPIRED);
 		assertThat(sent(match)).containsExactly(
-				new Row(payer, "APPLICATION_EXPIRED", "입금 확인 전에 매치가 지금 인원으로 확정돼 신청이 만료됐어요",
-						reported.getId()),
 				new Row(participant, "MATCH_CONFIRMED", "매치가 확정됐어요", confirmed.getId()),
 				new Row(host, "MATCH_CONFIRMED", "경기 2시간 전이라 지금 인원으로 매치가 확정됐어요", null));
 	}
 
 	@Test
-	void cancelsTheMatchWhenNoOneIsConfirmedTwoHoursBeforeTheStart() {
+	void confirmsTheMatchWhenOnlyAReportedPaymentHoldsASeat() {
+		var match = open();
+		var reported = reportPayment(match, member(Gender.MALE));
+
+		runAt("2026-12-23T12:00");
+
+		assertThat(matchRow(match)).containsEntry("status", "CONFIRMED")
+				.containsEntry("confirmation_type", "CURRENT_PLAYERS");
+		assertThat(applicationRow(reported)).containsEntry("status", "PAYMENT_REPORTED");
+		assertThat(sent(match)).containsExactly(
+				new Row(host, "MATCH_CONFIRMED", "경기 2시간 전이라 지금 인원으로 매치가 확정됐어요", null));
+	}
+
+	@Test
+	void cancelsTheMatchWhenNoOneHoldsASeatTwoHoursBeforeTheStart() {
 		var match = open();
 		var payer = member(Gender.MALE);
-		var reported = reportPayment(match, payer);
+		var unpaid = apply(match, payer);
+		unpaid.accept(OPENED_AT, seoul("2026-12-23T12:00"));
 
 		runAt("2026-12-23T12:00");
 		runAt("2026-12-23T12:01");
@@ -114,11 +125,9 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 		assertThat(matchRow(match)).containsEntry("status", "CANCELED")
 				.containsEntry("cancel_reason", "NOT_ENOUGH_PLAYERS").containsEntry("confirmed_at", null);
 		assertThat(instant(matchRow(match), "canceled_at")).isEqualTo(seoul("2026-12-23T12:00"));
-		assertThat(applicationRow(reported)).containsEntry("status", "CANCELED")
-				.containsEntry("cancel_reason", "MATCH_CANCELED");
-		assertThat(applicationRow(reported).get("payment_reported_at")).isNotNull();
+		assertThat(applicationRow(unpaid)).containsEntry("status", "EXPIRED").containsEntry("cancel_reason", null);
 		assertThat(sent(match)).containsExactly(
-				new Row(payer, "MATCH_CANCELED", "매치가 취소됐어요", reported.getId()),
+				new Row(payer, "APPLICATION_EXPIRED", "입금 기한이 지나 신청이 만료됐어요", unpaid.getId()),
 				new Row(host, "MATCH_CANCELED", "경기 2시간 전까지 확정된 참가자가 없어 매치가 취소됐어요", null));
 	}
 

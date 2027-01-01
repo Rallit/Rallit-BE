@@ -83,7 +83,7 @@ public record HostMatchApplicationListResponse(MatchInfo match, RecruitmentInfo 
 	}
 
 	public record SeatInfo(@Schema(description = "모집 인원") int recruitCount,
-			@Schema(description = "참가 확정 인원. 입금 대기·확인 대기는 세지 않습니다.") int occupiedCount,
+			@Schema(description = "자리를 잡은 인원(확인 대기·참가 확정). 입금 대기는 세지 않습니다.") int occupiedCount,
 			@Schema(description = "남은 자리") int remainingCount) {
 
 		private static SeatInfo of(int recruitCount, List<MatchApplication> occupying, Gender gender) {
@@ -120,7 +120,7 @@ public record HostMatchApplicationListResponse(MatchInfo match, RecruitmentInfo 
 			@Schema(description = "호스트 본인이면 true. 이때 applicationId, status 등 신청 필드는 없습니다.") boolean host,
 			Long applicationId,
 			@Schema(description = "PAYMENT_PENDING 입금 대기, PAYMENT_REPORTED 확인 대기, CONFIRMED 참가 확정. "
-					+ "취소된 매치에서는 취소 시점의 참가 확정자가 CANCELED로 표시됩니다.",
+					+ "취소된 매치에서는 취소 시점에 자리를 잡은 신청자(확인 대기·참가 확정)가 CANCELED로 표시됩니다.",
 					allowableValues = {"PAYMENT_PENDING", "PAYMENT_REPORTED", "CONFIRMED", "CANCELED"})
 			MatchApplicationStatus status,
 			Instant acceptedAt,

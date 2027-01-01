@@ -154,7 +154,7 @@ class ProposableMatchListIntegrationTest extends IntegrationTestSupport {
 		var other = member(Gender.FEMALE);
 		long matchId = open(match());
 		propose(matchId, other, MatchProposalStatus.REJECTED);
-		apply(matchId, member(Gender.FEMALE), MatchApplicationStatus.PAYMENT_REPORTED);
+		apply(matchId, member(Gender.FEMALE), MatchApplicationStatus.PAYMENT_PENDING);
 
 		assertThat(blockReasons(recipient)).containsEntry(matchId, null);
 		assertThat(blockReasons(other)).containsEntry(matchId, "PROPOSAL_REJECTED");

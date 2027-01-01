@@ -177,7 +177,7 @@ public interface HostMatchSwagger {
 					- 모집 마감(`recruitmentDeadline`, 경기 시작 2시간 전)과 기존 참가자는 그대로이며, 선택 시각만 저장합니다.
 					  아무것도 고르지 않아도 마감까지 모집은 이어집니다.
 					- 연장했거나 아무것도 고르지 않은 채 경기 시작 2시간 전까지 자리가 남으면 서버가 1분 안에 자동으로 처리합니다.
-					  확정된 참가자가 있으면 지금 인원으로 진행하고, 없으면 매치를 취소(`NOT_ENOUGH_PLAYERS`)합니다. 호스트에게도 알림이 갑니다.
+					  자리를 잡은 신청자(확인 대기·참가 확정)가 있으면 지금 인원으로 진행하고, 없으면 매치를 취소(`NOT_ENOUGH_PLAYERS`)합니다. 호스트에게도 알림이 갑니다.
 					- 고르고 나면 `underCapacityFollowUpRequired`가 `false`가 되어 인원 미달 화면을 다시 띄우지 않습니다.
 					""")
 	@ApiResponses({
@@ -218,11 +218,11 @@ public interface HostMatchSwagger {
 			description = """
 					인원 미달 화면(MCH-02-06)에서 [지금 인원으로 진행]을 고릅니다. 요청 본문 없이 호출합니다.
 
-					- 신청 관리 조회의 `recruitment.underCapacityFollowUpRequired`가 `true`이고, 호스트가 수락한 참가자가 1명 이상일 때만
+					- 신청 관리 조회의 `recruitment.underCapacityFollowUpRequired`가 `true`이고, 자리를 잡은 신청자(확인 대기·참가 확정)가 1명 이상일 때만
 					  고를 수 있습니다. 모집 마감(`recruitmentDeadline`, 경기 시작 2시간 전)까지만 고를 수 있고, 그 뒤에는 서버가 자동으로 처리합니다.
 					- 매치 상태는 확정(`CONFIRMED`)이 되고 매치 목록에서 빠집니다. 이후 새 신청과 수락은 할 수 없습니다.
-					- 남은 새 신청(`PENDING`)과 입금 대기·확인 대기는 모두 만료(`EXPIRED`)됩니다. 거절이 아니므로 신청자의 재신청을 막지 않습니다.
-					  만료된 확인 대기는 이미 송금한 신청이라 전액 환불 대상입니다.
+					- 남은 새 신청(`PENDING`)과 입금 대기는 모두 만료(`EXPIRED`)됩니다. 거절이 아니므로 신청자의 재신청을 막지 않습니다.
+					  확인 대기는 지금 인원에 포함되고, 경기 시작 전까지 운영자가 입금을 확인하면 참가 확정됩니다.
 					- 응답 대기 중인 경기 제안도 모두 `EXPIRED`가 됩니다.
 					- 확정된 매치도 경기 시작 전까지 매치 취소 API로 취소할 수 있습니다.
 					""")

@@ -6,6 +6,7 @@ import java.util.Optional;
 import com.rallit.domain.match.enums.MatchApplicationCancelReason;
 import com.rallit.domain.match.enums.MatchApplicationExpireReason;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
+import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.exception.MatchApplicationAcceptDuePassedException;
 import com.rallit.domain.match.exception.MatchApplicationCancelClosedException;
 import com.rallit.domain.match.exception.MatchApplicationNotCancelableException;
@@ -152,6 +153,11 @@ public class MatchApplication extends BaseEntity {
 		this.paymentReportedAt = reportedAt;
 	}
 
+	public void reportPaymentWithoutSeat(Instant reportedAt) {
+		reportPayment(reportedAt);
+		expire(reportedAt);
+	}
+
 	private void validatePaymentPending(Instant now) {
 		if (status != MatchApplicationStatus.PAYMENT_PENDING) {
 			throw new MatchApplicationPaymentNotPendingException();
@@ -187,7 +193,7 @@ public class MatchApplication extends BaseEntity {
 			throw new MatchApplicationPaymentRejectClosedException();
 		}
 		this.paymentReportedAt = null;
-		if (rejectedAt.isBefore(paymentDueAt)) {
+		if (match.getStatus() == MatchStatus.RECRUITING && rejectedAt.isBefore(paymentDueAt)) {
 			this.status = MatchApplicationStatus.PAYMENT_PENDING;
 			return;
 		}
@@ -264,7 +270,8 @@ public class MatchApplication extends BaseEntity {
 	}
 
 	public boolean isParticipantOfCanceledMatch() {
-		return cancelReason == MatchApplicationCancelReason.MATCH_CANCELED && paymentConfirmedAt != null;
+		return cancelReason == MatchApplicationCancelReason.MATCH_CANCELED
+				&& (paymentReportedAt != null || paymentConfirmedAt != null);
 	}
 
 	public void validatePending() {

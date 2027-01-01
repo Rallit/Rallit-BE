@@ -300,19 +300,20 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void rejectsGenderWhoseSeatsAreAllConfirmedButNotAwaitingPayment() throws Exception {
+	void rejectsGenderWhoseSeatsAreAllReportedOrConfirmedButNotPaymentPending() throws Exception {
 		Match match = recruitingMatch(activeUser(Gender.MALE));
 		long firstMaleId = id(apply(activeUser(Gender.MALE), match.getId(), AGREED));
 		long secondMaleId = id(apply(activeUser(Gender.MALE), match.getId(), AGREED));
-		jdbcTemplate.update("UPDATE match_application SET status = 'PAYMENT_PENDING' WHERE id = ?", firstMaleId);
-		jdbcTemplate.update("UPDATE match_application SET status = 'PAYMENT_REPORTED' WHERE id = ?", secondMaleId);
+		jdbcTemplate.update("UPDATE match_application SET status = 'PAYMENT_PENDING' WHERE id IN (?, ?)", firstMaleId,
+				secondMaleId);
 		apply(activeUser(Gender.MALE), match.getId(), AGREED).andExpect(status().isCreated());
 
-		jdbcTemplate.update("UPDATE match_application SET status = 'CONFIRMED' WHERE id = ?", firstMaleId);
-
-		apply(activeUser(Gender.MALE), match.getId(), AGREED)
-				.andExpect(status().isConflict())
-				.andExpect(jsonPath("$.code").value("RECRUITMENT_FULL"));
+		for (String occupying : List.of("PAYMENT_REPORTED", "CONFIRMED")) {
+			jdbcTemplate.update("UPDATE match_application SET status = ? WHERE id = ?", occupying, firstMaleId);
+			apply(activeUser(Gender.MALE), match.getId(), AGREED)
+					.andExpect(status().isConflict())
+					.andExpect(jsonPath("$.code").value("RECRUITMENT_FULL"));
+		}
 		apply(activeUser(Gender.FEMALE), match.getId(), AGREED).andExpect(status().isCreated());
 	}
 

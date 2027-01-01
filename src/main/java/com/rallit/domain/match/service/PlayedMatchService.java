@@ -87,7 +87,7 @@ public class PlayedMatchService {
 		if (matchIds.isEmpty()) {
 			return Map.of();
 		}
-		return applications.countByMatchIdsAndStatuses(matchIds, MatchApplicationStatus.SEAT_OCCUPYING).stream()
+		return applications.countByMatchIdsAndStatuses(matchIds, List.of(MatchApplicationStatus.CONFIRMED)).stream()
 				.collect(Collectors.toMap(MatchApplicationCount::getMatchId, MatchApplicationCount::getCount));
 	}
 
