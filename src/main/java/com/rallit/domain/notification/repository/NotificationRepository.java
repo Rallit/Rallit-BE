@@ -22,6 +22,9 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 				and n.createdAt >= :from
 				and (:unreadOnly = false or n.readAt is null)
 				and case when m.host.id = :recipientId then 'HOSTING' else 'PARTICIPATING' end in :categories
+				and not (n.type = com.rallit.domain.notification.enums.NotificationType.PROPOSAL_RECEIVED
+					and (p.status = com.rallit.domain.match.enums.MatchProposalStatus.EXPIRED
+						or p.status = com.rallit.domain.match.enums.MatchProposalStatus.PENDING and p.replyDueAt <= :now))
 			""";
 
 	@Query(value = """
@@ -33,9 +36,9 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 				left join fetch n.proposal p
 				left join fetch p.recipient
 			""" + VISIBLE + "order by n.createdAt desc, n.id desc",
-			countQuery = "select count(n) from Notification n join n.match m " + VISIBLE)
-	Page<Notification> findVisible(Long recipientId, Instant from, boolean unreadOnly, Collection<String> categories,
-			Pageable pageable);
+			countQuery = "select count(n) from Notification n join n.match m left join n.proposal p " + VISIBLE)
+	Page<Notification> findVisible(Long recipientId, Instant from, Instant now, boolean unreadOnly,
+			Collection<String> categories, Pageable pageable);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select n from Notification n where n.id = :id and n.recipient.id = :recipientId")

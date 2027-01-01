@@ -31,7 +31,8 @@ public class NotificationService {
 	@Transactional(readOnly = true)
 	public PageResponse<NotificationResponse> list(Long userId, NotificationCategory category, boolean unreadOnly,
 			int page, int size) {
-		return PageResponse.from(notifications.findVisible(userId, visibleFrom(), unreadOnly, namesOf(category),
+		Instant now = clock.instant();
+		return PageResponse.from(notifications.findVisible(userId, visibleFrom(now), now, unreadOnly, namesOf(category),
 				PageRequest.of(page, size)).map(NotificationResponse::from));
 	}
 
@@ -42,8 +43,8 @@ public class NotificationService {
 				.read(clock.instant().truncatedTo(ChronoUnit.MICROS));
 	}
 
-	private Instant visibleFrom() {
-		return LocalDate.ofInstant(clock.instant(), TimeConfig.SERVICE_ZONE).minusDays(VISIBLE_DAYS)
+	private static Instant visibleFrom(Instant now) {
+		return LocalDate.ofInstant(now, TimeConfig.SERVICE_ZONE).minusDays(VISIBLE_DAYS)
 				.atStartOfDay(TimeConfig.SERVICE_ZONE).toInstant();
 	}
 
