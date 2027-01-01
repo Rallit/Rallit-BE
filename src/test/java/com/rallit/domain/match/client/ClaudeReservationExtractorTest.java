@@ -78,6 +78,7 @@ class ClaudeReservationExtractorTest {
 		JsonNode request = json.readTree(requestBody.get());
 		assertThat(request.path("model").asString()).isEqualTo("claude-haiku-5-5");
 		assertThat(request.path("max_tokens").asLong()).isEqualTo(4096);
+		assertThat(request.path("inference_geo").asString()).isEqualTo("us");
 		assertThat(request.path("system").asString()).contains("결제일", "신청일", "취소 마감일", "return null");
 		assertThat(request.path("output_config").path("effort").asString()).isEqualTo("low");
 		var schema = request.path("output_config").path("format").path("schema");

@@ -41,8 +41,8 @@ class ReservationScanEvaluation {
 		var properties = new ReservationScanProperties(true, apiKey(),
 				URI.create("https://api.anthropic.com"), env("RESERVATION_SCAN_MODEL", "claude-haiku-5-5"),
 				env("RESERVATION_SCAN_EFFORT", "low"), 4096, Duration.ofSeconds(60), 1, 5, 2576, 4784, 4,
-				new BigDecimal(env("RESERVATION_SCAN_INPUT_PRICE", "0.10")),
-				new BigDecimal(env("RESERVATION_SCAN_OUTPUT_PRICE", "0.50")));
+				new BigDecimal(env("RESERVATION_SCAN_INPUT_PRICE", "0.11")),
+				new BigDecimal(env("RESERVATION_SCAN_OUTPUT_PRICE", "0.55")));
 		var normalizer = new ImageNormalizer();
 		var images = new ReservationScanImages(properties);
 		var extractor = new ClaudeReservationExtractor(properties, json);
