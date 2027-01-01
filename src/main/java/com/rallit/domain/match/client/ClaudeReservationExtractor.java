@@ -133,6 +133,7 @@ public class ClaudeReservationExtractor implements ReservationExtractor, Disposa
 		return MessageCreateParams.builder()
 				.model(properties.model())
 				.maxTokens(properties.maxTokens())
+				.inferenceGeo("us")
 				.system(SYSTEM_PROMPT)
 				.outputConfig(OutputConfig.builder()
 						.effort(OutputConfig.Effort.of(properties.effort()))

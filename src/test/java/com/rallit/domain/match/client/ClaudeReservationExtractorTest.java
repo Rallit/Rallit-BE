@@ -78,6 +78,7 @@ class ClaudeReservationExtractorTest {
 		JsonNode request = json.readTree(requestBody.get());
 		assertThat(request.path("model").asString()).isEqualTo("claude-haiku-5-5");
 		assertThat(request.path("max_tokens").asLong()).isEqualTo(4096);
+		assertThat(request.path("inference_geo").asString()).isEqualTo("us");
 		assertThat(request.path("system").asString()).contains("결제일", "신청일", "취소 마감일", "return null");
 		assertThat(request.path("output_config").path("effort").asString()).isEqualTo("low");
 		var schema = request.path("output_config").path("format").path("schema");
@@ -150,6 +151,6 @@ class ClaudeReservationExtractorTest {
 	private ReservationScanProperties properties(String key) {
 		return new ReservationScanProperties(true, key,
 				URI.create("http://127.0.0.1:" + (server == null ? 1 : server.getAddress().getPort())), "claude-haiku-5-5",
-				"low", 4096, Duration.ofSeconds(5), 0, 5, 2576, 4784, 4, new BigDecimal("0.10"), new BigDecimal("0.50"));
+				"low", 4096, Duration.ofSeconds(5), 0, 5, 2576, 4784, 4, new BigDecimal("0.11"), new BigDecimal("0.55"));
 	}
 }
