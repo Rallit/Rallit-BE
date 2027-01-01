@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Size;
 
 public record MatchApplicationPaymentInfoRequest(
 		@Schema(description = "신청자 이름. 입금자명의 처음 값이 됩니다.", example = "홍길동", maxLength = 20)
-		@NotBlank @Size(max = 20) String name,
+		@NotBlank @Size(max = 20) @Pattern(regexp = "\\P{Cntrl}*") String name,
 		@Schema(description = "휴대폰 번호. 하이픈 없이 숫자만 보냅니다.", example = "01012345678")
 		@NotNull @Pattern(regexp = "01[016789][0-9]{7,8}") String phone,
 		@Schema(description = "(필수) 개인정보 수집·이용 동의") @NotNull @AssertTrue Boolean privacyAgreed,

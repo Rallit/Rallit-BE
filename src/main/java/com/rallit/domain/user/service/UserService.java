@@ -4,6 +4,7 @@ import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.repository.MatchRepository;
 import com.rallit.domain.region.entity.Area;
 import com.rallit.domain.region.repository.AreaRepository;
+import com.rallit.domain.user.dto.AccountResponse;
 import com.rallit.domain.user.dto.MatchPreferencesRequest;
 import com.rallit.domain.user.dto.NicknameAvailabilityResponse;
 import com.rallit.domain.user.dto.OnboardingRequest;
@@ -46,6 +47,12 @@ public class UserService {
   public UserResponse getMe(Long userId) {
     return response(
         users.findById(userId).orElseThrow(() -> new GeneralException(ErrorStatus._UNAUTHORIZED)));
+  }
+
+  @Transactional(readOnly = true)
+  public AccountResponse getAccount(Long userId) {
+    User user = users.findById(userId).orElseThrow(() -> new GeneralException(ErrorStatus._UNAUTHORIZED));
+    return AccountResponse.from(user, accounts.findFirstByUserIdOrderByIdAsc(userId).orElseThrow());
   }
 
   @Transactional(readOnly = true)

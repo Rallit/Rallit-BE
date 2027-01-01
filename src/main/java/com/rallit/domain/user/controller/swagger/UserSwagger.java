@@ -2,6 +2,7 @@ package com.rallit.domain.user.controller.swagger;
 
 import static com.rallit.domain.user.entity.OnboardingProfile.NICKNAME_PATTERN;
 
+import com.rallit.domain.user.dto.AccountResponse;
 import com.rallit.domain.user.dto.MatchPreferencesRequest;
 import com.rallit.domain.user.dto.NicknameAvailabilityResponse;
 import com.rallit.domain.user.dto.OnboardingRequest;
@@ -37,6 +38,15 @@ public interface UserSwagger {
       summary = "내 회원 정보 조회",
       description = "`result.onboardingCompleted`가 `false`이면 온보딩 화면으로 이동합니다.")
   ResponseEntity<ApiResponse<UserResponse>> me(
+      UserDetails principal);
+
+  @Operation(
+      summary = "내 계정 조회",
+      description = """
+          - 설정의 내 계정 화면에서 쓰는 로그인 방법, 이메일, 가입일입니다.
+          - 이메일은 카카오나 구글에서 받은 값이며, 바뀌면 다음에 로그인할 때 반영합니다.
+          """)
+  ResponseEntity<ApiResponse<AccountResponse>> account(
       UserDetails principal);
 
   @Operation(

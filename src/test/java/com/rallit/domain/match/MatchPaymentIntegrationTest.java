@@ -176,6 +176,8 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 		for (String invalid : List.of(
 				PAYMENT_INFO.replace("  홍길동  ", " "),
 				PAYMENT_INFO.replace("  홍길동  ", "가".repeat(21)),
+				PAYMENT_INFO.replace("  홍길동  ", "홍\\u0000길동"),
+				PAYMENT_INFO.replace("  홍길동  ", "홍\\n길동"),
 				PAYMENT_INFO.replace("01012345678", "010-1234-5678"),
 				PAYMENT_INFO.replace("01012345678", "0212345678"),
 				PAYMENT_INFO.replace("\"privacyAgreed\":true", "\"privacyAgreed\":false"),
@@ -205,9 +207,11 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.status").value("PAYMENT_PENDING"))
 				.andExpect(jsonPath("$.result.depositorName").value("홍길동"));
-		changeDepositorName(applicant, applicationId, " ")
-				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.code").value("COMMON400"));
+		for (String invalid : List.of(" ", "홍\\u0000길동", "홍\\n길동")) {
+			changeDepositorName(applicant, applicationId, invalid)
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.code").value("COMMON400"));
+		}
 		changeDepositorName(applicant, applicationId, " 홍길동(엄마) ")
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.depositorName").value("홍길동(엄마)"));

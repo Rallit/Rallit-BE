@@ -46,6 +46,11 @@ public abstract class IntegrationTestSupport {
         () ->
             java.util.Base64.getEncoder()
                 .encodeToString("admin-test-key-32-characters-long!!!!!".getBytes()));
+    r.add(
+        "rallit.encryption.key",
+        () ->
+            java.util.Base64.getEncoder()
+                .encodeToString("encryption-test-key-32-bytes-ok!".getBytes()));
     r.add("rallit.auth.frontend-callback-url", () -> "https://rallit.co.kr/auth/callback");
     r.add(
         "rallit.auth.admin-frontend-callback-url",
