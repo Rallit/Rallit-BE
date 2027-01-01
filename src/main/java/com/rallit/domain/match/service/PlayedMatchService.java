@@ -7,13 +7,17 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import com.rallit.domain.match.dto.response.FinishedMatchResponse;
 import com.rallit.domain.match.dto.response.HeadToHeadResponse;
+import com.rallit.domain.match.dto.response.PastMatchResponse;
 import com.rallit.domain.match.entity.Match;
+import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
+import com.rallit.domain.match.enums.PastMatchFilter;
 import com.rallit.domain.match.repository.MatchApplicationRepository;
 import com.rallit.domain.match.repository.MatchApplicationRepository.MatchApplicant;
 import com.rallit.domain.match.repository.MatchApplicationRepository.MatchApplicationCount;
@@ -72,6 +76,19 @@ public class PlayedMatchService {
 				occupiedSeats.getOrDefault(match.getId(), 0L))));
 	}
 
+	public PageResponse<PastMatchResponse> past(Long userId, PastMatchFilter filter, int page, int size) {
+		Page<Match> past = matches.findPastMatches(userId, filter != PastMatchFilter.CANCELED,
+				filter != PastMatchFilter.COMPLETED, filter == PastMatchFilter.HOSTED,
+				clock.instant().minus(Match.RESULT_CONFIRM_PERIOD), MatchApplicationStatus.ACTIVE,
+				PageRequest.of(page, size));
+		MatchPageRange.requireInRange(past);
+		List<Long> matchIds = past.stream().map(Match::getId).toList();
+		Map<Long, Long> occupiedSeats = occupiedSeats(matchIds);
+		Map<Long, MatchApplication> participations = pastParticipations(userId, matchIds);
+		return PageResponse.from(past.map(match -> PastMatchResponse.of(match, participations.get(match.getId()),
+				occupiedSeats.getOrDefault(match.getId(), 0L))));
+	}
+
 	public Optional<LocalDate> latestMatchDate(Long userId) {
 		return findRecent(userId, 1).stream().findFirst()
 				.map(match -> LocalDate.ofInstant(match.getCourtSlot().getStartsAt(), TimeConfig.SERVICE_ZONE));
@@ -81,6 +98,15 @@ public class PlayedMatchService {
 		return Optional.of(results.findGameDifferences(userId, rivalId))
 				.filter(differences -> !differences.isEmpty())
 				.map(HeadToHeadResponse::from);
+	}
+
+	private Map<Long, MatchApplication> pastParticipations(Long userId, List<Long> matchIds) {
+		if (matchIds.isEmpty()) {
+			return Map.of();
+		}
+		return applications.findPastParticipations(matchIds, userId).stream()
+				.collect(Collectors.toMap(application -> application.getMatch().getId(), Function.identity(),
+						(earlier, later) -> earlier.getStatus() == MatchApplicationStatus.CONFIRMED ? earlier : later));
 	}
 
 	private Map<Long, Long> occupiedSeats(List<Long> matchIds) {

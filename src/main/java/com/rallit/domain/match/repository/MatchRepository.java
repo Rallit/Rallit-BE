@@ -131,6 +131,31 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			)
 			""" + PLAYED_FILTER;
 
+	String PAST_FILTER = """
+			where ((:completed = true and s.endsAt <= :endedBy
+				and m.status <> com.rallit.domain.match.enums.MatchStatus.CANCELED
+				and ((m.host.id = :userId and exists (
+					select a.id from MatchApplication a
+					where a.match.id = m.id
+					and a.status = com.rallit.domain.match.enums.MatchApplicationStatus.CONFIRMED
+				)) or m.id in (
+					select a.match.id from MatchApplication a
+					where a.applicant.id = :userId
+					and a.status = com.rallit.domain.match.enums.MatchApplicationStatus.CONFIRMED
+				)))
+			or (:canceled = true
+				and ((m.host.id = :userId and m.status = com.rallit.domain.match.enums.MatchStatus.CANCELED)
+				or (m.id in (
+					select a.match.id from MatchApplication a
+					where a.applicant.id = :userId and
+			""" + MatchApplicationRepository.CANCELED_PARTICIPATION + """
+				) and m.id not in (
+					select a.match.id from MatchApplication a
+					where a.applicant.id = :userId and a.status in :activeStatuses
+				)))))
+			and (:hostedOnly = false or m.host.id = :userId)
+			""";
+
 	@Query(value = """
 			select m from Match m
 			join fetch m.host
@@ -296,4 +321,16 @@ public interface MatchRepository extends JpaRepository<Match, Long> {
 			select count(m) from Match m join m.courtSlot s
 			""" + FINISHED_FILTER)
 	Page<Match> findFinishedMatches(Long userId, Instant endedAfter, Instant now, Pageable pageable);
+
+	@Query(value = """
+			select m from Match m
+			join fetch m.host
+			join fetch m.courtSlot s
+			join fetch s.court c
+			left join fetch c.area
+			""" + PAST_FILTER + LATEST_FIRST, countQuery = """
+			select count(m) from Match m join m.courtSlot s
+			""" + PAST_FILTER)
+	Page<Match> findPastMatches(Long userId, boolean completed, boolean canceled, boolean hostedOnly, Instant endedBy,
+			Collection<MatchApplicationStatus> activeStatuses, Pageable pageable);
 }

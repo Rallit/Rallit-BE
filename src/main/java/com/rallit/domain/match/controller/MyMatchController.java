@@ -2,6 +2,8 @@ package com.rallit.domain.match.controller;
 
 import com.rallit.domain.match.controller.swagger.MyMatchSwagger;
 import com.rallit.domain.match.dto.response.FinishedMatchResponse;
+import com.rallit.domain.match.dto.response.PastMatchResponse;
+import com.rallit.domain.match.enums.PastMatchFilter;
 import com.rallit.domain.match.service.PlayedMatchService;
 import com.rallit.global.apiPayload.ApiResponse;
 import com.rallit.global.apiPayload.PageResponse;
@@ -29,5 +31,16 @@ public class MyMatchController implements MyMatchSwagger {
 			@RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "20") int size) {
 		return ResponseEntity.ok(ApiResponse.onSuccess(playedMatchService.finished(principal.userId(), page, size)));
+	}
+
+	@Override
+	@GetMapping("/past")
+	public ResponseEntity<ApiResponse<PageResponse<PastMatchResponse>>> past(
+			@AuthenticationPrincipal UserDetails principal,
+			@RequestParam(defaultValue = "ALL") PastMatchFilter filter,
+			@RequestParam(defaultValue = "0") int page,
+			@RequestParam(defaultValue = "20") int size) {
+		return ResponseEntity.ok(ApiResponse.onSuccess(
+				playedMatchService.past(principal.userId(), filter, page, size)));
 	}
 }

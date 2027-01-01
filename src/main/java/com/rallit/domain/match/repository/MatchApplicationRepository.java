@@ -19,6 +19,12 @@ import org.springframework.data.repository.query.Param;
 
 public interface MatchApplicationRepository extends JpaRepository<MatchApplication, Long> {
 
+	String CANCELED_PARTICIPATION = """
+			a.status = com.rallit.domain.match.enums.MatchApplicationStatus.CANCELED
+			and (a.paymentConfirmedAt is not null or (a.paymentReportedAt is not null
+				and a.cancelReason = com.rallit.domain.match.enums.MatchApplicationCancelReason.MATCH_CANCELED))
+			""";
+
 	long countByMatchIdAndApplicantGenderAndStatusIn(Long matchId, Gender applicantGender,
 			Collection<MatchApplicationStatus> statuses);
 
@@ -184,6 +190,14 @@ public interface MatchApplicationRepository extends JpaRepository<MatchApplicati
 			""")
 	List<MatchApplicant> findApplicantsByMatchIdsAndStatus(@Param("matchIds") Collection<Long> matchIds,
 			@Param("status") MatchApplicationStatus status);
+
+	@Query("""
+			select a from MatchApplication a
+			where a.match.id in :matchIds and a.applicant.id = :applicantId
+			and (a.status = com.rallit.domain.match.enums.MatchApplicationStatus.CONFIRMED or (
+			""" + CANCELED_PARTICIPATION + ")) order by a.id")
+	List<MatchApplication> findPastParticipations(@Param("matchIds") Collection<Long> matchIds,
+			@Param("applicantId") Long applicantId);
 
 	@Query("""
 			select a from MatchApplication a
