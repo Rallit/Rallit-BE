@@ -40,6 +40,8 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -142,6 +144,22 @@ class MatchCreationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.match.evidence").doesNotExist())
 				.andExpect(jsonPath("$.result.pendingApplications.length()").value(1));
+	}
+
+	@ParameterizedTest
+	@CsvSource(value = {"true, true", "false, false", "null, false"}, nullValues = "null")
+	void opensARankedMatchOnlyWhenRequested(Boolean ranked, boolean expected) throws Exception {
+		Member host = member(Gender.MALE);
+		var request = body(court(), "14:00", "16:00", recruitment -> { });
+		if (ranked != null) {
+			request.put("ranked", ranked);
+		}
+
+		long matchId = matchId(create(host, request));
+
+		mvc.perform(get("/api/v1/matches/{matchId}", matchId).header("Authorization", host.bearer()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.ranked").value(expected));
 	}
 
 	@Test

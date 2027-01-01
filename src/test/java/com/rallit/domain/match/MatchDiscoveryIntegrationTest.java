@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -304,7 +305,7 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.canApply").value(true))
 				.andExpect(jsonPath("$.result.evidenceVerified").doesNotExist());
 
-		jdbc.update("update match set status = 'CANCELED' where id = ?", matches.singlesId());
+		changeStatus(matches.singlesId(), MatchStatus.CANCELED);
 		mvc.perform(get("/api/v1/matches").header("Authorization", bearer).param("dates", date.toString()))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.totalElements").value(2));
@@ -485,18 +486,16 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 	void confirmedMatchDetailStaysHiddenFromEveryoneElse(MatchConfirmationType type) throws Exception {
 		User rejected = activeUser();
 		User canceled = activeUser();
-		User expired = activeUser();
 		User stranger = activeUser();
 		var matches = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7));
 		long matchId = matches.singlesId();
 		saveApplication(matchId, activeUser(), MatchApplicationStatus.CONFIRMED);
 		saveApplication(matchId, rejected, MatchApplicationStatus.REJECTED);
 		saveApplication(matchId, canceled, MatchApplicationStatus.CANCELED);
-		saveApplication(matchId, expired, MatchApplicationStatus.EXPIRED);
 		saveApplication(matches.doublesId(), stranger, MatchApplicationStatus.CONFIRMED);
 		confirmMatch(matchId, type);
 
-		for (User viewer : List.of(rejected, canceled, expired, stranger)) {
+		for (User viewer : List.of(rejected, canceled, stranger)) {
 			detailNotFound(matchId, viewer);
 		}
 		mvc.perform(post("/api/v1/matches/{matchId}/applications", matchId)
@@ -548,7 +547,7 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 
 	@ParameterizedTest
 	@EnumSource(value = MatchApplicationStatus.class, mode = EnumSource.Mode.EXCLUDE,
-			names = {"PAYMENT_REPORTED", "CONFIRMED"})
+			names = {"PAYMENT_REPORTED", "CONFIRMED", "EXPIRED"})
 	void startedMatchDetailIsHiddenFromApplicantsWithoutASeat(MatchApplicationStatus status) throws Exception {
 		User applicant = activeUser();
 		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).singlesId();
@@ -586,27 +585,80 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.currentParticipantCount").value(1));
 	}
 
-	@Test
-	void canceledMatchDetailIsHiddenFromTheHostAndParticipantsBeforeTheMatchStarts() throws Exception {
+	@ParameterizedTest
+	@EnumSource(MatchConfirmationType.class)
+	void confirmedMatchDetailIsOpenToApplicantsWhoseApplicationExpired(MatchConfirmationType type) throws Exception {
+		User expired = activeUser();
+		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).singlesId();
+		saveApplication(matchId, activeUser(), MatchApplicationStatus.CONFIRMED);
+		saveApplication(matchId, expired, MatchApplicationStatus.EXPIRED);
+		confirmMatch(matchId, type);
+
+		detail(matchId, expired)
+				.andExpect(jsonPath("$.result.matchStatus").value("CONFIRMED"))
+				.andExpect(jsonPath("$.result.canApply").value(false))
+				.andExpect(jsonPath("$.result.applicationBlockReason").value("MATCH_RECRUITMENT_CLOSED"))
+				.andExpect(jsonPath("$.result.myApplicationStatus").value(nullValue()));
+	}
+
+	@ParameterizedTest
+	@CsvSource({"RECRUITING, PT0S", "CONFIRMED, PT0S", "COMPLETED, P30D"})
+	void startedMatchDetailIsOpenToApplicantsWhoseApplicationExpired(MatchStatus status, Duration sinceStart)
+			throws Exception {
+		User expired = activeUser();
+		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).singlesId();
+		saveApplication(matchId, expired, MatchApplicationStatus.EXPIRED);
+		changeStatus(matchId, status);
+		startMatch(matchId, sinceStart);
+
+		detail(matchId, expired)
+				.andExpect(jsonPath("$.result.matchStatus").value(status.name()))
+				.andExpect(jsonPath("$.result.canApply").value(false));
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = {false, true})
+	void canceledMatchDetailIsOpenToTheHostAndApplicantsItClosedOrWhoseApplicationExpired(boolean started)
+			throws Exception {
 		User participant = activeUser();
+		User pending = activeUser();
+		User expired = activeUser();
 		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).singlesId();
 		saveApplication(matchId, participant, MatchApplicationStatus.CONFIRMED);
-		changeStatus(matchId, MatchStatus.CANCELED);
+		saveApplication(matchId, pending, MatchApplicationStatus.PENDING);
+		saveApplication(matchId, expired, MatchApplicationStatus.EXPIRED);
+		cancelMatch(matchId);
+		if (started) {
+			startMatch(matchId);
+		}
 
-		detailNotFound(matchId, participant);
-		detailNotFound(matchId, hostOf(matchId));
+		for (User viewer : List.of(hostOf(matchId), participant, pending, expired)) {
+			detail(matchId, viewer)
+					.andExpect(jsonPath("$.result.matchStatus").value("CANCELED"))
+					.andExpect(jsonPath("$.result.recruitmentOpen").value(false))
+					.andExpect(jsonPath("$.result.canApply").value(false))
+					.andExpect(jsonPath("$.result.applicationBlockReason").value("MATCH_RECRUITMENT_CLOSED"))
+					.andExpect(jsonPath("$.result.myApplicationStatus").value(nullValue()));
+		}
 	}
 
 	@Test
-	void canceledMatchDetailStaysHiddenFromTheHostAndParticipantsAfterTheStartTime() throws Exception {
-		User participant = activeUser();
-		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).singlesId();
-		saveApplication(matchId, participant, MatchApplicationStatus.CONFIRMED);
-		changeStatus(matchId, MatchStatus.CANCELED);
-		startMatch(matchId);
+	void canceledMatchDetailStaysHiddenFromEveryoneElse() throws Exception {
+		User rejected = activeUser();
+		User canceledByMyself = activeUser();
+		User stranger = activeUser();
+		var matches = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7));
+		long matchId = matches.singlesId();
+		saveApplication(matchId, rejected, MatchApplicationStatus.REJECTED);
+		saveApplication(matchId, canceledByMyself, MatchApplicationStatus.CANCELED);
+		jdbc.update("update match_application set cancel_reason = 'CHANGE_OF_MIND' where applicant_user_id = ?",
+				canceledByMyself.getId());
+		saveApplication(matches.doublesId(), stranger, MatchApplicationStatus.EXPIRED);
+		cancelMatch(matchId);
 
-		detailNotFound(matchId, participant);
-		detailNotFound(matchId, hostOf(matchId));
+		for (User viewer : List.of(rejected, canceledByMyself, stranger)) {
+			detailNotFound(matchId, viewer);
+		}
 	}
 
 	private ResultActions detail(long matchId, User viewer) throws Exception {
@@ -628,6 +680,15 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 	private void confirmMatch(long matchId, MatchConfirmationType type) {
 		jdbc.update("update match set status = 'CONFIRMED', confirmation_type = ?, confirmed_at = now() where id = ?",
 				type.name(), matchId);
+		entityManager.clear();
+	}
+
+	private void cancelMatch(long matchId) throws Exception {
+		mvc.perform(post("/api/v1/host/matches/{matchId}/cancel", matchId)
+						.header("Authorization", bearer(hostOf(matchId))).contentType(MediaType.APPLICATION_JSON)
+						.content("{\"reason\":\"WEATHER\"}"))
+				.andExpect(status().isOk());
+		entityManager.flush();
 		entityManager.clear();
 	}
 

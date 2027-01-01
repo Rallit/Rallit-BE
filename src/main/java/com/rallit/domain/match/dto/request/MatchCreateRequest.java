@@ -22,7 +22,10 @@ public record MatchCreateRequest(
 		@Schema(description = "코트 예약 정보(04-A)", requiredMode = Schema.RequiredMode.REQUIRED)
 		@Valid @NotNull Reservation reservation,
 		@Schema(description = "매치 모집 조건(04-B)", requiredMode = Schema.RequiredMode.REQUIRED)
-		@Valid @NotNull Recruitment recruitment) {
+		@Valid @NotNull Recruitment recruitment,
+		@Schema(description = "랭킹 매치로 열지 여부(PLY-05-03). 생략하면 일반 매치로 개설합니다.", example = "false",
+				defaultValue = "false", types = {"boolean", "null"})
+		Boolean ranked) {
 
 	public static final int MIN_PARTICIPATION_FEE = 1_000;
 

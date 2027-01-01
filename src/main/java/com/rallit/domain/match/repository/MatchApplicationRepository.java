@@ -31,6 +31,14 @@ public interface MatchApplicationRepository extends JpaRepository<MatchApplicati
 	boolean existsByMatchIdAndStatusIn(Long matchId, Collection<MatchApplicationStatus> statuses);
 
 	@Query("""
+			select count(a) > 0 from MatchApplication a
+			where a.match.id = :matchId and a.applicant.id = :applicantId
+			and (a.status = com.rallit.domain.match.enums.MatchApplicationStatus.EXPIRED
+				or a.cancelReason = com.rallit.domain.match.enums.MatchApplicationCancelReason.MATCH_CANCELED)
+			""")
+	boolean existsExpiredOrClosedByMatchCancellation(Long matchId, Long applicantId);
+
+	@Query("""
 			select a.status from MatchApplication a
 			where a.match.id = :matchId and a.applicant.id = :applicantId and a.status in :statuses
 			""")

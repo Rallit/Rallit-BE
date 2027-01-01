@@ -25,6 +25,9 @@ public record MatchApplicationDetailResponse(Long applicationId, MatchApplicatio
 		Instant appliedAt,
 		@Schema(description = "신청할 때 환불 정책에 동의한 시각. 경기 제안을 수락해 생긴 신청에는 없습니다.")
 		Instant refundPolicyAgreedAt,
+		@Schema(description = "경기 제안을 받은 시각. 제안을 수락해 참가한 신청에만 있습니다. "
+				+ "직접 신청했고 호스트가 수락한 신청에는 없습니다.")
+		Instant proposedAt,
 		Instant acceptedAt,
 		@Schema(description = "운영자가 입금을 확인해 참가 확정된 시각. 참가 확정 전에는 없습니다.") Instant paymentConfirmedAt,
 		MatchInfo match, HostInfo host, PaymentInfo payment, List<ParticipantInfo> participants,
@@ -36,7 +39,8 @@ public record MatchApplicationDetailResponse(Long applicationId, MatchApplicatio
 		Match match = application.getMatch();
 		MatchApplicationStatus status = application.getStatus();
 		return new MatchApplicationDetailResponse(application.getId(), status, application.getCreatedAt(),
-				application.getRefundPolicyAgreedAt(), application.getAcceptedAt(), application.getPaymentConfirmedAt(),
+				application.getRefundPolicyAgreedAt(), application.getProposedAt(), application.getAcceptedAt(),
+				application.getPaymentConfirmedAt(),
 				MatchInfo.from(match), HostInfo.from(match.getHost()),
 				MatchApplicationStatus.AWAITING_PAYMENT.contains(status)
 						? PaymentInfo.of(application, seatAvailable, paymentAccount) : null,

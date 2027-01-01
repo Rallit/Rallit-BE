@@ -59,7 +59,7 @@ public class MatchProposalAcceptanceService {
 		});
 		MatchApplication application = findPending(previous)
 				.orElseGet(() -> MatchApplication.createFrom(proposal));
-		application.acceptByProposal(now, MatchApplicationEligibility.paymentDueAt(match, now));
+		application.acceptByProposal(proposal, now, MatchApplicationEligibility.paymentDueAt(match, now));
 		applications.save(application);
 		cancelOverlappingApplications(match, userId, now);
 		events.publishEvent(new MatchEvent.ProposalAccepted(proposalId));

@@ -71,6 +71,8 @@ public class MatchApplication extends BaseEntity {
 	@Column(nullable = false)
 	private Instant acceptDueAt;
 
+	private Instant proposedAt;
+
 	private Instant acceptedAt;
 
 	private Instant paymentDueAt;
@@ -121,8 +123,9 @@ public class MatchApplication extends BaseEntity {
 		awaitPayment(acceptedAt, paymentDueAt);
 	}
 
-	public void acceptByProposal(Instant acceptedAt, Instant paymentDueAt) {
+	public void acceptByProposal(MatchProposal proposal, Instant acceptedAt, Instant paymentDueAt) {
 		validatePending();
+		this.proposedAt = proposal.getCreatedAt();
 		awaitPayment(acceptedAt, paymentDueAt);
 	}
 
