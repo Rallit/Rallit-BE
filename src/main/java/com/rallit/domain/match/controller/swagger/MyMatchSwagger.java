@@ -74,6 +74,7 @@ public interface MyMatchSwagger {
 					- 경기 시작 시각이 늦은 순이고, 같으면 매치 ID가 큰 순입니다.
 					- 개수는 선택한 필터의 `totalElements`입니다. 마이 메인은 `size=3`으로 호출하세요.
 					- 내가 취소했거나 취소된 매치에 참가자였다면 매치 상세가 보이지 않을 수 있으므로 `GET /api/v1/applications/{applicationId}`로 조회합니다.
+					- 내가 연 매치가 취소됐다면 매치 상세가 404이므로 `GET /api/v1/host/matches/{matchId}/applications`로 조회합니다.
 					""")
 	@ApiResponses({
 			@io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공",

@@ -158,11 +158,25 @@ class PastMatchListIntegrationTest extends IntegrationTestSupport {
 		cancelApplication(lastLeftId, "OTHER");
 
 		assertThat(matchIds(past(me))).containsExactly(played, leftTwice);
+		assertThat(matchIds(past(me, "filter", "COMPLETED"))).containsExactly(played);
+		assertThat(matchIds(past(me, "filter", "CANCELED"))).containsExactly(leftTwice);
 		past(me).andExpect(jsonPath("$.result.totalElements").value(2))
 				.andExpect(jsonPath("$.result.items[0].result").value("COMPLETED"))
 				.andExpect(jsonPath("$.result.items[0].applicationId").value(playedId))
 				.andExpect(jsonPath("$.result.items[1].result").value("CANCELED"))
 				.andExpect(jsonPath("$.result.items[1].applicationId").value(lastLeftId));
+	}
+
+	@Test
+	void countsReportedParticipantsOfAMatchStillRecruitingAfterILeft() throws Exception {
+		long leftByMe = open(match(member(Gender.FEMALE), now.plus(48, ChronoUnit.HOURS)));
+		cancelApplication(confirm(leftByMe, me), "OTHER");
+		report(leftByMe, member(Gender.MALE));
+
+		past(me).andExpect(status().isOk())
+				.andExpect(jsonPath("$.result.items[0].match.matchId").value(leftByMe))
+				.andExpect(jsonPath("$.result.items[0].match.matchStatus").value("RECRUITING"))
+				.andExpect(jsonPath("$.result.items[0].match.currentParticipantCount").value(2));
 	}
 
 	@Test
