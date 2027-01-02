@@ -134,6 +134,10 @@ public interface MatchDiscoverySwagger {
 					- 취소된 매치(`CANCELED`)는 호스트, 매치 취소로 신청이 취소된 회원, 매치가 취소되기 전에 신청이 만료된 회원만 조회할 수 있습니다.
 					- 조회할 수 없는 매치는 모두 `404 MATCH_NOT_FOUND`로 응답합니다.
 
+					**매치 상태**
+
+					- `matchStatus`는 `RECRUITING`(모집 중), `CONFIRMED`(확정), `COMPLETED`(경기 종료), `CANCELED`(취소)입니다. 확정된 매치는 경기가 끝나면 1분 안팎으로 `COMPLETED`가 됩니다.
+
 					**참가자**
 
 					- `participants`에는 호스트와 자리를 잡은 회원(확인 대기·참가 확정)이 있습니다. 호스트가 맨 앞이고 나머지는 신청한 순서입니다.
@@ -143,7 +147,7 @@ public interface MatchDiscoverySwagger {
 
 					- 모집 중이고 모집 마감과 최종 마감(경기 시작 2시간 전)이 모두 지나지 않았으면 `recruitmentOpen` 값이 `true`입니다.
 					- 조회 시점에 현재 회원이 신청할 수 있으면 `canApply` 값이 `true`입니다. 신청할 수 없는 이유는 `applicationBlockReason` 필드에 표시됩니다.
-					- 확정되거나 취소된 매치는 마감 전이어도 `recruitmentOpen`과 `canApply`가 `false`이고 `applicationBlockReason`은 `MATCH_RECRUITMENT_CLOSED`입니다. 경기가 시작된 매치도 같으며, 이때 `matchStatus`는 `RECRUITING`으로 남아 있을 수 있습니다.
+					- 확정됐거나 완료되거나 취소된 매치는 마감 전이어도 `recruitmentOpen`과 `canApply`가 `false`이고 `applicationBlockReason`은 `MATCH_RECRUITMENT_CLOSED`입니다. 경기가 시작된 매치도 같으며, 이때 `matchStatus`는 `RECRUITING`으로 남아 있을 수 있습니다.
 					- 내 신청이 진행 중이면 `myApplicationStatus`에 상태가 표시됩니다. `PENDING`(수락 대기), `PAYMENT_PENDING`(입금 대기), `PAYMENT_REPORTED`(확인 대기), `CONFIRMED`(참가 확정)이며, 신청하지 않았거나 거절, 취소, 만료됐으면 `null`입니다. 모집이 마감돼도 같은 기준입니다.
 
 					참가 신청은 같은 매치 ID로 `POST /api/v1/matches/{matchId}/applications`를 호출합니다.

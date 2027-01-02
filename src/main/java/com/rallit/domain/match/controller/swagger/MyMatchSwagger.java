@@ -29,7 +29,7 @@ public interface MyMatchSwagger {
 
 					- 내가 연 매치와 내 신청이 참가 확정(`CONFIRMED`)인 매치 중 경기가 끝난 지 72시간이 지나지 않은 매치가 나옵니다.
 					- 취소된 매치와 호스트 말고 참가 확정자가 한 명도 없는 매치는 나오지 않습니다.
-					- 매치 상태(`matchStatus`)로 거르지 않습니다. 경기가 끝나도 `RECRUITING`으로 남은 매치도 나옵니다.
+					- 매치 상태(`matchStatus`)로 거르지 않습니다. 경기가 끝나면 `COMPLETED`가 되지만, 끝난 직후에는 잠시 `CONFIRMED`일 수 있습니다.
 					- 결과를 입력한 매치도 확정되기 전까지 그대로 나옵니다. 입력한 결과는 `GET /api/v1/matches/{matchId}/result`로 봅니다.
 					- `resultConfirmAt`(경기 종료 72시간 뒤)이 빠른 순이고, 같으면 매치 ID가 작은 순입니다.
 					- `match`는 홈의 매치 목록 항목과 같은 형식입니다.

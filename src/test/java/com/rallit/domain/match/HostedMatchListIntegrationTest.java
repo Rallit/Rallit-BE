@@ -153,21 +153,24 @@ class HostedMatchListIntegrationTest extends IntegrationTestSupport {
 				.recruitmentDeadline(clock.instant().minusSeconds(1)));
 		long recruiting = open(match(host, court, base.plus(2, ChronoUnit.HOURS)));
 		cancel(open(match(host, court, base)));
-		changeStatus(open(match(host, court, base)), "COMPLETED");
+		long completed = open(match(host, court, base.plus(3, ChronoUnit.HOURS)));
+		changeStatus(completed, "COMPLETED");
 		var other = member(Gender.FEMALE);
 		open(match(other, court, base));
 		changeStatus(open(match(other, court, base)), "CONFIRMED");
 
 		assertThat(matchIds(mine(host, "statuses", "RECRUITING,CONFIRMED")))
-				.containsExactly(finallyClosed, confirmed, closed, recruiting);
+				.containsExactly(finallyClosed, confirmed, closed, recruiting, completed);
 		assertThat(matchIds(mine(host, "statuses", "CONFIRMED", "statuses", "RECRUITING")))
-				.containsExactly(finallyClosed, confirmed, closed, recruiting);
+				.containsExactly(finallyClosed, confirmed, closed, recruiting, completed);
 		assertThat(matchIds(mine(host, "statuses", "RECRUITING")))
 				.containsExactly(finallyClosed, closed, recruiting);
 		mine(host, "statuses", "CONFIRMED").andExpect(status().isOk())
-				.andExpect(jsonPath("$.result.totalElements").value(1))
+				.andExpect(jsonPath("$.result.totalElements").value(2))
 				.andExpect(jsonPath("$.result.items[0].matchId").value(confirmed))
-				.andExpect(jsonPath("$.result.items[0].matchStatus").value("CONFIRMED"));
+				.andExpect(jsonPath("$.result.items[0].matchStatus").value("CONFIRMED"))
+				.andExpect(jsonPath("$.result.items[1].matchId").value(completed))
+				.andExpect(jsonPath("$.result.items[1].matchStatus").value("COMPLETED"));
 	}
 
 	@Test
