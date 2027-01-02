@@ -508,12 +508,12 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 		applicationDetail(filledOut, filledOutId)
 				.andExpect(jsonPath("$.result.status").value("EXPIRED"))
 				.andExpect(jsonPath("$.result.expiration.reason").value("RECRUITMENT_FILLED"))
-				.andExpect(jsonPath("$.result.expiration.expiredAt").isString())
+				.andExpect(jsonPath("$.result.expiration.expiredAt").value(closedAt(filledOutId).toString()))
 				.andExpect(jsonPath("$.result.expiration.paymentReportedAt").doesNotExist());
 		applicationDetail(unpaid, unpaidId)
 				.andExpect(jsonPath("$.result.status").value("EXPIRED"))
 				.andExpect(jsonPath("$.result.expiration.reason").value("PAYMENT_NOT_RECEIVED"))
-				.andExpect(jsonPath("$.result.expiration.expiredAt").isString())
+				.andExpect(jsonPath("$.result.expiration.expiredAt").value(closedAt(unpaidId).toString()))
 				.andExpect(jsonPath("$.result.expiration.paymentReportedAt").doesNotExist());
 	}
 
@@ -701,7 +701,7 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 		applicationDetail(late, lateId)
 				.andExpect(jsonPath("$.result.status").value("EXPIRED"))
 				.andExpect(jsonPath("$.result.expiration.reason").value("RECRUITMENT_FILLED_AFTER_REPORT"))
-				.andExpect(jsonPath("$.result.expiration.expiredAt").isString())
+				.andExpect(jsonPath("$.result.expiration.expiredAt").value(closedAt(lateId).toString()))
 				.andExpect(jsonPath("$.result.expiration.paymentReportedAt").isString());
 	}
 
@@ -764,7 +764,7 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 		applicationDetail(unpaid, unpaidId)
 				.andExpect(jsonPath("$.result.status").value("EXPIRED"))
 				.andExpect(jsonPath("$.result.expiration.reason").value("CONFIRMED_WITH_CURRENT_PLAYERS"))
-				.andExpect(jsonPath("$.result.expiration.expiredAt").isString())
+				.andExpect(jsonPath("$.result.expiration.expiredAt").value(closedAt(unpaidId).toString()))
 				.andExpect(jsonPath("$.result.expiration.paymentReportedAt").doesNotExist());
 
 		confirmPayment(paidId).andExpect(status().isOk()).andExpect(jsonPath("$.result.status").value("CONFIRMED"));
@@ -1027,6 +1027,10 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 
 	private ResultActions detail(User user, Match match) throws Exception {
 		return mvc.perform(get("/api/v1/matches/{matchId}", match.getId()).header("Authorization", bearer(user)));
+	}
+
+	private Instant closedAt(long applicationId) {
+		return ((Timestamp) applicationRow(applicationId).get("closed_at")).toInstant();
 	}
 
 	private ResultActions applicationDetail(User user, long applicationId) throws Exception {

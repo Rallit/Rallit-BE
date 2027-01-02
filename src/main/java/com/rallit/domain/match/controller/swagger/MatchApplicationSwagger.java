@@ -67,6 +67,7 @@ public interface MatchApplicationSwagger {
 					+ "경기 제안을 수락해 참가한 신청이면 proposedAt에 제안받은 시각이 있고, 이때 acceptedAt은 제안을 수락한 시각입니다. "
 					+ "만료(EXPIRED)된 신청이면 expiration에 만료 사유와 만료된 시각이 있고, "
 					+ "[입금했어요]를 누른 뒤 만료됐으면 expiration.paymentReportedAt도 있습니다. "
+					+ "단, 운영자가 입금 안 됨으로 처리해 만료됐으면(PAYMENT_NOT_RECEIVED) 없습니다. "
 					+ "호스트가 매치를 취소했다면 match.cancellation에 호스트가 고른 취소 사유가 있습니다. "
 					+ "응답 시각은 UTC 시각(예: 2026-11-14T05:00:00Z)입니다.",
 			security = @SecurityRequirement(name = "bearerAuth"))

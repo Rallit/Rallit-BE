@@ -17,12 +17,15 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import com.rallit.domain.court.entity.Court;
 import com.rallit.domain.match.dto.request.MatchCancelRequest;
+import com.rallit.domain.match.dto.response.MatchApplicationDetailResponse.ExpirationInfo;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.entity.MatchProposal;
+import com.rallit.domain.match.enums.MatchApplicationExpireReason;
 import com.rallit.domain.match.enums.MatchCancelReason;
 import com.rallit.domain.match.enums.MatchProposalStatus;
 import com.rallit.domain.match.enums.MatchType;
+import com.rallit.domain.match.service.MatchApplicationService;
 import com.rallit.domain.match.service.MatchCancellationService;
 import com.rallit.domain.match.service.MatchFinalDeadlineFollowUp;
 import com.rallit.domain.match.service.MatchFinalDeadlineFollowUpJob;
@@ -53,6 +56,7 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 	@Autowired private MatchFinalDeadlineFollowUpJob job;
 	@Autowired private MatchFinalDeadlineFollowUp followUp;
 	@Autowired private MatchCancellationService cancellations;
+	@Autowired private MatchApplicationService applications;
 	@Autowired private ProposalExpiry proposalExpiry;
 	@Autowired private ScheduledNotificationJob notificationJob;
 	@Autowired private JdbcTemplate jdbc;
@@ -216,7 +220,8 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 		assertThat(instant(matchRow(match), "canceled_at")).isEqualTo(seoul("2026-12-23T14:00"));
 		assertThat(applicationRow(reported)).containsEntry("status", "EXPIRED").containsEntry("cancel_reason", null)
 				.containsEntry("expire_reason", "MATCH_STARTED");
-		assertThat(applicationRow(reported).get("payment_reported_at")).isNotNull();
+		assertThat(applications.getApplication(payer.getId(), reported.getId()).expiration()).isEqualTo(
+				new ExpirationInfo(MatchApplicationExpireReason.MATCH_STARTED, seoul("2026-12-23T14:00"), OPENED_AT));
 		assertThat(proposalStatus(proposal)).isEqualTo(MatchProposalStatus.EXPIRED);
 		assertThat(sent(match)).containsExactly(
 				new Row(payer, "APPLICATION_EXPIRED", "경기 전까지 입금을 확인하지 못해 신청이 만료됐어요", reported.getId()),

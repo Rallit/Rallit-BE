@@ -54,7 +54,7 @@ public class MatchFollowUpService {
 				.forEach(application -> {
 					application.expire(MatchApplicationExpireReason.CONFIRMED_WITH_CURRENT_PLAYERS, now);
 					events.publishEvent(new MatchEvent.ApplicationExpired(application.getId(),
-							MatchApplicationExpireReason.CONFIRMED_WITH_CURRENT_PLAYERS));
+							application.getExpireReason()));
 				});
 		matchProposalRepository.findAllByMatchIdAndStatusForUpdate(matchId, MatchProposalStatus.PENDING)
 				.forEach(proposal -> proposal.expire(now));
