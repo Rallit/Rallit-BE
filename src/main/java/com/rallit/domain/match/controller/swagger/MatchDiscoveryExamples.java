@@ -162,7 +162,15 @@ final class MatchDiscoveryExamples {
 			      "nickname": "랠릿조회데모호스트",
 			      "experienceYears": 2,
 			      "profileImageUrl": null
-			    }
+			    },
+			    "participants": [{
+			      "userId": 7,
+			      "nickname": "랠릿조회데모호스트",
+			      "profileImageUrl": null,
+			      "experienceYears": 2,
+			      "ntrp": 3.0,
+			      "host": true
+			    }]
 			  }
 			}
 			""";
@@ -209,7 +217,22 @@ final class MatchDiscoveryExamples {
 			      "nickname": "랠릿조회데모호스트",
 			      "experienceYears": 2,
 			      "profileImageUrl": null
-			    }
+			    },
+			    "participants": [{
+			      "userId": 7,
+			      "nickname": "랠릿조회데모호스트",
+			      "profileImageUrl": null,
+			      "experienceYears": 2,
+			      "ntrp": 3.0,
+			      "host": true
+			    }, {
+			      "userId": 12,
+			      "nickname": "랠릿데모참가자1",
+			      "profileImageUrl": null,
+			      "experienceYears": 1,
+			      "ntrp": 2.5,
+			      "host": false
+			    }]
 			  }
 			}
 			""";
@@ -256,7 +279,29 @@ final class MatchDiscoveryExamples {
 			      "nickname": "랠릿조회데모호스트",
 			      "experienceYears": 2,
 			      "profileImageUrl": null
-			    }
+			    },
+			    "participants": [{
+			      "userId": 7,
+			      "nickname": "랠릿조회데모호스트",
+			      "profileImageUrl": null,
+			      "experienceYears": 2,
+			      "ntrp": 3.0,
+			      "host": true
+			    }, {
+			      "userId": 12,
+			      "nickname": "랠릿데모참가자1",
+			      "profileImageUrl": null,
+			      "experienceYears": 1,
+			      "ntrp": 2.5,
+			      "host": false
+			    }, {
+			      "userId": 15,
+			      "nickname": "랠릿데모참가자2",
+			      "profileImageUrl": null,
+			      "experienceYears": 3,
+			      "ntrp": 3.5,
+			      "host": false
+			    }]
 			  }
 			}
 			""";
@@ -303,7 +348,15 @@ final class MatchDiscoveryExamples {
 			      "nickname": "랠릿조회데모호스트",
 			      "experienceYears": 2,
 			      "profileImageUrl": null
-			    }
+			    },
+			    "participants": [{
+			      "userId": 7,
+			      "nickname": "랠릿조회데모호스트",
+			      "profileImageUrl": null,
+			      "experienceYears": 2,
+			      "ntrp": 3.0,
+			      "host": true
+			    }]
 			  }
 			}
 			""";

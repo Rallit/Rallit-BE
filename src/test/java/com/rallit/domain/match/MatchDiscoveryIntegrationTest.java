@@ -28,6 +28,7 @@ import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.enums.MatchConfirmationType;
 import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.enums.MatchType;
+import com.rallit.domain.user.dto.ProfileImageResponse;
 import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.Gender;
 import com.rallit.domain.user.repository.UserRepository;
@@ -442,6 +443,60 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 		detail(matches.singlesId(), host)
 				.andExpect(jsonPath("$.result.myApplicationStatus").value(nullValue()))
 				.andExpect(jsonPath("$.result.applicationBlockReason").value("HOST_NOT_ALLOWED"));
+	}
+
+	@Test
+	void detailListsTheHostAndSeatedApplicantsInApplicationOrder() throws Exception {
+		User reported = activeUser();
+		User confirmed = activeUser(Gender.MALE);
+		jdbc.update("update users set profile_image_key = 'profiles/test.jpg', ntrp = 2.5 where id = ?", reported.getId());
+		jdbc.update("update users set tennis_started_on = null where id = ?", confirmed.getId());
+		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).doublesId();
+		for (var status : List.of(MatchApplicationStatus.PENDING, MatchApplicationStatus.PAYMENT_PENDING,
+				MatchApplicationStatus.REJECTED, MatchApplicationStatus.CANCELED, MatchApplicationStatus.EXPIRED)) {
+			saveApplication(matchId, activeUser(), status);
+		}
+		saveApplication(matchId, reported, MatchApplicationStatus.PAYMENT_REPORTED);
+		saveApplication(matchId, confirmed, MatchApplicationStatus.CONFIRMED);
+		User host = hostOf(matchId);
+		int experienceYears = (int) ChronoUnit.YEARS.between(EntityFixtures.TENNIS_STARTED_ON,
+				YearMonth.from(clock.instant().atZone(SEOUL)));
+
+		detail(matchId, activeUser())
+				.andExpect(jsonPath("$.result.currentParticipantCount").value(3))
+				.andExpect(jsonPath("$.result.participants", hasSize(3)))
+				.andExpect(jsonPath("$.result.participants[0].userId").value(host.getId()))
+				.andExpect(jsonPath("$.result.participants[0].nickname").value(host.getNickname()))
+				.andExpect(jsonPath("$.result.participants[0].profileImageUrl").value(nullValue()))
+				.andExpect(jsonPath("$.result.participants[0].experienceYears").value(experienceYears))
+				.andExpect(jsonPath("$.result.participants[0].ntrp").value(3.0))
+				.andExpect(jsonPath("$.result.participants[0].host").value(true))
+				.andExpect(jsonPath("$.result.participants[1].userId").value(reported.getId()))
+				.andExpect(jsonPath("$.result.participants[1].nickname").value(reported.getNickname()))
+				.andExpect(jsonPath("$.result.participants[1].profileImageUrl")
+						.value(ProfileImageResponse.urlFor(reported.getId())))
+				.andExpect(jsonPath("$.result.participants[1].experienceYears").value(experienceYears))
+				.andExpect(jsonPath("$.result.participants[1].ntrp").value(2.5))
+				.andExpect(jsonPath("$.result.participants[1].host").value(false))
+				.andExpect(jsonPath("$.result.participants[1].status").doesNotExist())
+				.andExpect(jsonPath("$.result.participants[2].userId").value(confirmed.getId()))
+				.andExpect(jsonPath("$.result.participants[2].experienceYears").value(nullValue()))
+				.andExpect(jsonPath("$.result.participants[2].host").value(false));
+	}
+
+	@Test
+	void canceledMatchDetailListsOnlyTheHost() throws Exception {
+		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).doublesId();
+		saveApplication(matchId, activeUser(), MatchApplicationStatus.PAYMENT_REPORTED);
+		saveApplication(matchId, activeUser(), MatchApplicationStatus.CONFIRMED);
+		cancelMatch(matchId);
+		User host = hostOf(matchId);
+
+		detail(matchId, host)
+				.andExpect(jsonPath("$.result.matchStatus").value("CANCELED"))
+				.andExpect(jsonPath("$.result.currentParticipantCount").value(1))
+				.andExpect(jsonPath("$.result.participants", hasSize(1)))
+				.andExpect(jsonPath("$.result.participants[0].userId").value(host.getId()));
 	}
 
 	@ParameterizedTest

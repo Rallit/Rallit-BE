@@ -4,13 +4,16 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.stream.Stream;
 
 import com.rallit.domain.court.dto.CourtThumbnailResponse;
 import com.rallit.domain.match.entity.Match;
+import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.enums.MatchType;
 import com.rallit.domain.user.dto.ProfileImageResponse;
+import com.rallit.domain.user.entity.User;
 import com.rallit.domain.user.enums.AgeGroup;
 import com.rallit.domain.user.enums.Gender;
 import com.rallit.global.apiPayload.code.BaseErrorCode;
@@ -40,11 +43,14 @@ public record MatchDetailResponse(Long matchId, MatchStatus matchStatus, List<Ma
 				allowableValues = {"PENDING", "PAYMENT_PENDING", "PAYMENT_REPORTED", "CONFIRMED"})
 		MatchApplicationStatus myApplicationStatus,
 		Integer maleRecruitCount, Integer femaleRecruitCount,
-		List<AgeGroup> preferredAgeGroups, CourtInfo court, HostInfo host) {
+		List<AgeGroup> preferredAgeGroups, CourtInfo court, HostInfo host,
+		@Schema(description = "호스트와 자리를 잡은 회원(확인 대기·참가 확정). 호스트가 맨 앞이고 나머지는 신청한 순서입니다. "
+				+ "인원수는 `currentParticipantCount`와 같습니다.")
+		List<MatchParticipantInfo> participants) {
 
-	public static MatchDetailResponse from(Match match, long occupiedSeats, boolean recruitmentOpen,
+	public static MatchDetailResponse from(Match match, List<MatchApplication> seatedApplications, boolean recruitmentOpen,
 			BaseErrorCode blockReason, MatchApplicationStatus myApplicationStatus, YearMonth currentMonth) {
-		var card = MatchListItemResponse.from(match, occupiedSeats);
+		var card = MatchListItemResponse.from(match, seatedApplications.size());
 		var slot = match.getCourtSlot();
 		var court = slot.getCourt();
 		var host = match.getHost();
@@ -59,7 +65,14 @@ public record MatchDetailResponse(Long matchId, MatchStatus matchStatus, List<Ma
 				new CourtInfo(court.getId(), court.getName(), court.getAddress(), slot.getCourtNumber(),
 						court.getLatitude(), court.getLongitude(), card.courtThumbnailUrl(), court.getKakaoPlaceId()),
 				new HostInfo(host.getId(), host.getNickname(), host.experienceYears(currentMonth),
-						host.getProfileImageKey() == null ? null : ProfileImageResponse.urlFor(host.getId())));
+						profileImageUrlOf(host)),
+				Stream.concat(Stream.of(MatchParticipantInfo.of(host, true, currentMonth)),
+						seatedApplications.stream().map(application ->
+								MatchParticipantInfo.of(application.getApplicant(), false, currentMonth))).toList());
+	}
+
+	private static String profileImageUrlOf(User user) {
+		return user.getProfileImageKey() == null ? null : ProfileImageResponse.urlFor(user.getId());
 	}
 
 	public record CourtInfo(Long courtId, String name, String address, String courtNumber, BigDecimal latitude,
@@ -76,5 +89,19 @@ public record MatchDetailResponse(Long matchId, MatchStatus matchStatus, List<Ma
 					types = {"integer", "null"}) Integer experienceYears,
 			@Schema(description = ProfileImageResponse.URL_DESCRIPTION + " 등록된 사진이 없으면 null입니다.",
 					types = {"string", "null"}) String profileImageUrl) {
+	}
+
+	public record MatchParticipantInfo(Long userId, String nickname,
+			@Schema(description = ProfileImageResponse.URL_DESCRIPTION + " 등록된 사진이 없으면 null입니다.",
+					types = {"string", "null"}) String profileImageUrl,
+			@Schema(description = "만 구력(년). 1년 미만은 0, 시작 연월이 없으면 null",
+					types = {"integer", "null"}) Integer experienceYears,
+			BigDecimal ntrp,
+			@Schema(description = "호스트 여부") boolean host) {
+
+		private static MatchParticipantInfo of(User user, boolean host, YearMonth currentMonth) {
+			return new MatchParticipantInfo(user.getId(), user.getNickname(), profileImageUrlOf(user),
+					user.experienceYears(currentMonth), user.getNtrp(), host);
+		}
 	}
 }
