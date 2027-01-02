@@ -87,7 +87,7 @@ class NotificationCreationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@ParameterizedTest
-	@CsvSource({"accept, APPLICATION_ACCEPTED, 호스트가 신청을 수락했어요, 12.21(월) 12:00까지 참가비를 입금해 주세요.",
+	@CsvSource({"accept, APPLICATION_ACCEPTED, 호스트가 신청을 수락했어요, '12.21(월) 12:00까지 11,000원을 입금해 주세요.'",
 			"reject, APPLICATION_REJECTED, 호스트가 신청을 거절했어요, 12.23(수) 14시 · 장충 테니스장"})
 	void tellsTheApplicantAboutTheDecision(String decision, String type, String title, String body) throws Exception {
 		long matchId = open(STARTS_AT);

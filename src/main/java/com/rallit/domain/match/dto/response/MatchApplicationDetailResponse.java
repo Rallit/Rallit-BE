@@ -61,7 +61,12 @@ public record MatchApplicationDetailResponse(Long applicationId, MatchApplicatio
 	}
 
 	public record MatchInfo(Long matchId, MatchStatus status, List<MatchType> matchTypes, Instant startsAt,
-			Instant endsAt, Integer participationFee, Instant recruitmentDeadline,
+			Instant endsAt,
+			@Schema(description = "호스트가 정한 1인 참가비(원). 수수료는 들어 있지 않습니다.", example = "20000")
+			Integer participationFee,
+			@Schema(description = "게스트가 낼 금액(원). 참가비에 수수료 1,000원을 더한 값입니다.", example = "21000")
+			int paymentAmount,
+			Instant recruitmentDeadline,
 			Integer maleRecruitCount, Integer femaleRecruitCount, CourtInfo court,
 			@Schema(description = "호스트가 매치를 취소했을 때의 취소 정보. 취소된 매치가 아니면 null입니다.")
 			MatchCancellationInfo cancellation) {
@@ -69,7 +74,7 @@ public record MatchApplicationDetailResponse(Long applicationId, MatchApplicatio
 		private static MatchInfo from(Match match) {
 			CourtSlot courtSlot = match.getCourtSlot();
 			return new MatchInfo(match.getId(), match.getStatus(), match.getMatchTypes().stream().sorted().toList(),
-					courtSlot.getStartsAt(), courtSlot.getEndsAt(), match.getParticipationFee(),
+					courtSlot.getStartsAt(), courtSlot.getEndsAt(), match.getParticipationFee(), match.paymentAmount(),
 					match.getRecruitmentDeadline(), match.getMaleRecruitCount(), match.getFemaleRecruitCount(),
 					CourtInfo.from(courtSlot), MatchCancellationInfo.from(match));
 		}
@@ -96,7 +101,7 @@ public record MatchApplicationDetailResponse(Long applicationId, MatchApplicatio
 
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	public record PaymentInfo(
-			@Schema(description = "보낼 금액(1인 참가비, 원)", example = "10000") Integer amount,
+			@Schema(description = "보낼 금액(원). 참가비에 수수료 1,000원을 더한 값입니다.", example = "21000") Integer amount,
 			@Schema(description = "입금 기한. 이 시각 전에 [입금했어요]를 눌러야 합니다.") Instant paymentDueAt,
 			@Schema(description = "결제 화면(MCH-03-07)에서 입력한 신청자 이름. 입력 전에는 없습니다.", example = "홍길동")
 			String payerName,
@@ -117,7 +122,7 @@ public record MatchApplicationDetailResponse(Long applicationId, MatchApplicatio
 
 		private static PaymentInfo of(MatchApplication application, Boolean seatAvailable,
 				PaymentAccountProperties account) {
-			return new PaymentInfo(application.getMatch().getParticipationFee(), application.getPaymentDueAt(),
+			return new PaymentInfo(application.getMatch().paymentAmount(), application.getPaymentDueAt(),
 					application.getPayerName(), application.getPayerPhone(), application.getDepositorName(),
 					account.bankName(), account.accountNumber(), account.accountHolder(),
 					application.getPaymentReportedAt(), seatAvailable);

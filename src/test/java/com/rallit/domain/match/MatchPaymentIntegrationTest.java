@@ -82,8 +82,7 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 	private static final String ADMIN_ORIGIN = "https://admin.rallit.co.kr";
 
 	private static final String PAYMENT_INFO = """
-			{"name":"  홍길동  ","phone":"01012345678","privacyAgreed":true,"thirdPartyAgreed":true,
-			"paymentTermsAgreed":true,"refundPolicyAgreed":true}
+			{"name":"  홍길동  ","phone":"01012345678","privacyAgreed":true,"refundPolicyAgreed":true}
 			""";
 
 	@Autowired
@@ -181,8 +180,8 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 				PAYMENT_INFO.replace("01012345678", "010-1234-5678"),
 				PAYMENT_INFO.replace("01012345678", "0212345678"),
 				PAYMENT_INFO.replace("\"privacyAgreed\":true", "\"privacyAgreed\":false"),
-				PAYMENT_INFO.replace("\"thirdPartyAgreed\":true,", ""),
-				PAYMENT_INFO.replace("\"paymentTermsAgreed\":true", "\"paymentTermsAgreed\":false"),
+				PAYMENT_INFO.replace("\"privacyAgreed\":true,", ""),
+				PAYMENT_INFO.replace("\"refundPolicyAgreed\":true", "\"refundPolicyAgreed\":false"),
 				PAYMENT_INFO.replace(",\"refundPolicyAgreed\":true", ""))) {
 			submitPaymentInfo(applicant, applicationId, invalid)
 					.andExpect(status().isBadRequest())
@@ -317,7 +316,7 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.items[0].depositorName").value("홍길동"))
 				.andExpect(jsonPath("$.result.items[0].payerName").value("홍길동"))
 				.andExpect(jsonPath("$.result.items[0].payerPhone").value("01012345678"))
-				.andExpect(jsonPath("$.result.items[0].amount").value(3500))
+				.andExpect(jsonPath("$.result.items[0].amount").value(4500))
 				.andExpect(jsonPath("$.result.items[0].applicantUserId").value(reporter.getId()))
 				.andExpect(jsonPath("$.result.items[0].applicantNickname").value(reporter.getNickname()))
 				.andExpect(jsonPath("$.result.items[0].matchId").value(match.getId()))
@@ -988,7 +987,7 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 	private long paymentInfoSubmitted(User applicant, Match match) {
 		long applicationId = acceptedApplication(applicant, match);
 		matchPaymentService.submitPaymentInfo(applicant.getId(), applicationId,
-				new MatchApplicationPaymentInfoRequest("홍길동", "01012345678", true, true, true, true));
+				new MatchApplicationPaymentInfoRequest("홍길동", "01012345678", true, true));
 		return applicationId;
 	}
 

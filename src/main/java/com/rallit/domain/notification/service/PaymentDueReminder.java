@@ -59,7 +59,7 @@ public class PaymentDueReminder implements ScheduledNotification {
 				.filter(application -> isDue(now, application.getAcceptedAt(), application.getPaymentDueAt())
 						&& eligibility.hasOpenSeat(match, application.getApplicantGender()))
 				.forEach(application -> writer.save(Notification.of(type(), application.getApplicant(), application,
-						"입금하지 않으면 신청이 취소돼요", MatchNotificationText.paymentDue(application.getPaymentDueAt())),
+						"입금하지 않으면 신청이 취소돼요", MatchNotificationText.paymentDue(application)),
 						application.getPaymentDueAt()));
 	}
 

@@ -93,7 +93,7 @@ public interface MatchApplicationSwagger {
 			summary = "결제 정보 입력 (MCH-03-07 [입금하기])",
 			description = "입금 대기(PAYMENT_PENDING)인 본인 신청에 신청자 이름·휴대폰 번호를 저장하고 필수 동의를 받습니다. "
 					+ "입금자명은 입력한 이름으로 정해지고, 다시 보내면 이름·휴대폰 번호·입금자명을 새 값으로 바꿉니다. "
-					+ "필수 동의 4개는 모두 true여야 합니다(COMMON400). "
+					+ "필수 동의 2개(개인정보 수집·이용, 취소·환불 정책)는 모두 true여야 합니다(COMMON400). "
 					+ "입금 대기가 아니면 PAYMENT_NOT_PENDING, 입금 기한이 지났으면 PAYMENT_DUE_PASSED입니다.",
 			security = @SecurityRequirement(name = "bearerAuth"))
 	ResponseEntity<ApiResponse<MatchApplicationPaymentResponse>> submitPaymentInfo(

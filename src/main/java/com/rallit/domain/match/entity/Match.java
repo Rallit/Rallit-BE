@@ -44,6 +44,8 @@ import org.hibernate.annotations.BatchSize;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Match extends BaseEntity {
 
+	private static final int SERVICE_FEE = 1_000;
+
 	public static final Duration RESULT_CONFIRM_PERIOD = Duration.ofHours(72);
 
 	private static final Duration RESULT_REPORT_PERIOD = Duration.ofDays(7);
@@ -158,6 +160,10 @@ public class Match extends BaseEntity {
 		return status == MatchStatus.RECRUITING && recruitmentExtendedAt == null
 				&& hasOpenSeat(maleOccupiedCount, femaleOccupiedCount)
 				&& !now.isBefore(startsAt.minus(UNDER_CAPACITY_FOLLOW_UP_BEFORE_START)) && now.isBefore(recruitmentDeadline);
+	}
+
+	public int paymentAmount() {
+		return participationFee + SERVICE_FEE;
 	}
 
 	public boolean isVisibleToEveryone(Instant now) {

@@ -56,8 +56,7 @@ import org.springframework.transaction.annotation.Transactional;
 class MatchProposalAcceptanceIntegrationTest extends IntegrationTestSupport {
 
 	private static final String PAYMENT_INFO = """
-			{"name": "홍길동", "phone": "01012345678", "privacyAgreed": true, "thirdPartyAgreed": true,
-			"paymentTermsAgreed": true, "refundPolicyAgreed": true}
+			{"name": "홍길동", "phone": "01012345678", "privacyAgreed": true, "refundPolicyAgreed": true}
 			""";
 
 	@Autowired private MockMvc mvc;

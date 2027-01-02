@@ -582,7 +582,7 @@ class ScheduledNotificationIntegrationTest extends IntegrationTestSupport {
 		runAt("2026-12-21T09:01");
 
 		assertThat(sent(match, "PAYMENT_DUE_SOON")).containsExactly(new Row(member, "PAYMENT_DUE_SOON",
-				"입금하지 않으면 신청이 취소돼요", "12.21(월) 12:00까지 참가비를 입금해 주세요.",
+				"입금하지 않으면 신청이 취소돼요", "12.21(월) 12:00까지 11,000원을 입금해 주세요.",
 				application.getId(), null));
 	}
 
