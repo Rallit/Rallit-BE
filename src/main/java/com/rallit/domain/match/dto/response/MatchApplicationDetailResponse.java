@@ -11,6 +11,7 @@ import com.rallit.domain.court.entity.CourtSlot;
 import com.rallit.domain.match.entity.Match;
 import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.domain.match.enums.MatchApplicationCancelReason;
+import com.rallit.domain.match.enums.MatchApplicationExpireReason;
 import com.rallit.domain.match.enums.MatchApplicationStatus;
 import com.rallit.domain.match.enums.MatchStatus;
 import com.rallit.domain.match.enums.MatchType;
@@ -31,7 +32,8 @@ public record MatchApplicationDetailResponse(Long applicationId, MatchApplicatio
 		Instant acceptedAt,
 		@Schema(description = "운영자가 입금을 확인해 참가 확정된 시각. 참가 확정 전에는 없습니다.") Instant paymentConfirmedAt,
 		MatchInfo match, HostInfo host, PaymentInfo payment, List<ParticipantInfo> participants,
-		CancellationInfo cancellation) {
+		CancellationInfo cancellation,
+		@Schema(description = "만료 정보. 만료(EXPIRED)된 신청에만 있습니다.") ExpirationInfo expiration) {
 
 	public static MatchApplicationDetailResponse of(MatchApplication application,
 			List<MatchApplication> confirmedApplications, Boolean seatAvailable,
@@ -45,7 +47,8 @@ public record MatchApplicationDetailResponse(Long applicationId, MatchApplicatio
 				MatchApplicationStatus.AWAITING_PAYMENT.contains(status)
 						? PaymentInfo.of(application, seatAvailable, paymentAccount) : null,
 				status == MatchApplicationStatus.CONFIRMED ? participants(match.getHost(), confirmedApplications) : null,
-				status == MatchApplicationStatus.CANCELED ? CancellationInfo.from(application) : null);
+				status == MatchApplicationStatus.CANCELED ? CancellationInfo.from(application) : null,
+				status == MatchApplicationStatus.EXPIRED ? ExpirationInfo.from(application) : null);
 	}
 
 	private static List<ParticipantInfo> participants(User host, List<MatchApplication> confirmedApplications) {
@@ -143,6 +146,26 @@ public record MatchApplicationDetailResponse(Long applicationId, MatchApplicatio
 
 		private static CancellationInfo from(MatchApplication application) {
 			return new CancellationInfo(application.getCancelReason(), application.getCanceledAt());
+		}
+	}
+
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	public record ExpirationInfo(
+			@Schema(description = "만료 사유. ACCEPT_DUE_PASSED: 호스트가 기한 안에 수락하지 않음, "
+					+ "PAYMENT_DUE_PASSED: 입금 기한이 지남, PAYMENT_NOT_RECEIVED: 운영자가 입금 안 됨으로 처리함, "
+					+ "MATCH_STARTED: 입금 확인 중에 경기가 시작됨, RECRUITMENT_FILLED: 모집 인원이 다 참, "
+					+ "RECRUITMENT_FILLED_AFTER_REPORT: [입금했어요]를 눌렀지만 자리가 먼저 참, "
+					+ "CONFIRMED_WITH_CURRENT_PLAYERS: 호스트가 현재 인원으로 진행하기로 함")
+			MatchApplicationExpireReason reason,
+			@Schema(description = "만료된 시각. 수락 기한이나 입금 기한이 지나 만료됐으면 그 기한, "
+					+ "입금 확인 중에 경기가 시작돼 만료됐으면 경기 시작 시각입니다.")
+			Instant expiredAt,
+			@Schema(description = "[입금했어요]를 누른 시각. 누르지 않았거나 운영자가 입금 안 됨으로 처리했으면 없습니다.")
+			Instant paymentReportedAt) {
+
+		private static ExpirationInfo from(MatchApplication application) {
+			return new ExpirationInfo(application.getExpireReason(), application.getClosedAt(),
+					application.getPaymentReportedAt());
 		}
 	}
 }

@@ -52,9 +52,9 @@ public class MatchFollowUpService {
 		activeApplications.stream()
 				.filter(application -> MatchApplicationStatus.SEAT_WAITING.contains(application.getStatus()))
 				.forEach(application -> {
-					application.expire(now);
+					application.expire(MatchApplicationExpireReason.CONFIRMED_WITH_CURRENT_PLAYERS, now);
 					events.publishEvent(new MatchEvent.ApplicationExpired(application.getId(),
-							MatchApplicationExpireReason.CONFIRMED_WITH_CURRENT_PLAYERS));
+							application.getExpireReason()));
 				});
 		matchProposalRepository.findAllByMatchIdAndStatusForUpdate(matchId, MatchProposalStatus.PENDING)
 				.forEach(proposal -> proposal.expire(now));

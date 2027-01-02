@@ -66,6 +66,10 @@ public class MatchApplication extends BaseEntity {
 	@Column(length = 30)
 	private MatchApplicationCancelReason cancelReason;
 
+	@Enumerated(EnumType.STRING)
+	@Column(length = 50)
+	private MatchApplicationExpireReason expireReason;
+
 	private Instant refundPolicyAgreedAt;
 
 	@Column(nullable = false)
@@ -158,7 +162,7 @@ public class MatchApplication extends BaseEntity {
 
 	public void reportPaymentWithoutSeat(Instant reportedAt) {
 		reportPayment(reportedAt);
-		expire(reportedAt);
+		expire(MatchApplicationExpireReason.RECRUITMENT_FILLED_AFTER_REPORT, reportedAt);
 	}
 
 	private void validatePaymentPending(Instant now) {
@@ -200,8 +204,7 @@ public class MatchApplication extends BaseEntity {
 			this.status = MatchApplicationStatus.PAYMENT_PENDING;
 			return;
 		}
-		this.status = MatchApplicationStatus.EXPIRED;
-		this.closedAt = rejectedAt;
+		expire(MatchApplicationExpireReason.PAYMENT_NOT_RECEIVED, rejectedAt);
 	}
 
 	public void reject(Instant rejectedAt) {
@@ -221,11 +224,12 @@ public class MatchApplication extends BaseEntity {
 		this.closedAt = null;
 	}
 
-	public void expire(Instant expiredAt) {
+	public void expire(MatchApplicationExpireReason reason, Instant expiredAt) {
 		if (!MatchApplicationStatus.UNCONFIRMED.contains(status)) {
 			throw new MatchApplicationNotPendingException();
 		}
 		this.status = MatchApplicationStatus.EXPIRED;
+		this.expireReason = reason;
 		this.closedAt = expiredAt;
 	}
 
@@ -244,7 +248,7 @@ public class MatchApplication extends BaseEntity {
 		if (now.isBefore(dueAt)) {
 			return Optional.empty();
 		}
-		expire(dueAt);
+		expire(reason, dueAt);
 		return Optional.of(reason);
 	}
 

@@ -533,6 +533,7 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.payment").doesNotExist())
 				.andExpect(jsonPath("$.result.participants").doesNotExist())
 				.andExpect(jsonPath("$.result.rejection").doesNotExist())
+				.andExpect(jsonPath("$.result.expiration").doesNotExist())
 				.andExpect(jsonPath("$.result.cancellation").doesNotExist());
 
 		detail(host, applicationId)
@@ -620,6 +621,7 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result.status").value("REJECTED"))
 				.andExpect(jsonPath("$.result.rejection").doesNotExist())
+				.andExpect(jsonPath("$.result.expiration").doesNotExist())
 				.andExpect(jsonPath("$.result.participants").doesNotExist());
 	}
 
@@ -649,7 +651,8 @@ class MatchApplicationIntegrationTest extends IntegrationTestSupport {
 		assertThat(row.get("cancel_reason")).isEqualTo("SCHEDULE_CONFLICT");
 		detail(applicant, applicationId)
 				.andExpect(jsonPath("$.result.cancellation.reason").value("SCHEDULE_CONFLICT"))
-				.andExpect(jsonPath("$.result.cancellation.canceledAt").value(canceledAt));
+				.andExpect(jsonPath("$.result.cancellation.canceledAt").value(canceledAt))
+				.andExpect(jsonPath("$.result.expiration").doesNotExist());
 
 		long reappliedId = id(apply(applicant, match.getId(), AGREED).andExpect(status().isCreated()));
 		assertThat(reappliedId).isNotEqualTo(applicationId);

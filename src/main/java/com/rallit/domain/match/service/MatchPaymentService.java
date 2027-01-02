@@ -76,8 +76,7 @@ public class MatchPaymentService {
 			application.reportPayment(now);
 		} else {
 			application.reportPaymentWithoutSeat(now);
-			events.publishEvent(new MatchEvent.ApplicationExpired(applicationId,
-					MatchApplicationExpireReason.RECRUITMENT_FILLED_AFTER_REPORT));
+			events.publishEvent(new MatchEvent.ApplicationExpired(applicationId, application.getExpireReason()));
 		}
 		return MatchApplicationPaymentResponse.from(application);
 	}
@@ -134,8 +133,7 @@ public class MatchPaymentService {
 		application.rejectPaymentReport(now);
 		recordAccess(adminId, ipAddress, AdminAccessAction.PAYMENT_REJECT, application, now);
 		if (application.getStatus() == MatchApplicationStatus.EXPIRED) {
-			events.publishEvent(
-					new MatchEvent.ApplicationExpired(applicationId, MatchApplicationExpireReason.PAYMENT_NOT_RECEIVED));
+			events.publishEvent(new MatchEvent.ApplicationExpired(applicationId, application.getExpireReason()));
 		}
 		if (matchConfirmed) {
 			events.publishEvent(new MatchEvent.ReportRejectedAfterMatchConfirmed(applicationId));
@@ -167,9 +165,9 @@ public class MatchPaymentService {
 	private void expireUnconfirmed(Match match, Gender gender, Instant now) {
 		applications.findAllByMatchIdAndApplicantGenderAndStatusInForUpdate(match.getId(), gender,
 				MatchApplicationStatus.UNCONFIRMED).forEach(application -> {
-					application.expire(now);
+					application.expire(MatchApplicationExpireReason.RECRUITMENT_FILLED, now);
 					events.publishEvent(new MatchEvent.ApplicationExpired(application.getId(),
-							MatchApplicationExpireReason.RECRUITMENT_FILLED));
+							application.getExpireReason()));
 				});
 	}
 
