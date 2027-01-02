@@ -134,8 +134,9 @@ public class MatchDiscoveryService {
 				: MatchErrorStatus.MATCH_RECRUITMENT_CLOSED;
 		var myApplicationStatus = statuses.stream().filter(MatchApplicationStatus.ACTIVE::contains)
 				.findFirst().orElse(null);
-		long count = occupiedSeats(List.of(matchId)).getOrDefault(matchId, 0L);
-		return MatchDetailResponse.from(match, count, recruitmentOpen, blockReason, myApplicationStatus,
+		var seatedApplications = applications.findAllWithApplicantByMatchIdAndStatusIn(matchId,
+				MatchApplicationStatus.SEAT_OCCUPYING);
+		return MatchDetailResponse.from(match, seatedApplications, recruitmentOpen, blockReason, myApplicationStatus,
 				YearMonth.from(now.atZone(TimeConfig.SERVICE_ZONE)));
 	}
 
