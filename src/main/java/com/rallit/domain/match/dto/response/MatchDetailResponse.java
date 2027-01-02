@@ -96,7 +96,7 @@ public record MatchDetailResponse(Long matchId, MatchStatus matchStatus, List<Ma
 					types = {"string", "null"}) String profileImageUrl,
 			@Schema(description = "만 구력(년). 1년 미만은 0, 시작 연월이 없으면 null",
 					types = {"integer", "null"}) Integer experienceYears,
-			BigDecimal ntrp,
+			@Schema(description = "NTRP. 4.0은 4.0 이상(4.0+)을 뜻합니다.", example = "3.0") BigDecimal ntrp,
 			@Schema(description = "호스트 여부") boolean host) {
 
 		private static MatchParticipantInfo of(User user, boolean host, YearMonth currentMonth) {

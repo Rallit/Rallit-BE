@@ -447,8 +447,8 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 
 	@Test
 	void detailListsTheHostAndSeatedApplicantsInApplicationOrder() throws Exception {
-		User reported = activeUser();
 		User confirmed = activeUser(Gender.MALE);
+		User reported = activeUser();
 		jdbc.update("update users set profile_image_key = 'profiles/test.jpg', ntrp = 2.5 where id = ?", reported.getId());
 		jdbc.update("update users set tennis_started_on = null where id = ?", confirmed.getId());
 		long matchId = createRecruitingMatches(LocalDate.ofInstant(clock.instant(), SEOUL).plusDays(7)).doublesId();
