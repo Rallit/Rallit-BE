@@ -167,7 +167,7 @@ public class MatchPaymentService {
 	private void expireUnconfirmed(Match match, Gender gender, Instant now) {
 		applications.findAllByMatchIdAndApplicantGenderAndStatusInForUpdate(match.getId(), gender,
 				MatchApplicationStatus.UNCONFIRMED).forEach(application -> {
-					application.expire(now);
+					application.expire(MatchApplicationExpireReason.RECRUITMENT_FILLED, now);
 					events.publishEvent(new MatchEvent.ApplicationExpired(application.getId(),
 							MatchApplicationExpireReason.RECRUITMENT_FILLED));
 				});

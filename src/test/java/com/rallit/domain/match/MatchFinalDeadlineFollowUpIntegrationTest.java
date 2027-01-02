@@ -125,7 +125,8 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 		assertThat(matchRow(match)).containsEntry("status", "CANCELED")
 				.containsEntry("cancel_reason", "NOT_ENOUGH_PLAYERS").containsEntry("confirmed_at", null);
 		assertThat(instant(matchRow(match), "canceled_at")).isEqualTo(seoul("2026-12-23T12:00"));
-		assertThat(applicationRow(unpaid)).containsEntry("status", "EXPIRED").containsEntry("cancel_reason", null);
+		assertThat(applicationRow(unpaid)).containsEntry("status", "EXPIRED").containsEntry("cancel_reason", null)
+				.containsEntry("expire_reason", "PAYMENT_DUE_PASSED");
 		assertThat(sent(match)).containsExactly(
 				new Row(payer, "APPLICATION_EXPIRED", "입금 기한이 지나 신청이 만료됐어요", unpaid.getId()),
 				new Row(host, "MATCH_CANCELED", "경기 2시간 전까지 확정된 참가자가 없어 매치가 취소됐어요", null));
@@ -152,7 +153,8 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 
 		runAt("2026-12-23T12:00");
 
-		assertThat(applicationRow(pending)).containsEntry("status", "EXPIRED");
+		assertThat(applicationRow(pending)).containsEntry("status", "EXPIRED")
+				.containsEntry("expire_reason", "ACCEPT_DUE_PASSED");
 		assertThat(sent(match)).first().isEqualTo(new Row(applicant, "APPLICATION_EXPIRED",
 				"호스트가 기한 안에 신청을 수락하지 않았어요", pending.getId()));
 	}
@@ -212,7 +214,8 @@ class MatchFinalDeadlineFollowUpIntegrationTest extends IntegrationTestSupport {
 		assertThat(matchRow(match)).containsEntry("status", "CANCELED")
 				.containsEntry("cancel_reason", "NOT_ENOUGH_PLAYERS");
 		assertThat(instant(matchRow(match), "canceled_at")).isEqualTo(seoul("2026-12-23T14:00"));
-		assertThat(applicationRow(reported)).containsEntry("status", "EXPIRED").containsEntry("cancel_reason", null);
+		assertThat(applicationRow(reported)).containsEntry("status", "EXPIRED").containsEntry("cancel_reason", null)
+				.containsEntry("expire_reason", "MATCH_STARTED");
 		assertThat(applicationRow(reported).get("payment_reported_at")).isNotNull();
 		assertThat(proposalStatus(proposal)).isEqualTo(MatchProposalStatus.EXPIRED);
 		assertThat(sent(match)).containsExactly(

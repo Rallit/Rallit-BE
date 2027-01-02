@@ -505,6 +505,16 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 				.containsExactly("모집 인원이 다 차서 신청이 만료됐어요");
 		assertThat(notificationTitles(unpaid, "APPLICATION_EXPIRED"))
 				.containsExactly("입금이 확인되지 않아 신청이 만료됐어요");
+		applicationDetail(filledOut, filledOutId)
+				.andExpect(jsonPath("$.result.status").value("EXPIRED"))
+				.andExpect(jsonPath("$.result.expiration.reason").value("RECRUITMENT_FILLED"))
+				.andExpect(jsonPath("$.result.expiration.expiredAt").isString())
+				.andExpect(jsonPath("$.result.expiration.paymentReportedAt").doesNotExist());
+		applicationDetail(unpaid, unpaidId)
+				.andExpect(jsonPath("$.result.status").value("EXPIRED"))
+				.andExpect(jsonPath("$.result.expiration.reason").value("PAYMENT_NOT_RECEIVED"))
+				.andExpect(jsonPath("$.result.expiration.expiredAt").isString())
+				.andExpect(jsonPath("$.result.expiration.paymentReportedAt").doesNotExist());
 	}
 
 	@Test
@@ -688,6 +698,11 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 				.hasEntrySatisfying("closed_at", closedAt -> assertThat(closedAt).isNotNull());
 		assertThat(notificationTitles(late, "APPLICATION_EXPIRED")).containsExactly(
 				"자리가 먼저 차서 신청이 만료됐어요. 보낸 참가비는 환불해 드려요");
+		applicationDetail(late, lateId)
+				.andExpect(jsonPath("$.result.status").value("EXPIRED"))
+				.andExpect(jsonPath("$.result.expiration.reason").value("RECRUITMENT_FILLED_AFTER_REPORT"))
+				.andExpect(jsonPath("$.result.expiration.expiredAt").isString())
+				.andExpect(jsonPath("$.result.expiration.paymentReportedAt").isString());
 	}
 
 	@Test
@@ -741,11 +756,16 @@ class MatchPaymentIntegrationTest extends IntegrationTestSupport {
 		long paidId = reportedApplication(paid, match);
 		User missing = activeUser(Gender.FEMALE);
 		long missingId = reportedApplication(missing, match);
-		long unpaidId = acceptedApplication(activeUser(Gender.FEMALE), match);
+		User unpaid = activeUser(Gender.FEMALE);
+		long unpaidId = acceptedApplication(unpaid, match);
 		confirmWithCurrentPlayers(match);
 		assertThat(matchStatus(match)).isEqualTo("CONFIRMED");
 		assertThat(applicationStatus(paidId)).isEqualTo("PAYMENT_REPORTED");
-		assertThat(applicationStatus(unpaidId)).isEqualTo("EXPIRED");
+		applicationDetail(unpaid, unpaidId)
+				.andExpect(jsonPath("$.result.status").value("EXPIRED"))
+				.andExpect(jsonPath("$.result.expiration.reason").value("CONFIRMED_WITH_CURRENT_PLAYERS"))
+				.andExpect(jsonPath("$.result.expiration.expiredAt").isString())
+				.andExpect(jsonPath("$.result.expiration.paymentReportedAt").doesNotExist());
 
 		confirmPayment(paidId).andExpect(status().isOk()).andExpect(jsonPath("$.result.status").value("CONFIRMED"));
 		rejectReport(missingId).andExpect(status().isOk()).andExpect(jsonPath("$.result.status").value("EXPIRED"));
