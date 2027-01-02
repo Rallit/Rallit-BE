@@ -192,6 +192,7 @@ class MatchCreationIntegrationTest extends IntegrationTestSupport {
 		}
 		Map<String, Consumer<Map<String, Object>>> recruitmentErrors = Map.of(
 				"최소 금액보다 적은 참가비", recruitment -> recruitment.put("participationFee", 999),
+				"최대 금액보다 많은 참가비", recruitment -> recruitment.put("participationFee", 1_000_001),
 				"음수 인원", recruitment -> recruitment.put("maleRecruitCount", -1),
 				"경기 방식 없음", recruitment -> recruitment.put("matchTypes", List.of()));
 		for (var invalid : recruitmentErrors.entrySet()) {

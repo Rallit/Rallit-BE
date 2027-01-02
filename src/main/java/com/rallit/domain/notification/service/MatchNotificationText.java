@@ -6,6 +6,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 import com.rallit.domain.match.entity.Match;
+import com.rallit.domain.match.entity.MatchApplication;
 import com.rallit.global.config.TimeConfig;
 
 final class MatchNotificationText {
@@ -19,8 +20,9 @@ final class MatchNotificationText {
 	private MatchNotificationText() {
 	}
 
-	static String paymentDue(Instant paymentDueAt) {
-		return PAYMENT_DUE_AT.format(paymentDueAt) + "까지 참가비를 입금해 주세요.";
+	static String paymentDue(MatchApplication application) {
+		return String.format(Locale.KOREAN, "%s까지 %,d원을 입금해 주세요.",
+				PAYMENT_DUE_AT.format(application.getPaymentDueAt()), application.getMatch().paymentAmount());
 	}
 
 	static String summary(Match match) {

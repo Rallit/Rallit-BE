@@ -227,6 +227,8 @@ class MatchProposalIntegrationTest extends IntegrationTestSupport {
 			proposeNew(host, recipient, each.getValue()).andExpect(status().isBadRequest())
 					.andExpect(jsonPath("$.code").value(each.getKey()));
 		}
+		proposeNew(host, recipient, newMatch -> newMatch.put("participationFee", 1_000_001))
+				.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("COMMON400"));
 		proposeNew(host, recipient, newMatch -> reservation(newMatch).put("courtId", Long.MAX_VALUE))
 				.andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("COURT_NOT_FOUND"));
 	}

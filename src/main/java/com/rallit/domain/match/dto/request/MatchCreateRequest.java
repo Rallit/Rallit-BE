@@ -29,6 +29,8 @@ public record MatchCreateRequest(
 
 	public static final int MIN_PARTICIPATION_FEE = 1_000;
 
+	public static final int MAX_PARTICIPATION_FEE = 1_000_000;
+
 	private static final int COURT_NUMBER_MAX_LENGTH = 20;
 
 	public record Reservation(
@@ -64,8 +66,8 @@ public record MatchCreateRequest(
 			BigDecimal maxNtrp,
 			@ArraySchema(arraySchema = @Schema(description = "선호 나이대. 비우거나 생략하면 나이대 상관없음입니다."))
 			Set<@NotNull AgeGroup> preferredAgeGroups,
-			@Schema(description = "참가자 1인당 참가비(원). 코트비를 정원으로 나눈 금액을 1,000원 이상으로 입력합니다.",
-					example = "10000", minimum = "1000")
-			@NotNull @Min(MIN_PARTICIPATION_FEE) Integer participationFee) {
+			@Schema(description = "참가자 1인당 참가비(원). 코트비를 정원으로 나눈 금액을 1,000원 이상 1,000,000원 이하로 입력합니다.",
+					example = "10000", minimum = "1000", maximum = "1000000")
+			@NotNull @Min(MIN_PARTICIPATION_FEE) @Max(MAX_PARTICIPATION_FEE) Integer participationFee) {
 	}
 }
