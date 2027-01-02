@@ -119,7 +119,11 @@ public class MatchDiscoveryService {
 
 	private Page<Match> hostedMatches(Long hostId, List<MatchStatus> statuses, int page, int size) {
 		var today = LocalDate.ofInstant(clock.instant(), TimeConfig.SERVICE_ZONE);
-		return matches.findMatchesByHostIdAndStatuses(hostId, statuses, startOfDay(today), PageRequest.of(page, size));
+		var listed = EnumSet.copyOf(statuses);
+		if (listed.contains(MatchStatus.CONFIRMED)) {
+			listed.add(MatchStatus.COMPLETED);
+		}
+		return matches.findMatchesByHostIdAndStatuses(hostId, listed, startOfDay(today), PageRequest.of(page, size));
 	}
 
 	public MatchDetailResponse detail(Long matchId, Long userId) {

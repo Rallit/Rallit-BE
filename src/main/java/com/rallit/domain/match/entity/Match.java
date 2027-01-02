@@ -244,6 +244,14 @@ public class Match extends BaseEntity {
 		this.canceledAt = canceledAt;
 	}
 
+	public void completeIfEnded(Instant now) {
+		if (status != MatchStatus.CONFIRMED || !hasEnded(now)) {
+			return;
+		}
+		this.status = MatchStatus.COMPLETED;
+		this.completedAt = courtSlot.getEndsAt();
+	}
+
 	private void confirmCurrentPlayers(int occupiedCount, Instant confirmedAt) {
 		if (occupiedCount == 0) {
 			throw new GeneralException(MatchErrorStatus.MATCH_NO_PARTICIPANTS);

@@ -38,7 +38,8 @@ public interface HostMatchSwagger {
 					**`statuses`를 보낼 때 (매치 현황)**
 
 					- 내가 연 매치 중 보낸 상태이고 서울 기준 오늘 0시 이후에 시작하는 매치가 나옵니다. 모집 마감이 지난 `RECRUITING` 매치와 오늘 이미 끝난 매치도 나옵니다.
-					- `RECRUITING`(모집 중)과 `CONFIRMED`(확정)만 보낼 수 있습니다. 다른 값이 섞여 있으면 400입니다.
+					- `CONFIRMED`를 보내면 오늘 경기가 끝나 완료된 매치도 함께 나옵니다. 이 매치의 `matchStatus`는 `COMPLETED`입니다.
+					- `RECRUITING`(모집 중)과 `CONFIRMED`(확정)만 보낼 수 있습니다. `COMPLETED`를 포함해 다른 값이 섞여 있으면 400입니다.
 
 					**`statuses`를 생략하거나 빈 값으로 보낼 때 (제안할 매치 고르기)**
 
