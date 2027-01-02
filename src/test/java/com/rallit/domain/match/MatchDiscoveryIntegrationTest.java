@@ -93,6 +93,8 @@ class MatchDiscoveryIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.matchId").value(matchId))
 				.andExpect(jsonPath("$.result.endsAt").value(date + "T03:00:00Z"))
 				.andExpect(jsonPath("$.result.recruitmentDeadline").value(date.minusDays(1) + "T23:00:00Z"))
+				.andExpect(jsonPath("$.result.participationFee").value(3500))
+				.andExpect(jsonPath("$.result.paymentAmount").value(4500))
 				.andExpect(jsonPath("$.result.canApply").value(true))
 				.andExpect(jsonPath("$.result.myApplicationStatus").value(nullValue()))
 				.andExpect(jsonPath("$.result.court.address").isString())

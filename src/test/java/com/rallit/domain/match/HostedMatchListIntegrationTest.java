@@ -101,6 +101,7 @@ class HostedMatchListIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.items[0].courtName").value("내 매치 테스트 코트"))
 				.andExpect(jsonPath("$.result.items[0].areaName").value("중구"))
 				.andExpect(jsonPath("$.result.items[0].participationFee").value(10000))
+				.andExpect(jsonPath("$.result.items[0].paymentAmount").value(11000))
 				.andExpect(jsonPath("$.result.items[0].minNtrp").value(2.5))
 				.andExpect(jsonPath("$.result.items[0].maxNtrp").value(3.5))
 				.andExpect(jsonPath("$.result.items[0].ranked").value(true))

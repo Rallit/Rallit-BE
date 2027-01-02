@@ -105,6 +105,7 @@ class MatchProposalListIntegrationTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.result.items[0].match.startsAt").value(startsAt.toString()))
 				.andExpect(jsonPath("$.result.items[0].match.courtName").value("제안 목록 테스트 코트"))
 				.andExpect(jsonPath("$.result.items[0].match.participationFee").value(10000))
+				.andExpect(jsonPath("$.result.items[0].match.paymentAmount").value(11000))
 				.andExpect(jsonPath("$.result.items[0].match.currentParticipantCount").value(2))
 				.andExpect(jsonPath("$.result.items[0].match.capacity").value(4))
 				.andExpect(jsonPath("$.result.items[0].participants[*].userId",

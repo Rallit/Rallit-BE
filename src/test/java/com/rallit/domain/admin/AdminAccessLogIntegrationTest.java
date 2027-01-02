@@ -340,7 +340,7 @@ class AdminAccessLogIntegrationTest extends IntegrationTestSupport {
 	private long reportedApplication(User applicant) {
 		long applicationId = acceptedApplication(applicant);
 		matchPaymentService.submitPaymentInfo(applicant.getId(), applicationId,
-				new MatchApplicationPaymentInfoRequest("홍길동", "01012345678", true, true, true, true));
+				new MatchApplicationPaymentInfoRequest("홍길동", "01012345678", true, true));
 		matchPaymentService.report(applicant.getId(), applicationId);
 		return applicationId;
 	}

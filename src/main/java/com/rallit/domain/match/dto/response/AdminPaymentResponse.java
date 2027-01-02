@@ -17,7 +17,7 @@ public record AdminPaymentResponse(Long applicationId,
 				example = "홍길동") String depositorName,
 		@Schema(description = "신청자가 입력한 이름", example = "홍길동") String payerName,
 		@Schema(description = "신청자가 입력한 휴대폰 번호", example = "01012345678") String payerPhone,
-		@Schema(description = "받아야 할 금액(1인 참가비, 원)", example = "10000") Integer amount,
+		@Schema(description = "받아야 할 금액(원). 참가비에 수수료 1,000원을 더한 값입니다.", example = "21000") Integer amount,
 		Long applicantUserId, String applicantNickname, Long matchId, String courtName, Instant startsAt,
 		Instant acceptedAt, Instant paymentDueAt,
 		@Schema(description = "[입금했어요]를 누른 시각. 확인 대기일 때만 있습니다.") Instant paymentReportedAt) {
@@ -26,7 +26,7 @@ public record AdminPaymentResponse(Long applicationId,
 		Match match = application.getMatch();
 		CourtSlot courtSlot = match.getCourtSlot();
 		return new AdminPaymentResponse(application.getId(), application.getStatus(), application.getDepositorName(),
-				application.getPayerName(), application.getPayerPhone(), match.getParticipationFee(), application.getApplicant().getId(), application.getApplicant().getNickname(),
+				application.getPayerName(), application.getPayerPhone(), match.paymentAmount(), application.getApplicant().getId(), application.getApplicant().getNickname(),
 				match.getId(), courtSlot.getCourt().getName(), courtSlot.getStartsAt(), application.getAcceptedAt(),
 				application.getPaymentDueAt(), application.getPaymentReportedAt());
 	}

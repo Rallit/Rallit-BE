@@ -28,7 +28,10 @@ public record MyMatchApplicationListItemResponse(Long applicationId, MatchApplic
 				types = {"string", "null"}) String areaName,
 		@Schema(description = CourtThumbnailResponse.URL_DESCRIPTION + " 등록된 사진이 없으면 null입니다.",
 				types = {"string", "null"}) String courtThumbnailUrl,
+		@Schema(description = "호스트가 정한 1인 참가비(원). 수수료는 들어 있지 않습니다.", example = "20000")
 		Integer participationFee,
+		@Schema(description = "게스트가 낼 금액(원). 참가비에 수수료 1,000원을 더한 값입니다.", example = "21000")
+		int paymentAmount,
 		@Schema(description = "모집 NTRP 하한. 미설정이면 null", types = {"number", "null"}) BigDecimal minNtrp,
 		@Schema(description = "모집 NTRP 상한. 미설정이면 null", types = {"number", "null"}) BigDecimal maxNtrp,
 		int currentParticipantCount, int capacity,
@@ -48,7 +51,7 @@ public record MyMatchApplicationListItemResponse(Long applicationId, MatchApplic
 				match.getId(), match.getStatus(), match.getMatchTypes().stream().sorted().toList(),
 				courtSlot.getStartsAt(), courtSlot.getEndsAt(), court.getName(), court.getAddress(),
 				courtSlot.getCourtNumber(), court.getArea() == null ? null : court.getArea().getName(), thumbnailUrl,
-				match.getParticipationFee(), match.getMinNtrp(), match.getMaxNtrp(), currentParticipantCount, capacity,
+				match.getParticipationFee(), match.paymentAmount(), match.getMinNtrp(), match.getMaxNtrp(), currentParticipantCount, capacity,
 				match.isRanked(),
 				MatchApplicationStatus.AWAITING_PAYMENT.contains(application.getStatus())
 						? application.getPaymentDueAt() : null);

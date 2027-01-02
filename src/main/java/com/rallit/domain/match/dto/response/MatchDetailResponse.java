@@ -20,7 +20,11 @@ import com.rallit.global.apiPayload.code.BaseErrorCode;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 public record MatchDetailResponse(Long matchId, MatchStatus matchStatus, List<MatchType> matchTypes,
-		Instant startsAt, Instant endsAt, Integer participationFee,
+		Instant startsAt, Instant endsAt,
+		@Schema(description = "호스트가 정한 1인 참가비(원). 수수료는 들어 있지 않습니다.", example = "20000")
+		Integer participationFee,
+		@Schema(description = "게스트가 낼 금액(원). 참가비에 수수료 1,000원을 더한 값입니다.", example = "21000")
+		int paymentAmount,
 		@Schema(description = "모집 NTRP 하한. 미설정이면 null", types = {"number", "null"}) BigDecimal minNtrp,
 		@Schema(description = "모집 NTRP 상한. 미설정이면 null", types = {"number", "null"}) BigDecimal maxNtrp,
 		@Schema(description = "호스트와 자리를 잡은 인원(확인 대기·참가 확정)을 합한 수. 입금 대기 인원은 세지 않습니다.")
@@ -55,7 +59,7 @@ public record MatchDetailResponse(Long matchId, MatchStatus matchStatus, List<Ma
 		var court = slot.getCourt();
 		var host = match.getHost();
 		return new MatchDetailResponse(card.matchId(), card.matchStatus(), card.matchTypes(), card.startsAt(), card.endsAt(),
-				card.participationFee(), card.minNtrp(), card.maxNtrp(), card.currentParticipantCount(), card.capacity(),
+				card.participationFee(), card.paymentAmount(), card.minNtrp(), card.maxNtrp(), card.currentParticipantCount(), card.capacity(),
 				card.sameGenderOnly(), card.hostGender(), card.ranked(),
 				match.getRecruitmentDeadline(), recruitmentOpen,
 				blockReason == null, blockReason == null ? null : blockReason.getReason().getCode(),

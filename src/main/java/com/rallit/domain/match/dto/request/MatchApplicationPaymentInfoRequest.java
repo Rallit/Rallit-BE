@@ -13,7 +13,5 @@ public record MatchApplicationPaymentInfoRequest(
 		@Schema(description = "휴대폰 번호. 하이픈 없이 숫자만 보냅니다.", example = "01012345678")
 		@NotNull @Pattern(regexp = "01[016789][0-9]{7,8}") String phone,
 		@Schema(description = "(필수) 개인정보 수집·이용 동의") @NotNull @AssertTrue Boolean privacyAgreed,
-		@Schema(description = "(필수) 개인정보 제3자 정보 제공 동의") @NotNull @AssertTrue Boolean thirdPartyAgreed,
-		@Schema(description = "(필수) 결제 서비스 이용약관 동의") @NotNull @AssertTrue Boolean paymentTermsAgreed,
 		@Schema(description = "(필수) 취소·환불 정책 동의") @NotNull @AssertTrue Boolean refundPolicyAgreed) {
 }
